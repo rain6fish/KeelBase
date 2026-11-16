@@ -7,6 +7,16 @@ import { AiWriteClaim } from '../entities/ai-write-claim.entity';
 import { AiToolSideEffect } from '../entities/ai-tool-side-effect.entity';
 
 /**
+ * How many effect ids go into one `IN (...)`. A business object written many times yields one effect
+ * row per write, and the whole set used to become one bind-parameter list — which SQLite and Postgres
+ * both cap. Chunking keeps every query bounded without truncating the set.
+ *
+ * 一个 `IN (...)` 里放多少个 effect id。业务对象被写很多次就有很多副作用行，过去整批变成一张绑定
+ * 参数表 —— SQLite 与 Postgres 都有上限。分块让每条查询有界，同时不截断集合。
+ */
+const EFFECT_ID_CHUNK_SIZE = 500;
+
+/**
  * The only identity-based bridge from a business object to the audit rows about it.
  *
  * <p>An audit row carries no business object. The write claim does: `audit_row_id` is the row,
@@ -57,12 +67,20 @@ export class AuditObjectIndexService {
       where: { resultType: objectType, resultId: objectId },
     });
     if (effects.length === 0) return [];
-    const claims = await this.claimsRepo.find({
-      where: { effectId: In(effects.map((e) => e.id)) },
-    });
     const ids = new Set<number>();
-    for (const claim of claims) {
-      if (claim.auditRowId != null) ids.add(claim.auditRowId);
+    // Every chunk is read; skipping any would drop rows. The set de-duplicates across chunks, so a
+    // claim repeated in two chunks still contributes one id.
+    // 每一块都要读，跳过任何一块都会漏行。id 集合跨块去重，故同一占位行即便出现在两块里也只贡献一个 id。
+    for (let start = 0; start < effects.length; start += EFFECT_ID_CHUNK_SIZE) {
+      const effectIds = effects
+        .slice(start, start + EFFECT_ID_CHUNK_SIZE)
+        .map((effect) => effect.id);
+      const claims = await this.claimsRepo.find({
+        where: { effectId: In(effectIds) },
+      });
+      for (const claim of claims) {
+        if (claim.auditRowId != null) ids.add(claim.auditRowId);
+      }
     }
     return [...ids];
   }
