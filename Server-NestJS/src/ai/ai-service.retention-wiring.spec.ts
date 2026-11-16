@@ -109,6 +109,61 @@ describe('AiService › retention wiring (0-B)', () => {
     expect(captured.rendered).toBeDefined();
   });
 
+  it('non-streaming chat: a write held for confirmation is not captured, but its audit row is still written', async () => {
+    // The non-streaming path has no confirmation channel: a write is refused with a hint to use
+    // streaming chat. Nothing executes, so there is no result body to retain.
+    //
+    // 非流式路径没有确认通道：写操作被「请改用流式对话」挡下。一次也没跑，故没有可留存的正文。
+    mockToolRegistry.requiresConfirmation.mockReturnValue(true);
+    mockProvider.generate
+      .mockResolvedValueOnce({
+        content: '',
+        toolCalls: [{ id: 'call_3', name: 'create_event', arguments: '{"title":"评审"}' }],
+      })
+      .mockResolvedValueOnce({ content: '请改用流式对话确认这次写操作' });
+
+    await aiService.chat('1', { message: '帮我创建一个事件' });
+
+    expect(mockToolRegistry.execute).not.toHaveBeenCalled();
+    expect(retention.capture).not.toHaveBeenCalled();
+
+    // The audit row is still written, in its existing shape.
+    // 审计行照写，保持既有形状。
+    const toolAuditEntry = (mockAuditService.log as jest.Mock).mock.calls
+      .map((c) => c[0])
+      .find((e) => e.action === 'tool_call');
+    expect(toolAuditEntry).toMatchObject({
+      userId: '1',
+      tool: 'create_event',
+      isError: true,
+      errorMessage: 'Write operations require confirmation; please use streaming chat.',
+    });
+    expect(toolAuditEntry.authorization).toBeUndefined();
+  });
+
+  it('non-streaming chat: a read that executed and failed is still captured', async () => {
+    // The guard is "never executed", not "not successful": a read that ran and failed has a real
+    // result, so its body is still retained (as `failed`).
+    //
+    // 这条闸判的是「没执行」，不是「没成功」：跑过而失败的读工具确实有结果，正文照留（记为 `failed`）。
+    mockProvider.generate
+      .mockResolvedValueOnce({
+        content: '',
+        toolCalls: [{ id: 'call_4', name: 'query_events', arguments: '{}' }],
+      })
+      .mockResolvedValueOnce({ content: '查询失败' });
+    mockToolRegistry.execute.mockResolvedValue({ success: false, error: 'db down' });
+
+    await aiService.chat('1', { message: '查询我的事件' });
+
+    expect(mockToolRegistry.execute).toHaveBeenCalledTimes(1);
+    expect(retention.capture).toHaveBeenCalledTimes(1);
+    expect(retention.capture.mock.calls[0][0]).toMatchObject({
+      toolName: 'query_events',
+      result: expect.objectContaining({ success: false }),
+    });
+  });
+
   it('sub-agent read executor: capture is anchored to its tool_call audit row', async () => {
     // Delegate, then have the orchestrator run the read-only executor it was handed.
     // 走委托，再让编排器调用交给它的只读执行器。
