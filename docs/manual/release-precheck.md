@@ -58,6 +58,54 @@
 | 契约成员性发版闸 | `npm run check:contract-release-gate` | pin 远端可达 · README=pin 的 tag · 由上一发布 tag 切出 · 声称的能力都有实现方（缺一样即红） |
 | Release Gate | `./scripts/release-gate.sh` | 确定性 Gate 全 PASS |
 
+#### 契约发版闸：红的两种含义（硬规则）
+
+> 由来：v1.4.2 发布期间（11-16 / 11-17 / 11-18）契约闸红了三次——两次是本机到 GitHub 的 git 通道不可达（C1/C2 `UNVERIFIED`），一次是**真漂移**（pin `954ff7c` 落后契约 main `2c7f229`）。两种红的退出码都是 1，处置却相反：把 `UNVERIFIED` 当成漂移去前移 pin，会把 pin 指向未推送的提交，让 `actions/checkout submodules: true` 的 job 大面积检出失败。**先读判据原文，再决定动作。**
+
+**运行前先探活**（通道不通时，后面的红项说明不了 pin 的任何事）：
+
+```bash
+git -C Server-NestJS/specs/protocol ls-remote --exit-code origin refs/heads/main
+```
+
+- 退出码 0 ⇒ 远端可读，继续跑闸；
+- 非 0 ⇒ 通道不通：先按下面「环境」行处理，**不要**此时跑闸并据其红项做判断。
+
+**红项按判据原文分流**（`node scripts/check-contract-release-gate.mjs`；两种红的退出码都是 1，别用退出码区分）：
+
+| 判据原文（逐字） | 含义 | 处置 |
+|---|---|---|
+| `✗ C1 pin 在远端可达`，证据行 `pin <sha> 不在 <url> 的任何 ref 上` | **真漂移**：pin 是一个远端不认识的提交（通常是契约 main 前进了、本仓 pin 没跟上） | **停**。把 pin 前移到契约远端 `main`（`git -C Server-NestJS/specs/protocol ls-remote origin refs/heads/main` 取 sha），随发布分支合并、重推，**等这笔提交在新 CI run 上绿**再继续；不得跳过 CI 直接打 tag。 |
+| `✗ C1 pin 在远端可达 —— 无法核验 / UNVERIFIED`（C2 `README 声称的 tag 在远端 —— 无法核验 / UNVERIFIED` 同理） | **环境**：远端读不出（代理 / 网络 / 443 不可达）。pin 是否漂移**没有任何证据** | **先验代理与连通性，可重试；不得移动 pin**。用 `gh api` / `curl` / 裸 `git ls-remote` 三路对照，确认是网络而不是漂移。恢复后**同一棵树**重跑应回 PASS。 |
+| 重试后仍 `UNVERIFIED` | 未核验 | 报「**无法核验，不是绿**」并**停**。不得以「其它判据绿了」为由放行，也不得据此前移 pin 或改 README。 |
+
+**重试窗口**：网络红每 5 分钟重跑一次，最多 40 分钟；到点仍 `UNVERIFIED` 按上表最后一行停。
+
+**已知排查手段（环境层，不入仓）**：本机 git 改走 HTTP/1.1 可绕开部分代理 / 中间盒问题。以环境变量方式只影响单条命令，别写进仓库或全局 `git config`：
+
+```bash
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1 \
+  node scripts/check-contract-release-gate.mjs
+```
+
+本机代理目前由环境变量 `HTTPS_PROXY` 提供（`git config` 里没有 `http.proxy`）；换代理 / 直连同样用临时环境变量覆盖。
+
+#### 发布窗口内契约仓冻结 + pin 双时点复核（清单）
+
+> 由来：v1.4.2 的 C1 真漂移，起因是契约仓 main 在本仓 CI 启动前 16 秒前进了一笔；当晚靠人工建 `hold/` 分支才躲过夜间推送。这里把做法写成清单，不靠记得。
+
+- **窗口定义**：**推 main 前 30 分钟**起，至**发布 tag 推完**为止。
+- **窗口内契约仓不得前进**：不向契约仓 `main` 推任何提交；自动化推送脚本对契约仓的推送应跳过（脚本侧改动另行落地，本条只约束动作）。
+- **两个复核点**，每次都要求 `pin == 契约远端 main`，否则停：
+
+| 复核点 | 做什么 | 不等时 |
+|---|---|---|
+| ① **推 main 前** | `git -C Server-NestJS/specs/protocol ls-remote origin refs/heads/main` 取远端 sha，与 `git -C Server-NestJS/specs/protocol rev-parse HEAD` 比对 | 停，按「真漂移」处置（前移 pin、重推、等新 CI），**不推 main** |
+| ② **打 tag 前**（CI 绿之后） | 同一比对再做一次 | **停，不打 tag**；先按漂移处置并等新 CI |
+
+- **无法冻结时**（例如定时推送无法暂停）：在契约仓建 hold 分支保留当前尖端、本地契约 `main` 退回复核点（v1.4.2 的实际做法），或**临时不推契约仓**——两者都要让窗口结束前远端 `main` 不变。
+- 两个复核点的读数（远端 `main` sha 与 pin）写进发布记录 / Release Precheck 执行记录。
+
 ### ③ 提高测试覆盖率
 
 - 全量跑 `test:cov` / `flutter test --coverage` / vitest 覆盖率后，对比上一版：
