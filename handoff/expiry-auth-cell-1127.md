@@ -1,4 +1,4 @@
-# 到期行的「授权」格说出「窗口到期、无人裁决」（2026-11-27）
+# 已收场的确认：授权格由行自己作答（2026-11-27）
 
 - worktree `peaceful-albattani-ce49cf` / 分支 `claude/peaceful-albattani-ce49cf`，基于本地 `main` `e30aa3c1`。
 - 未推送、未打 tag、未动私库 `KeelBase-Private`、未改契约仓（子模块仍 pin `015f474` / v1.23.0）、
@@ -40,26 +40,31 @@ timeout`（`confirmationOutcome`），R4 审批只写 `approved / declined`；`t
 ## 改了什么
 
 1. **词表** `audit-export-vocabulary.ts`
-   - `AuthorizationFacts` 新增 `expiredWithoutDecision?: boolean`（双语说明：到期确认通常到不了确认行）。
+   - `AuthorizationFacts` 新增 `endedWithoutExecution?: 'expired' | 'declined' | null`
+     （双语说明：未经执行就收场的确认通常到不了确认行；`pending` 有意不在其中）。
    - `productAuthorizationLabel` 在确认行分支之后、`denied` / `allowed` 之前：
-     `if (facts.expiredWithoutDecision) return 'Window expired without a decision';`
-2. **调用点** `audit-answers.service.ts` 的 `_answer`：
-   `expiredWithoutDecision: row.action === 'tool_confirmation' && row.outcome === 'timeout'`。
-   只读 `outcome` **列**，不解析 `detail`（历史行 `outcome` 为空时保持原读法，fail-closed）。
+     `expired` ⇒ `Window expired without a decision`；`declined` ⇒ `Declined by the operator`。
+2. **调用点** `audit-answers.service.ts`
+   - `confirmationEnding(row)`：`tool_confirmation` + `timeout` 与 `tool_call` + `not_executed` ⇒ `expired`；
+     `tool_call` + `declined` ⇒ `declined`；其余 `null`。
+   - `_answer` 传 `endedWithoutExecution: confirmationEnding(row)`。只读 `action` / `outcome` **列**，
+     不解析 `detail`（历史行 `outcome` 为空时保持原读法，fail-closed）。
 3. **文档** `docs/audit-object-search.spec.md`
-   - §2 六问表格第 5 行（中英各一处）补上「到期形状由行自己的 `action` + `outcome` 说出」。
+   - §2 六问表格第 5 行（中英各一处）补上「未经执行就收场的确认由行自己的 `action` + `outcome` 说出」。
    - §2 新增两段（英文一段、中文一段）：为什么联表到不了、为什么放行快照不能当授权答案、
-     为什么与联表路径同句、联表存在时仍以联表为准。
+     三种形状各答哪一句、`pending` 为何不推导、联表存在时仍以联表为准。
 4. **测试**
-   - `audit-export-vocabulary.spec.ts`：到期事实 ⇒ 该句且不是 `Not required`；带联表确认时联表答案优先
-     （`Confirmed by alice`）；没有该事实的行维持既读法（`Not required` / `Refused`）。
-   - `audit-answers.service.spec.ts`：到期行（带放行快照、无占位行）⇒ `Window expired without a decision`；
-     普通 `tool_call` 行（同快照）⇒ 仍 `Not required (trusted scope)`；已裁决的 `tool_confirmation` 行
-     （`approved`）⇒ 一字不动。
-   - `test/audit-six-answers.e2e-spec.ts`（真 DI + 真库）：新增到期行夹具（10:15，带放行快照、无占位行），
-     断言按期间列表可达、导出「授权」格为该句且不是 `Not required (trusted scope)`，整页仍 0 内部名。
+   - `audit-export-vocabulary.spec.ts`：`expired` / `declined` 各答该句且不是 `Not required`；
+     带联表确认时联表答案优先（`Confirmed by alice`）；没有该事实的行维持既读法
+     （`Not required` / `Refused`）。
+   - `audit-answers.service.spec.ts`：六行覆盖 —— 到期行、`tool_call` + `not_executed`、
+     `tool_call` + `declined` 各答该句；`tool_call` 执行过、`tool_confirmation` 已批准、
+     `tool_call` + `pending` 三行维持 `Not required (trusted scope)`（对照 + 有意的缺口）。
+   - `test/audit-six-answers.e2e-spec.ts`（真 DI + 真库）：新增三个夹具（10:15 到期行、10:16
+     `not_executed`、10:17 `declined`，均带放行快照、无占位行），断言按期间列表可达、导出「授权」格为
+     对应句子且不是 `Not required (trusted scope)`，整页仍 0 内部名。
 
-## 读数
+## 读数（第一轮：到期行）
 
 - 定向单测：`audit-export-vocabulary.spec.ts` + `audit-answers.service.spec.ts` **25/25**。
 - `npx jest src/governance-shared src/maintenance-tasks`：**40 套通过 / 1 套跳过**（pg-snapshot 需活 PG）/
@@ -72,18 +77,42 @@ timeout`（`confirmationOutcome`），R4 审批只写 `approved / declined`；`t
   2. 调用点把 `row.action === 'tool_confirmation' && row.outcome === 'timeout'` 放宽成只判 `action`
      ⇒ 已裁决的确认行用例 **1 failed**（证明「其余行一字不动」有断言守着）。
 
+## 第二轮（同日）：同形的两个 `tool_call` 形状
+
+用户裁「接着处理」后，把同一误读的另外两个形状一并修掉（**同一分支，未另开**）：
+
+- `tool_call` + `outcome='not_executed'`（对话内 60s 窗口关闭 / run 级超时回放）⇒
+  `Window expired without a decision`（与到期行同一句）。
+- `tool_call` + `outcome='declined'`（本人在对话内拒绝 / run 级整批拒绝回放）⇒
+  `Declined by the operator`（与联表路径对 `declined` 确认同一句）。
+
+事实边界（已核代码）：这两个 outcome 只由对话路径写出 —— `ai.service.ts` 的 `unconfirmed`
+（`declined` / `timeout`，后者在 `tool-call-audit.ts` 落成 `not_executed`）。R4 第二人拒绝**不**写
+`tool_call` 行（只写批准人自己的 `tool_confirmation`），故 `tool_call + declined` 的裁决人一定就是
+该行的用户本人 ⇒ 「the operator」成立，未点名。
+
+**有意不推导**：`tool_call` + `pending`（R4 待批行）。单凭这一行分不清「仍在等」与「此后已被裁决」
+（裁决写在另一行；若已批准执行，占位行会经联表作答），故维持原读法，不去猜。
+
+实现上把第一轮的 `expiredWithoutDecision?: boolean` 换成
+`endedWithoutExecution?: 'expired' | 'declined' | null`（一个字段说两种收场），调用点改为
+`confirmationEnding(row)` 一个小函数。
+
+补充读数（第二轮）：定向两套 **25/25**；`src/governance-shared src/maintenance-tasks` **40 套 / 584 例**；
+e2e `audit-six-answers` **10/10**（该用例扩成三种形状）；改动文件严格 eslint 0；根 `check:all`
+**36/36**（47.4s）。变异两处已还原：删 `not_executed` 分支 ⇒ 1 failed；把 `declined` 分支放宽成只判
+`action` ⇒ 3 failed（`executed` / `pending` 对照行转红）。
+
 ## 未做 / 相邻发现（留给用户裁）
 
-1. **到期行的「结果」格仍读 `Failed`**（R-8 相邻发现 1，未修）：到期行 `outcome='timeout'` 不在
-   `REJECTED_OUTCOMES` 里，`explainState` 落到 `isError` 兜底 ⇒ `failed`。真正该说的是 `not_executed`
-   （契约 v1.15.0 为「确认窗口到期、无人裁决」新增的词）。这属于共享推导的口径变更，影响面另算。
-2. **`tool_call` 行上同类的「放行快照被读成 `Not required`」**：一次确认被拒（`declined`）或窗口到期
-   （`not_executed`）的 `tool_call` 行同样没有占位行，却带着放行快照（`ai.service.ts` 在
-   `unconfirmed` / `pendingApproval` 时也写快照）⇒ 授权格同样答 `Not required (trusted scope)`。
-   同一形状、同一误读，但动作不是 `tool_confirmation`，本任务明确只改到期形状，故未动。
-3. **`tool_confirmation` 行上 `approved` 的授权格**：没有占位行，仍读 `Not required (trusted scope)`；
-   严格说它应说「本人（或第二人）已确认」。本任务要求「其余行一字不动」，未动。
-4. **导出把 `Not required (trusted scope)` 当作「`authorization` 是 JSON 对象」的通用答案**：这个映射对
-   任何带放行快照的行都成立，语义偏窄；上面 2、3 是同一根源。收敛它需要先定义「放行快照回答什么」，
-   属于读面语义设计，不是本切片的一行改动。
-5. 三份报表（`/audit/action-report`、签名包、证据根）与本次改动无关，未动。
+1. **到期行的「结果」格仍读 `Failed`**（R-8 相邻发现 1）：已由同伴会话
+   「到期行结果格读作 Failed」（`zealous-lehmann-1ce008`）处理，本会话**未碰** `explainState` /
+   结果词映射，避免撞车。
+2. **`tool_confirmation` 行上 `approved` / `declined` 的授权格**：仍维持原读法（通常 `Not recorded`，
+   带快照时 `Not required (trusted scope)`）。`approved` 能说「谁批的」取决于它是本人确认还是 R4
+   第二人批准 —— 这一行上两者分不开（`detail` 形状相同），要新措辞或写入侧加区分，故未动。
+   `pending` 的确认行同理。
+3. **导出把 `Not required (trusted scope)` 当作「`authorization` 是 JSON 对象」的通用答案**：这个映射对
+   任何带放行快照的行都成立，语义偏窄；上面 2 是同一根源。收敛它需要先定义「放行快照回答什么」，
+   属于读面语义设计。
+4. 三份报表（`/audit/action-report`、签名包、证据根）与本次改动无关，未动。

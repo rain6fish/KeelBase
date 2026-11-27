@@ -175,21 +175,22 @@ describe('audit export vocabulary', () => {
   });
 
   /**
-   * An expired confirmation has no write claim — the claim is created when a tool executes, and this
-   * call never did — so the join cannot reach the confirmation row, and the allow snapshot parked at
-   * issue time would otherwise answer «Not required (trusted scope)». For a write that snapshot even
-   * records that a confirmation *was* required, so that reading inverts the fact. `action` + `outcome`
-   * are facts the row carries itself, and the sentence is the one the joined path gives for `timeout`.
+   * A confirmation that ended without executing has no write claim — the claim is created when a
+   * tool executes, and this call never did — so the join cannot reach the confirmation row, and the
+   * allow snapshot parked at issue time would otherwise answer «Not required (trusted scope)». For a
+   * write that snapshot even records that a confirmation *was* required, so that reading inverts the
+   * fact. `action` + `outcome` are facts the row carries itself, and the sentences are the ones the
+   * joined path already gives for `timeout` and `declined`.
    *
-   * 到期的确认没有写占位行 —— 占位行在工具执行时才建，而这次调用从未执行 —— 故联表到不了确认行，
-   * 签发时停下的放行快照便会被读成「Not required (trusted scope)」。对一次写，那份快照甚至记着
-   * **需要**确认，于是这个读法把事实说反了。`action` + `outcome` 是行自己带着的事实，而这句话正是
-   * 联表路径对 `timeout` 给出的那一句。
+   * 未经执行就收场的确认没有写占位行 —— 占位行在工具执行时才建，而这次调用从未执行 —— 故联表到不了
+   * 确认行，签发时停下的放行快照便会被读成「Not required (trusted scope)」。对一次写，那份快照甚至
+   * 记着**需要**确认，于是这个读法把事实说反了。`action` + `outcome` 是行自己带着的事实，而这两句话
+   * 正是联表路径已对 `timeout` 与 `declined` 给出的那两句。
    */
-  it('authorization: an expired confirmation window answers from the row itself', () => {
+  it('authorization: a confirmation that ended without executing answers from the row itself', () => {
     const expired = productAuthorizationLabel({
       confirmation: null,
-      expiredWithoutDecision: true,
+      endedWithoutExecution: 'expired',
       operatorName: 'alice',
       denied: false,
       allowed: true,
@@ -198,12 +199,25 @@ describe('audit export vocabulary', () => {
     expect(expired).not.toBe('Not required (trusted scope)');
     expect(scanForInternalNames([expired])).toEqual([]);
 
-    // Joined evidence is direct and keeps its answer even when the row also looks expired.
-    // 联表取到的证据是直接的，即便行上同时像是到期，也维持它的答案。
+    // The same words the joined path uses for a declined confirmation.
+    // 与联表路径对被拒的确认用的是同一句话。
+    const declined = productAuthorizationLabel({
+      confirmation: null,
+      endedWithoutExecution: 'declined',
+      operatorName: 'alice',
+      denied: false,
+      allowed: true,
+    });
+    expect(declined).toBe('Declined by the operator');
+    expect(declined).not.toBe('Not required (trusted scope)');
+    expect(scanForInternalNames([declined])).toEqual([]);
+
+    // Joined evidence is direct and keeps its answer even when the row also looks ended.
+    // 联表取到的证据是直接的，即便行上同时像是已收场，也维持它的答案。
     expect(
       productAuthorizationLabel({
         confirmation: { status: 'approved', approverId: null },
-        expiredWithoutDecision: true,
+        endedWithoutExecution: 'expired',
         operatorName: 'alice',
         denied: false,
         allowed: true,

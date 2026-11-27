@@ -348,6 +348,36 @@ describe('U1: search by business object + export the six answers', () => {
       }),
     });
 
+    // The same confirmation ending recorded on the call itself: nothing executed, no claim, and the
+    // parked allow snapshot is not the answer. `not_executed` is the window closing; `declined` is a
+    // person saying no.
+    // 同一次确认收场也记在调用行上：什么都没执行、没有占位行，停下的放行快照不是答案。
+    // `not_executed` 是窗口关闭，`declined` 是人拒绝。
+    const parkedAllowance = JSON.stringify({
+      allowed: true,
+      tool: 'create_event',
+      riskLevel: 'R2',
+      checks: [{ name: 'risk_policy', ok: true, note: 'write → requires confirmation' }],
+    });
+    await insertAuditRow({
+      userId: userA.id,
+      username: 'u1_user',
+      createdAt: new Date('2026-11-05T10:16:00Z'),
+      tool: 'create_event',
+      outcome: 'not_executed',
+      isError: true,
+      authorization: parkedAllowance,
+    });
+    await insertAuditRow({
+      userId: userA.id,
+      username: 'u1_user',
+      createdAt: new Date('2026-11-05T10:17:00Z'),
+      tool: 'create_event',
+      outcome: 'declined',
+      isError: true,
+      authorization: parkedAllowance,
+    });
+
     // R-10: two releases whose newest readings differ only in kind. A CSV taken away must keep the
     // current-state / receipt distinction, so the export reads the off-chain column as data.
     // R-10：两次释放，最新读数仅种类不同。带走的一份 CSV 必须保住「当前状态 / 收据」之分，故导出
@@ -500,14 +530,19 @@ describe('U1: search by business object + export the six answers', () => {
     ).toEqual([]);
   });
 
-  it('an expired confirmation states the expiry in the authorization cell', async () => {
+  it('a confirmation that ended without executing states its end in the authorization cell', async () => {
     const res = await request(app.getHttpServer())
       .get(`/api/v1/audit/answers?since=${SINCE}&until=${UNTIL}`)
       .set(authHeader(auditor.token))
       .expect(200);
     const matrix = res.body.data as AnswerMatrix;
-    const expiry = matrix.rows.find((r) => r[0] === '2026-11-05 10:15:00 UTC');
+    const at = (time: string) => matrix.rows.find((r) => r[0] === time);
+    const expiry = at('2026-11-05 10:15:00 UTC');
+    const closedWindow = at('2026-11-05 10:16:00 UTC');
+    const declined = at('2026-11-05 10:17:00 UTC');
     expect(expiry).toBeDefined();
+    expect(closedWindow).toBeDefined();
+    expect(declined).toBeDefined();
     // Reachable by period, not by object: nothing executed, so no claim exists to follow.
     // 按期间可达、按对象不可达：什么都没执行，故没有占位行可跟。
     const list = await request(app.getHttpServer())
@@ -517,10 +552,14 @@ describe('U1: search by business object + export the six answers', () => {
     expect(ids(list.body)).toContain(expiryNoClaimId);
 
     expect(expiry![4]).toBe('Window expired without a decision');
+    expect(closedWindow![4]).toBe('Window expired without a decision');
+    expect(declined![4]).toBe('Declined by the operator');
     // The parked issue-time snapshot answers «why was it allowed to ask», not «who decided» — for a
     // write it even records that a confirmation *was* required.
     // 签发时停下的快照回答的是「凭什么允许它来问」，不是「谁决定的」—— 对一次写，它甚至记着需要确认。
-    expect(expiry![4]).not.toBe('Not required (trusted scope)');
+    for (const row of [expiry!, closedWindow!, declined!]) {
+      expect(row[4]).not.toBe('Not required (trusted scope)');
+    }
     expect(
       scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['u1_user', 'u1_admin'] }),
     ).toEqual([]);
