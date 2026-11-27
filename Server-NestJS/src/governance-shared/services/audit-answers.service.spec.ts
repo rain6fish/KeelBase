@@ -214,14 +214,14 @@ describe('AuditAnswersService', () => {
         tool: 'create_event',
         authorization: parkedAllowance,
       },
-      // The rule is scoped to an ended confirmation: a confirmation row that was decided is
-      // untouched.
-      // 这条规则只针对已收场的确认：已裁决的确认行一字不动。
+      // A decided confirmation row names who signed it, from its own username snapshot.
+      // 已裁决的确认行用行自己的用户名快照点名签下它的人。
       {
         id: 53,
         action: 'tool_confirmation',
         outcome: 'approved',
         tool: 'create_event',
+        username: 'audit_admin',
         authorization: parkedAllowance,
       },
       // The call whose window closed with no decision (contract v1.15.0's `not_executed`).
@@ -261,12 +261,54 @@ describe('AuditAnswersService', () => {
     expect(matrix.rows[0][4]).toBe('Window expired without a decision');
     expect(matrix.rows[0][4]).not.toBe('Not required (trusted scope)');
     expect(matrix.rows[1][4]).toBe('Not required (trusted scope)');
-    expect(matrix.rows[2][4]).toBe('Not required (trusted scope)');
+    expect(matrix.rows[2][4]).toBe('Approved by audit_admin');
     expect(matrix.rows[3][4]).toBe('Window expired without a decision');
     expect(matrix.rows[4][4]).toBe('Declined by the operator');
     expect(matrix.rows[4][4]).not.toBe('Not required (trusted scope)');
     expect(matrix.rows[5][4]).toBe('Not required (trusted scope)');
-    expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
+    expect(
+      scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['audit_admin'] }),
+    ).toEqual([]);
+  });
+
+  /**
+   * A decision row names the decider from its own username snapshot. Whether that person was the
+   * operator or a second person is not on the row, so the cell claims no role; and a decision whose
+   * name snapshot is missing keeps its outcome and says the name is missing.
+   *
+   * 裁决行用行自己的用户名快照点名裁决人。他是操作人本人还是第二个人不在这行上，故这一格不声称角色；
+   * 姓名快照缺失的裁决仍说出结局，并明说姓名缺失。
+   */
+  it('a decision row names who signed it, even though the row records no role', async () => {
+    const { service } = build([
+      {
+        id: 61,
+        action: 'tool_confirmation',
+        outcome: 'declined',
+        isError: true,
+        tool: 'create_event',
+        username: 'audit_admin',
+        userId: '9',
+      },
+      {
+        id: 62,
+        action: 'tool_confirmation',
+        outcome: 'approved',
+        tool: 'create_event',
+        username: null,
+      },
+    ]);
+
+    const matrix = await service.export({ limit: 500 }, undefined, reader);
+
+    expect(matrix.rows[0][4]).toBe('Declined by audit_admin');
+    expect(matrix.rows[1][4]).toBe('Approved (decider name not recorded)');
+    // Never the «trusted scope» reading: a decision is an authorization answer, not a snapshot.
+    // 绝不是「trusted scope」那个读法：一次裁决就是授权答案，不是快照。
+    expect(matrix.rows.map((r) => r[4])).not.toContain('Not required (trusted scope)');
+    expect(
+      scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['audit_admin'] }),
+    ).toEqual([]);
   });
 
   it('a release says what its newest reading was based on — current state versus receipt', async () => {

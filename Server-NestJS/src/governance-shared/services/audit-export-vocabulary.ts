@@ -256,6 +256,18 @@ export interface AuthorizationFacts {
    * 上长得一模一样，那是要如实说出的缺口，不是可以猜的。
    */
   endedWithoutExecution?: 'expired' | 'declined' | null;
+  /**
+   * The row is itself the decision row (`action: tool_confirmation`) and its structured `outcome`
+   * says a person approved or declined it. `name` is that person's username snapshot. This row does
+   * **not** record whether they were the operator or a second person — only the call row's joined
+   * answer can tell, from the confirmation's `approverId` — so the cell names the decider and claims
+   * no role.
+   *
+   * 这一行**本身**就是裁决行（`action: tool_confirmation`），其结构化 `outcome` 说明有人批准或拒绝了
+   * 它；`name` 是那个人的用户名快照。**这一行**并不记他是操作人本人还是第二个人 —— 只有调用行的联表
+   * 答案能凭确认上的 `approverId` 分辨；故这一格**点名裁决人**，不声称角色。
+   */
+  decidedBy?: { outcome: 'approved' | 'declined'; name: string | null } | null;
   /** The operator's display name, when the audit row has one. */
   operatorName?: string | null;
   /** `authorization` parses to a JSON array — the deny-reasons shape. */
@@ -319,6 +331,19 @@ export function productAuthorizationLabel(facts: AuthorizationFacts): string {
   // 不会对同一件事各说各的。
   if (facts.endedWithoutExecution === 'expired') return 'Window expired without a decision';
   if (facts.endedWithoutExecution === 'declined') return 'Declined by the operator';
+  // The decision row's own record: who signed it. The role — operator or second person — is not on
+  // this row, so the cell names the decider and stops there; a decision with no name snapshot keeps
+  // its outcome and says the name is missing rather than dropping the fact.
+  //
+  // 裁决行自己的记录：谁签的。角色 —— 本人还是第二人 —— 不在这行上，故这一格点名裁决人就到此为止；
+  // 没有姓名快照的裁决仍说出结局，并明说姓名缺失，而不是把事实丢掉。
+  if (facts.decidedBy) {
+    const name = facts.decidedBy.name?.trim();
+    if (facts.decidedBy.outcome === 'approved') {
+      return name ? `Approved by ${name}` : 'Approved (decider name not recorded)';
+    }
+    return name ? `Declined by ${name}` : 'Declined (decider name not recorded)';
+  }
   if (facts.denied) return 'Refused (no approval recorded)';
   if (facts.allowed) return 'Not required (trusted scope)';
   return 'Not recorded';

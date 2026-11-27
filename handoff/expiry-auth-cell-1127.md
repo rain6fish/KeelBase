@@ -103,16 +103,36 @@ e2e `audit-six-answers` **10/10**（该用例扩成三种形状）；改动文�
 **36/36**（47.4s）。变异两处已还原：删 `not_executed` 分支 ⇒ 1 failed；把 `declined` 分支放宽成只判
 `action` ⇒ 3 failed（`executed` / `pending` 对照行转红）。
 
+## 第三轮（同日）：裁决行点名签署人
+
+用户再裁「接着处理」后，把 `tool_confirmation` 行的 `approved` / `declined` 补上：
+
+- 行自己的 `outcome` 说批准或拒绝，`username` 快照说谁签的（对话路径由 `AuditService.log` 从请求级
+  actor 上下文补，R4 批准人行显式传）⇒ 授权格答 `Approved by <name>` / `Declined by <name>`。
+- 姓名快照缺失时仍说出结局：`Approved (decider name not recorded)` /
+  `Declined (decider name not recorded)`，不把结局丢掉、也不填空。
+- **不说角色**：这一行不记裁决人是操作人本人还是第二个人（`detail` 形状、`tool`、`conversationId` 都一样；
+  R4 的批准人也写在操作人的会话里）。只有**调用行**的联表答案能凭确认上的 `approverId` 分辨
+  （`Confirmed by X` vs `Approved by X`）。故裁决格点名到人即止，文档里写明这一点。
+- **`pending` 仍不推导**：R4 待批的 `tool_confirmation` 行与「此后已被第二人裁决」在这一行上分辨不了
+  （裁决另写一行），维持原读法。
+
+读数（第三轮）：定向两套 **27/27**；`src/governance-shared src/maintenance-tasks` **40 套 / 586 例**；
+e2e `audit-six-answers` **10/10**（新增 10:18 批准行，断言 `Approved by u1_user`）；改动文件严格
+eslint 0；根 `check:all` **36/36**（38.2s）。变异两处已还原：删 `decidedBy` 分支 ⇒ 3 failed；
+`decisionRecord` 不再读 `username` ⇒ 2 failed。
+
 ## 未做 / 相邻发现（留给用户裁）
 
 1. **到期行的「结果」格仍读 `Failed`**（R-8 相邻发现 1）：已由同伴会话
    「到期行结果格读作 Failed」（`zealous-lehmann-1ce008`）处理，本会话**未碰** `explainState` /
    结果词映射，避免撞车。
-2. **`tool_confirmation` 行上 `approved` / `declined` 的授权格**：仍维持原读法（通常 `Not recorded`，
-   带快照时 `Not required (trusted scope)`）。`approved` 能说「谁批的」取决于它是本人确认还是 R4
-   第二人批准 —— 这一行上两者分不开（`detail` 形状相同），要新措辞或写入侧加区分，故未动。
-   `pending` 的确认行同理。
+2. **`tool_confirmation` + `pending` 的授权格**：仍维持原读法（`Not recorded`）。它可能是仍在等第二人
+   批准，也可能此后已被裁决 —— 裁决另写一行，故这一行上分辨不了。要让这一格回答「还在等」，需要在
+   写入侧给它一个可联表的引用（例如把确认 token 落到行上），属 schema/写入侧改动。
 3. **导出把 `Not required (trusted scope)` 当作「`authorization` 是 JSON 对象」的通用答案**：这个映射对
-   任何带放行快照的行都成立，语义偏窄；上面 2 是同一根源。收敛它需要先定义「放行快照回答什么」，
-   属于读面语义设计。
-4. 三份报表（`/audit/action-report`、签名包、证据根）与本次改动无关，未动。
+   任何带放行快照的行都成立，语义偏窄。收敛它需要先定义「放行快照回答什么」，属于读面语义设计。
+4. **同一事实可能出现在两行、用不同的词**：本人确认时，调用行答 `Confirmed by <name>`（联表），裁决行答
+   `Approved by <name>`（本行）。两句都为真、且都各自只说自己知道的事；文档里已写明裁决行不声称角色，
+   但一份 CSV 里同时出现这两行时，读者仍需知道它们描述的是同一次确认。是否要统一措辞，留用户裁。
+5. 三份报表（`/audit/action-report`、签名包、证据根）与本次改动无关，未动。
