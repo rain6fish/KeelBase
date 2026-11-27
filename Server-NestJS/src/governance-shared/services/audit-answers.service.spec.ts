@@ -355,19 +355,21 @@ describe('AuditAnswersService', () => {
   });
 
   /**
-   * The expiry row (P0-19 ⑧) is written with the allow snapshot parked on the confirmation at issue
-   * time, and it has **no claim** — the claim is created when a write executes, and this call never
-   * did. So the Authorization cell must answer from the row's own `action` + `outcome` (the window
-   * closed with no decision) instead of turning the parked snapshot into «Not required (trusted
-   * scope)» — which, for a write, even contradicts it. The ordinary row is the control: its snapshot
-   * keeps today's reading.
+   * A confirmation that ended without executing has **no claim** — the claim is created when a write
+   * executes, and these calls never did — yet each row carries the allow snapshot parked at issue
+   * time. The Authorization cell must answer from the row's own `action` + `outcome` instead of
+   * turning that snapshot into «Not required (trusted scope)», which for a write even contradicts it.
+   * Four shapes: the sweep's expiry row, the call whose window closed (`not_executed`), the call a
+   * person declined, and — deliberately unchanged — the call still `pending` a second approval,
+   * which on this row cannot be told apart from one decided since. The executed row is the control.
    *
-   * 到期行（P0-19 ⑧）带着签发时停在确认上的放行快照写下，且**没有占位行** —— 占位行在写执行时才建，
-   * 而这次调用从未执行。故「授权」列须由行自己的 `action` + `outcome` 作答（窗口到期、无人裁决），
-   * 而不是把停下的快照读成「Not required (trusted scope)」—— 对一次写，那个读法甚至与快照相反。
-   * 普通行是对照：它的快照维持既有读法。
+   * 未经执行就收场的确认**没有占位行** —— 占位行在写执行时才建，而这些调用从未执行 —— 却各自带着
+   * 签发时停在行上的放行快照。「授权」列须由行自己的 `action` + `outcome` 作答，而不是把那份快照读成
+   * 「Not required (trusted scope)」—— 对一次写，那个读法甚至与快照相反。四种形状：清扫的到期行、
+   * 窗口关闭的调用（`not_executed`）、被人拒绝的调用，以及**有意不动**的、仍在等第二人批准的调用
+   * （那一行上它与「此后已裁决」分辨不了）。执行过的行是对照。
    */
-  it('an expired confirmation answers the authorization cell from its own outcome', async () => {
+  it('a confirmation that ended without executing answers the authorization cell itself', async () => {
     const parkedAllowance = JSON.stringify({
       allowed: true,
       tool: 'create_event',
@@ -394,12 +396,43 @@ describe('AuditAnswersService', () => {
         tool: 'create_event',
         authorization: parkedAllowance,
       },
-      // The rule is scoped to the expiry shape: a confirmation row that was decided is untouched.
-      // 这条规则只针对到期形状：已裁决的确认行一字不动。
+      // The rule is scoped to an ended confirmation: a confirmation row that was decided is
+      // untouched.
+      // 这条规则只针对已收场的确认：已裁决的确认行一字不动。
       {
         id: 53,
         action: 'tool_confirmation',
         outcome: 'approved',
+        tool: 'create_event',
+        authorization: parkedAllowance,
+      },
+      // The call whose window closed with no decision (contract v1.15.0's `not_executed`).
+      // 窗口到期、无人裁决的那次调用（契约 v1.15.0 的 `not_executed`）。
+      {
+        id: 54,
+        action: 'tool_call',
+        outcome: 'not_executed',
+        isError: true,
+        tool: 'create_event',
+        authorization: parkedAllowance,
+      },
+      // The call a person declined.
+      // 被人拒绝的那次调用。
+      {
+        id: 55,
+        action: 'tool_call',
+        outcome: 'declined',
+        isError: true,
+        tool: 'create_event',
+        authorization: parkedAllowance,
+      },
+      // Still waiting for a second approval: from this row alone it cannot be told whether the
+      // approval is outstanding or was decided afterwards, so nothing is inferred.
+      // 仍在等第二人批准：单凭这一行分不清批准是尚未发生还是此后已被裁决，故不作推断。
+      {
+        id: 56,
+        action: 'tool_call',
+        outcome: 'pending',
         tool: 'create_event',
         authorization: parkedAllowance,
       },
@@ -411,6 +444,10 @@ describe('AuditAnswersService', () => {
     expect(matrix.rows[0][4]).not.toBe('Not required (trusted scope)');
     expect(matrix.rows[1][4]).toBe('Not required (trusted scope)');
     expect(matrix.rows[2][4]).toBe('Not required (trusted scope)');
+    expect(matrix.rows[3][4]).toBe('Window expired without a decision');
+    expect(matrix.rows[4][4]).toBe('Declined by the operator');
+    expect(matrix.rows[4][4]).not.toBe('Not required (trusted scope)');
+    expect(matrix.rows[5][4]).toBe('Not required (trusted scope)');
     expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
 

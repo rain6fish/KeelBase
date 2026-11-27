@@ -384,16 +384,19 @@ export interface AuthorizationFacts {
     approverName?: string | null;
   } | null;
   /**
-   * The row itself says a confirmation window closed with no decision — `action: tool_confirmation`
-   * with `outcome: timeout`. This is the shape a write claim usually never reaches: the claim is
-   * created when a tool executes, and an expired confirmation never executes, so there is no
-   * `authorizationRef` to follow and the joined answer above is simply unavailable.
+   * The row itself records how a confirmation ended **without an execution**: `expired` (the window
+   * closed with no decision) or `declined` (a person said no). Such a row has no write claim — the
+   * claim is created when a tool executes — so there is no `authorizationRef` to follow and the
+   * joined answer above is simply unavailable. `pending` is deliberately absent: a call still waiting
+   * for a second approval and one whose approval was since decided look identical on this row, and
+   * that is a gap to name, not to guess.
    *
-   * 这一行**自己**说明一次确认窗口已到期、无人裁决 —— `action: tool_confirmation` 配 `outcome:
-   * timeout`。这正是写占位行通常到不了的形状：占位行在工具执行时才建，而到期的确认从不执行，故没有
-   * `authorizationRef` 可跟，上面那条联表答案根本取不到。
+   * 这一行**自己**记下一次确认**未经执行**的收场：`expired`（窗口到期、无人裁决）或 `declined`（有人
+   * 拒绝）。这样的行没有写占位行 —— 占位行在工具执行时才建 —— 故没有 `authorizationRef` 可跟，上面
+   * 那条联表答案根本取不到。`pending` 有意不在其中：仍在等第二人批准、与批准后来已被裁决过，在这一行
+   * 上长得一模一样，那是要如实说出的缺口，不是可以猜的。
    */
-  expiredWithoutDecision?: boolean;
+  endedWithoutExecution?: 'expired' | 'declined' | null;
   /** The operator's display name, when the audit row has one. */
   operatorName?: string | null;
   /** `authorization` parses to a JSON array — the deny-reasons shape. */
@@ -444,18 +447,19 @@ export function productAuthorizationLabel(facts: AuthorizationFacts): string {
         return 'Decision recorded';
     }
   }
-  // The row's own word, before the parked snapshot. An expired confirmation is usually unreachable
-  // through a claim (see the field above), and the allow snapshot parked on the row at issue time
-  // says why the call was allowed to ask — for a write it even records that a confirmation *was*
-  // required — so reading it as «not required» answers a question nobody asked. This is the same
-  // sentence the joined path gives for a confirmation whose status is `timeout`, so the two routes
-  // cannot disagree about the same event.
+  // The row's own word, before the parked snapshot. A confirmation that ended without executing is
+  // unreachable through a claim (see the field above), and the allow snapshot parked on the row at
+  // issue time says why the call was allowed to ask — for a write it even records that a
+  // confirmation *was* required — so reading it as «not required» answers a question nobody asked.
+  // These are the same sentences the joined path gives for a confirmation whose status is `timeout`
+  // or `declined`, so the two routes cannot disagree about the same event.
   //
-  // 行自己的词，先于签发时的快照。到期的确认通常经占位行到不了（见上面的字段说明），而签发时停在行上的
-  // 放行快照说明的是「凭什么允许它来问」—— 对一次写它甚至记着**需要**确认 —— 把它读成「不需要」是在
-  // 回答没人问的问题。这句话正是联表路径对 `timeout` 状态的确认给出的那一句，故两条路不会对同一件事
-  // 各说各的。
-  if (facts.expiredWithoutDecision) return 'Window expired without a decision';
+  // 行自己的词，先于签发时的快照。未经执行就收场的确认经占位行到不了（见上面的字段说明），而签发时停在
+  // 行上的放行快照说明的是「凭什么允许它来问」—— 对一次写它甚至记着**需要**确认 —— 把它读成「不需要」
+  // 是在回答没人问的问题。这两句正是联表路径对 `timeout` / `declined` 状态的确认给出的那两句，故两条路
+  // 不会对同一件事各说各的。
+  if (facts.endedWithoutExecution === 'expired') return 'Window expired without a decision';
+  if (facts.endedWithoutExecution === 'declined') return 'Declined by the operator';
   if (facts.denied) return 'Refused (no approval recorded)';
   if (facts.allowed) return 'Not required (trusted scope)';
   return 'Not recorded';
