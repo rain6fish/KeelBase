@@ -387,6 +387,17 @@ describe('U1: search by business object + export the six answers', () => {
       isError: true,
       authorization: parkedAllowance,
     });
+    // The decision itself: the approval row, named from its own username snapshot. The row does not
+    // record whether the decider was the operator or a second person.
+    // 裁决本身：批准行，用行自己的用户名快照点名。这一行不记裁决人是本人还是第二个人。
+    await insertAuditRow({
+      userId: userA.id,
+      username: 'u1_user',
+      createdAt: new Date('2026-11-05T10:18:00Z'),
+      tool: 'create_event',
+      action: 'tool_confirmation',
+      outcome: 'approved',
+    });
 
     // R-10: two releases whose newest readings differ only in kind. A CSV taken away must keep the
     // current-state / receipt distinction, so the export reads the off-chain column as data.
@@ -600,6 +611,9 @@ describe('U1: search by business object + export the six answers', () => {
     expect(expiry![4]).toBe('Window expired without a decision');
     expect(closedWindow![4]).toBe('Window expired without a decision');
     expect(declined![4]).toBe('Declined by the operator');
+    // A decision row names who signed it, from its own username snapshot.
+    // 裁决行用行自己的用户名快照点名签下它的人。
+    expect(at('2026-11-05 10:18:00 UTC')![4]).toBe('Approved by u1_user');
     // The parked issue-time snapshot answers «why was it allowed to ask», not «who decided» — for a
     // write it even records that a confirmation *was* required.
     // 签发时停下的快照回答的是「凭什么允许它来问」，不是「谁决定的」—— 对一次写，它甚至记着需要确认。

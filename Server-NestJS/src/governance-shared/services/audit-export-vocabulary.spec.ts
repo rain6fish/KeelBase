@@ -371,6 +371,65 @@ describe('audit export vocabulary', () => {
     ).toBe('Refused (no approval recorded)');
   });
 
+  /**
+   * A decision row is the decision itself: its own `outcome` says approved or declined, and its
+   * username snapshot says who signed. The row does not record whether that person was the operator
+   * or a second person, so the cell names the decider and claims no role. A decision with no name
+   * snapshot keeps its outcome and names the gap instead of dropping the fact.
+   *
+   * 裁决行就是那次决定：行自己的 `outcome` 说批准或拒绝，用户名快照说谁签的。这一行不记那个人是
+   * 操作人本人还是第二个人，故这一格点名裁决人、不声称角色。没有姓名快照的裁决仍说出结局，并明说缺口，
+   * 而不是把事实丢掉。
+   */
+  it('authorization: a decision row names who signed it', () => {
+    expect(
+      productAuthorizationLabel({
+        confirmation: null,
+        decidedBy: { outcome: 'approved', name: 'audit_admin' },
+        denied: false,
+        allowed: false,
+      }),
+    ).toBe('Approved by audit_admin');
+    expect(
+      productAuthorizationLabel({
+        confirmation: null,
+        decidedBy: { outcome: 'declined', name: 'audit_admin' },
+        denied: false,
+        allowed: false,
+      }),
+    ).toBe('Declined by audit_admin');
+    expect(
+      productAuthorizationLabel({
+        confirmation: null,
+        decidedBy: { outcome: 'approved', name: null },
+        denied: false,
+        allowed: false,
+      }),
+    ).toBe('Approved (decider name not recorded)');
+    expect(
+      productAuthorizationLabel({
+        confirmation: null,
+        decidedBy: { outcome: 'declined', name: '  ' },
+        denied: false,
+        allowed: false,
+      }),
+    ).toBe('Declined (decider name not recorded)');
+
+    // Joined evidence still wins; rows without the fact are untouched.
+    // 联表证据仍优先；没有这一事实的行一字不动。
+    expect(
+      productAuthorizationLabel({
+        confirmation: { status: 'declined', approverId: '9', approverName: 'audit_admin' },
+        decidedBy: { outcome: 'approved', name: 'alice' },
+        denied: true,
+        allowed: false,
+      }),
+    ).toBe('Declined by audit_admin');
+    expect(
+      productAuthorizationLabel({ confirmation: null, denied: false, allowed: false }),
+    ).toBe('Not recorded');
+  });
+
   it('initiator: the AI-or-human distinction the published page could not make', () => {
     expect(productInitiatorLabel({ username: 'alice', action: 'tool_call' })).toBe(
       'alice (through the AI assistant)',

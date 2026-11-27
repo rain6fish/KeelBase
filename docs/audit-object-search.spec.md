@@ -32,7 +32,7 @@ The minute (§7.1, the AI-simulated audit reader) names six, and this slice foll
 | 2 | **Action** | `ai_audit_logs.tool` → its business label; otherwise the action kind in product words |
 | 3 | **Result** | the single state already derived by `explainState()` |
 | 4 | **Object** | the side-effect row reached through the write claim: `result_type` → business noun, `result_id` → `#id` |
-| 5 | **Authorization** | the confirmation row reached through the claim's `authorizationRef`, as a sentence; a confirmation that ended without executing is stated by the row's own `action` + `outcome` (§2) |
+| 5 | **Authorization** | the confirmation row reached through the claim's `authorizationRef`, as a sentence; a confirmation that ended without executing, and a decision row's signer, are stated by the row itself (§2) |
 | 6 | **Initiated by** | a background task's channel (`source`) when it wrote the row; otherwise the `username` snapshot + whether the action ran through the AI assistant |
 
 The 2026-10-31 minute names a slightly different six (who / when / object / before-after /
@@ -75,7 +75,12 @@ confirmation whose status is `timeout` or `declined`, so the two routes cannot d
 differently, and the cell claims nothing about any particular confirmation row — it repeats what this
 row records. A call still `pending` a second approval is deliberately **not** derived: on that row it
 is indistinguishable from one decided afterwards, so the cell keeps saying what it said rather than
-guess. Joined evidence, when it exists, still wins.
+guess. The decision row itself answers too: `tool_confirmation` + `approved` / `declined` names the
+person who signed it from the row's username snapshot (`Approved by <name>` / `Declined by <name>`),
+and says the name is not recorded when the snapshot is missing rather than dropping the outcome. That
+row does **not** record whether the decider was the operator or a second person — only the call row's
+joined answer can tell — so the decision cell names the person and claims no role. Joined evidence,
+when it exists, still wins.
 
 **The Result cell says what a release's newest reading was based on.** A release row records a
 decision, so its Result word is the state (usually `Result unknown`, or `Rejected` for a refused
@@ -194,7 +199,7 @@ zero-internal-names property is testable without a browser.
 | 2 | **动作** | `ai_audit_logs.tool` → 业务标签；无工具时用动作种类的产品词 |
 | 3 | **结果** | 复用 `explainState()` 已算出的那**一个**状态 |
 | 4 | **对象** | 经写占位行到达副作用行：`result_type` → 业务名词，`result_id` → `#id` |
-| 5 | **授权** | 经占位行 `authorizationRef` 到达确认行，写成句子；未经执行就收场的确认由行自己的 `action` + `outcome` 说出（§2） |
+| 5 | **授权** | 经占位行 `authorizationRef` 到达确认行，写成句子；未经执行就收场的确认、以及裁决行的签署人，由行自己说出（§2） |
 | 6 | **发起人** | 后台任务写下的行走频道（`source`）；其余用 `username` 快照 + 这次动作是否经 AI 助手 |
 
 2026-10-31 纪要点的是另一组六项（谁 / 何时 / 对象 / 改前改后 / 授权 / 结果）。本切片以
@@ -225,7 +230,11 @@ zero-internal-names property is testable without a browser.
 的调用（`tool_call` + `declined`）答 **「Declined by the operator」**。这两句正是联表路径对 `timeout`
 与 `declined` 状态的确认给出的那两句，故两条路不会对同一件事各说各的；这一格也不声称任何关于某条确认行
 的细节 —— 它重复的是**这一行**记下的事。仍在等第二人批准的调用（`pending`）**有意不推导**：那一行上
-它与「此后已被裁决」分辨不了，故这一格维持原读法，不去猜。联表证据存在时，仍以联表为准。
+它与「此后已被裁决」分辨不了，故这一格维持原读法，不去猜。裁决行本身也作答：
+`tool_confirmation` + `approved` / `declined` 用行自己的用户名快照点名签下它的人
+（`Approved by <name>` / `Declined by <name>`），快照缺失时明说姓名未记录，而不是把结局丢掉。这一行
+**不**记裁决人是操作人本人还是第二个人 —— 只有调用行的联表答案能分辨 —— 故裁决那一格点名本人、不声称
+角色。联表证据存在时，仍以联表为准。
 
 **「结果」列写出释放行最新读数基于什么。** 释放行记的是一次决定，故其结果词是状态（通常是
 `Result unknown`，被拒的释放是 `Rejected`）。它的证据 —— 拷进链外 `releaseLookups` 列的最新读数

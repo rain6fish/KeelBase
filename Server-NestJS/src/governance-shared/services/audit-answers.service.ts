@@ -370,6 +370,10 @@ export class AuditAnswersService {
         // 未经执行就收场的确认没有可跟的占位行（占位行在执行时创建），故行自己的 action + outcome 就是
         // 那条授权事实。
         endedWithoutExecution: confirmationEnding(row),
+        // A decision row names the person who signed it; whether they were the operator or a second
+        // person is not on this row, so the cell claims no role.
+        // 裁决行点名签下它的那个人；他是操作人本人还是第二个人不在这行上，故这一格不声称角色。
+        decidedBy: decisionRecord(row),
         operatorName: row.username ?? null,
         denied: authorizationShape === 'denied',
         allowed: authorizationShape === 'allowed',
@@ -548,6 +552,25 @@ function parseReadingKinds(raw: string | null | undefined): ReadingKindFacts | n
  * 取不到，签发时的放行快照便会答「不需要」。`pending` 的调用有意不在其中：那一行上「仍在等」与
  * 「此后已被裁决」长得一模一样。
  */
+/**
+ * The decision a `tool_confirmation` row records, and who signed it: its structured `outcome` plus
+ * the username snapshot the writer left on the row (the chat path gets it from the request's actor
+ * context, R4's approver row carries theirs explicitly). The row does not say whether that person
+ * was the operator or a second person — the joined answer on the call row is the only place that
+ * distinction exists — so the caller names the decider without claiming a role.
+ *
+ * `tool_confirmation` 行记录的裁决，以及是谁签的：结构化 `outcome` 加上写入方留在行上的用户名快照
+ * （对话路径取自请求级 actor 上下文，R4 的批准人行显式携带）。这一行不说那个人是操作人本人还是第二
+ * 个人 —— 那个区分只存在于调用行的联表答案里 —— 故调用方点名裁决人，不声称角色。
+ */
+function decisionRecord(
+  row: AiAuditLogWithUser,
+): { outcome: 'approved' | 'declined'; name: string | null } | null {
+  if (row.action !== 'tool_confirmation') return null;
+  if (row.outcome !== 'approved' && row.outcome !== 'declined') return null;
+  return { outcome: row.outcome, name: row.username ?? null };
+}
+
 function confirmationEnding(row: AiAuditLogWithUser): 'expired' | 'declined' | null {
   if (row.action === 'tool_confirmation' && row.outcome === 'timeout') return 'expired';
   if (row.action === 'tool_call' && row.outcome === 'not_executed') return 'expired';
