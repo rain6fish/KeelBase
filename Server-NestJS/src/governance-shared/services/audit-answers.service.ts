@@ -365,6 +365,11 @@ export class AuditAnswersService {
                   : null,
             }
           : null,
+        // An expired confirmation has no claim to follow (the claim is created on execution, and
+        // this call never executed), so the row's own action + outcome are the authorization fact.
+        // 到期的确认没有可跟的占位行（占位行在执行时创建，而这次调用从未执行），故行自己的
+        // action + outcome 就是那条授权事实。
+        expiredWithoutDecision: row.action === 'tool_confirmation' && row.outcome === 'timeout',
         operatorName: row.username ?? null,
         denied: authorizationShape === 'denied',
         allowed: authorizationShape === 'allowed',

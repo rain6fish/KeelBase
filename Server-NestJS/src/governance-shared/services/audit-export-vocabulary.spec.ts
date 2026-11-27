@@ -311,6 +311,52 @@ describe('audit export vocabulary', () => {
     ).toBe('Not recorded');
   });
 
+  /**
+   * An expired confirmation has no write claim — the claim is created when a tool executes, and this
+   * call never did — so the join cannot reach the confirmation row, and the allow snapshot parked at
+   * issue time would otherwise answer «Not required (trusted scope)». For a write that snapshot even
+   * records that a confirmation *was* required, so that reading inverts the fact. `action` + `outcome`
+   * are facts the row carries itself, and the sentence is the one the joined path gives for `timeout`.
+   *
+   * 到期的确认没有写占位行 —— 占位行在工具执行时才建，而这次调用从未执行 —— 故联表到不了确认行，
+   * 签发时停下的放行快照便会被读成「Not required (trusted scope)」。对一次写，那份快照甚至记着
+   * **需要**确认，于是这个读法把事实说反了。`action` + `outcome` 是行自己带着的事实，而这句话正是
+   * 联表路径对 `timeout` 给出的那一句。
+   */
+  it('authorization: an expired confirmation window answers from the row itself', () => {
+    const expired = productAuthorizationLabel({
+      confirmation: null,
+      expiredWithoutDecision: true,
+      operatorName: 'alice',
+      denied: false,
+      allowed: true,
+    });
+    expect(expired).toBe('Window expired without a decision');
+    expect(expired).not.toBe('Not required (trusted scope)');
+    expect(scanForInternalNames([expired])).toEqual([]);
+
+    // Joined evidence is direct and keeps its answer even when the row also looks expired.
+    // 联表取到的证据是直接的，即便行上同时像是到期，也维持它的答案。
+    expect(
+      productAuthorizationLabel({
+        confirmation: { status: 'approved', approverId: null },
+        expiredWithoutDecision: true,
+        operatorName: 'alice',
+        denied: false,
+        allowed: true,
+      }),
+    ).toBe('Confirmed by alice');
+
+    // Rows without the fact are untouched.
+    // 没有这一事实的行一字不动。
+    expect(
+      productAuthorizationLabel({ confirmation: null, denied: false, allowed: true }),
+    ).toBe('Not required (trusted scope)');
+    expect(
+      productAuthorizationLabel({ confirmation: null, denied: true, allowed: false }),
+    ).toBe('Refused (no approval recorded)');
+  });
+
   it('initiator: the AI-or-human distinction the published page could not make', () => {
     expect(productInitiatorLabel({ username: 'alice', action: 'tool_call' })).toBe(
       'alice (through the AI assistant)',
