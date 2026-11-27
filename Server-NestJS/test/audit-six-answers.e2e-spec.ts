@@ -59,6 +59,7 @@ describe('U1: search by business object + export the six answers', () => {
   let otherObjectId: number;
   let outOfPeriodId: number;
   let blockedNoClaimId: number;
+  let expiryNoClaimId: number;
 
   async function makeUser(username: string, role?: 'auditor' | 'admin') {
     const reg = await registerUser(app, {
@@ -326,6 +327,27 @@ describe('U1: search by business object + export the six answers', () => {
       authorization: JSON.stringify([{ name: 'risk_policy', ok: false }]),
     });
 
+    // An expired confirmation: `tool_confirmation` + `timeout`, the allow snapshot parked at issue
+    // time, and no claim — nothing executed, so the join has no route to the confirmation row. Its
+    // Authorization cell must state the expiry itself.
+    // 一次到期的确认：`tool_confirmation` + `timeout`，签发时的放行快照停在行上，且没有占位行 ——
+    // 什么都没执行，故联表没有通往确认行的路。它的「授权」列须自己说出到期。
+    expiryNoClaimId = await insertAuditRow({
+      userId: userA.id,
+      username: 'u1_user',
+      createdAt: new Date('2026-11-05T10:15:00Z'),
+      tool: 'create_event',
+      action: 'tool_confirmation',
+      outcome: 'timeout',
+      isError: true,
+      authorization: JSON.stringify({
+        allowed: true,
+        tool: 'create_event',
+        riskLevel: 'R2',
+        checks: [{ name: 'risk_policy', ok: true, note: 'write → requires confirmation' }],
+      }),
+    });
+
     // R-10: two releases whose newest readings differ only in kind. A CSV taken away must keep the
     // current-state / receipt distinction, so the export reads the off-chain column as data.
     // R-10：两次释放，最新读数仅种类不同。带走的一份 CSV 必须保住「当前状态 / 收据」之分，故导出
@@ -473,6 +495,32 @@ describe('U1: search by business object + export the six answers', () => {
     expect(blocked![2]).toBe('Rejected');
     expect(blocked![3]).toBe('Not recorded');
     expect(blocked![4]).toBe('Refused (no approval recorded)');
+    expect(
+      scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['u1_user', 'u1_admin'] }),
+    ).toEqual([]);
+  });
+
+  it('an expired confirmation states the expiry in the authorization cell', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/api/v1/audit/answers?since=${SINCE}&until=${UNTIL}`)
+      .set(authHeader(auditor.token))
+      .expect(200);
+    const matrix = res.body.data as AnswerMatrix;
+    const expiry = matrix.rows.find((r) => r[0] === '2026-11-05 10:15:00 UTC');
+    expect(expiry).toBeDefined();
+    // Reachable by period, not by object: nothing executed, so no claim exists to follow.
+    // 按期间可达、按对象不可达：什么都没执行，故没有占位行可跟。
+    const list = await request(app.getHttpServer())
+      .get(`/api/v1/audit/logs?since=${SINCE}&until=${UNTIL}`)
+      .set(authHeader(auditor.token))
+      .expect(200);
+    expect(ids(list.body)).toContain(expiryNoClaimId);
+
+    expect(expiry![4]).toBe('Window expired without a decision');
+    // The parked issue-time snapshot answers «why was it allowed to ask», not «who decided» — for a
+    // write it even records that a confirmation *was* required.
+    // 签发时停下的快照回答的是「凭什么允许它来问」，不是「谁决定的」—— 对一次写，它甚至记着需要确认。
+    expect(expiry![4]).not.toBe('Not required (trusted scope)');
     expect(
       scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['u1_user', 'u1_admin'] }),
     ).toEqual([]);

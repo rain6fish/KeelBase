@@ -32,7 +32,7 @@ The minute (§7.1, the AI-simulated audit reader) names six, and this slice foll
 | 2 | **Action** | `ai_audit_logs.tool` → its business label; otherwise the action kind in product words |
 | 3 | **Result** | the single state already derived by `explainState()` |
 | 4 | **Object** | the side-effect row reached through the write claim: `result_type` → business noun, `result_id` → `#id` |
-| 5 | **Authorization** | the confirmation row reached through the claim's `authorizationRef`, as a sentence |
+| 5 | **Authorization** | the confirmation row reached through the claim's `authorizationRef`, as a sentence; a confirmation window that closed with no decision is stated by the row's own `action` + `outcome` (§2) |
 | 6 | **Initiated by** | a background task's channel (`source`) when it wrote the row; otherwise the `username` snapshot + whether the action ran through the AI assistant |
 
 The 2026-10-31 minute names a slightly different six (who / when / object / before-after /
@@ -52,6 +52,18 @@ scope (`audit-reader-scope.ts`), and a `system:` id would drop the row out of th
 person reads. So it keeps that id and their name snapshot and declares the **channel** (`source:
 automation`) instead; the cell reads the channel first and says **"Automated"** as well. The same
 sweep therefore renders the same initiator on both rows, and neither of them claims the person acted.
+
+**The Authorization cell states an expiry from the row itself.** An expired confirmation usually has
+no write claim: the claim is created when a tool executes, and this call never did, so there is no
+`authorizationRef` and no route from the row to the confirmation it was about. What the row does
+carry is the allow snapshot parked at issue time (P0-19 ⑧); that snapshot answers «why was this call
+allowed to ask» — for a write it even records that a confirmation *was* required — so reading it as
+«Not required (trusted scope)» answers a question nobody asked, and can invert the fact. A row whose
+own `action` and `outcome` say `tool_confirmation` + `timeout` therefore answers **"Window expired
+without a decision"**: the same sentence the joined path gives for a confirmation whose status is
+`timeout`, so the two routes cannot describe one event differently. The cell claims nothing about any
+particular confirmation row — it repeats what this row records. Joined evidence, when it exists,
+still wins.
 
 **The Result cell says what a release's newest reading was based on.** A release row records a
 decision, so its Result word is the state (usually `Result unknown`, or `Rejected` for a refused
@@ -157,7 +169,7 @@ zero-internal-names property is testable without a browser.
 | 2 | **动作** | `ai_audit_logs.tool` → 业务标签；无工具时用动作种类的产品词 |
 | 3 | **结果** | 复用 `explainState()` 已算出的那**一个**状态 |
 | 4 | **对象** | 经写占位行到达副作用行：`result_type` → 业务名词，`result_id` → `#id` |
-| 5 | **授权** | 经占位行 `authorizationRef` 到达确认行，写成句子 |
+| 5 | **授权** | 经占位行 `authorizationRef` 到达确认行，写成句子；确认窗口到期、无人裁决这一形状由行自己的 `action` + `outcome` 说出（§2） |
 | 6 | **发起人** | 后台任务写下的行走频道（`source`）；其余用 `username` 快照 + 这次动作是否经 AI 助手 |
 
 2026-10-31 纪要点的是另一组六项（谁 / 何时 / 对象 / 改前改后 / 授权 / 结果）。本切片以
@@ -172,6 +184,15 @@ zero-internal-names property is testable without a browser.
 把它放进操作人本人读取范围的东西（`audit-reader-scope.ts`），写成 `system:` 的 id 会把这行挪出那个人
 自己读的轨迹。故它保留那个 id 与姓名快照，改为声明**频道**（`source: automation`）；这一列先读频道，
 同样写 `Automated`。同一次清扫的两行因此给出同一个发起人，而两行都不再声称这个人动过手。
+
+**「授权」列对到期这一形状由行自己作答。** 到期的确认通常没有写占位行：占位行在工具执行时才建，
+而这次调用从未执行，故没有 `authorizationRef`，也就没有一条从行通往它所问那次确认的路。行上确实带着
+的是签发时停下的放行快照（P0-19 ⑧）；那份快照回答的是「凭什么允许这次调用来问」—— 对一次写它甚至
+记着**需要**确认 —— 把它读成「Not required (trusted scope)」是在回答没人问的问题，还可能把事实说反。
+所以，行自己的 `action` 与 `outcome` 为 `tool_confirmation` + `timeout` 时，这一列答
+**「Window expired without a decision」**：正是联表路径对 `timeout` 状态的确认给出的那一句，故两条路
+不会对同一件事各说各的。这一格不声称任何关于某条确认行的细节 —— 它重复的是**这一行**记下的事；
+联表证据存在时，仍以联表为准。
 
 **「结果」列写出释放行最新读数基于什么。** 释放行记的是一次决定，故其结果词是状态（通常是
 `Result unknown`，被拒的释放是 `Rejected`）。它的证据 —— 拷进链外 `releaseLookups` 列的最新读数
