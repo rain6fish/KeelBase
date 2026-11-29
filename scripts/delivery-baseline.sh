@@ -418,12 +418,18 @@ audit_step() {
   fi
   printf 'audit-acceptance-reading-exit: %s\n' "$reading_rc" >> "$EVIDENCE/readings.txt"
 
-  # The fourth question: the two-cases gate's cells are answered, but neither carries a field
-  # before/after (the blocked write changed nothing; escalate_customer writes a new record with no
-  # before). The update case is where Before/After appears. Both facts are recorded; whether a boundary
-  # sentence is product-approved is not this script's call.
-  # 第 4 问：两档门的格都有答，但都不带改前/改后（被拦的写没有改动；escalate_customer 写新记录、无改前）。
-  # 更新档才是出现「改前/改后」的地方。两个事实都记下；边界句是否经产品批准，不由本脚本裁定。
+  # The fourth question has three possible sources, and this script records which one was met:
+  #   · the gate's own rows — since U-1 was fixed on 2026-11-29 the approve and decision rows carry a
+  #     recorded field (`escalate_customer`'s result map is stored as the after snapshot and the console
+  #     reads it), while the blocked row carries the product-approved boundary sentence;
+  #   · the update case — a customer update whose fourth question carries Before/After;
+  #   · neither — then the criterion is not met here and the failure is reported, not worked around.
+  #
+  # 第 4 问有三个可能的来源，本脚本记下命中的是哪一个：
+  #   · 两档门自己的行 —— U-1 于 2026-11-29 修复后，approve 与 decision 两行带记下的字段
+  #     （`escalate_customer` 的结果 map 被存为改后快照、控制台读得出），被拦那一行带产品批准的边界句；
+  #   · 更新档 —— 一次客户更新的第四问带改前/改后；
+  #   · 都没有 —— 那就不在这里凑判据，如实报不成立。
   local gate_change_ok=0
   local change_lines; change_lines="$(grep -E '^READING .*\.change ' "$LOGS/audit-two-cases.log" || true)"
   printf 'change-cells-two-cases:\n%s\n' "$change_lines" >> "$EVIDENCE/readings.txt"
@@ -454,8 +460,10 @@ audit_step() {
     crit "audit-reader" FAIL "acceptance reading exited $reading_rc (logs/audit-acceptance-reading.log)"
   elif [ "$verify_ok" != 1 ] || [ "$second_ok" != 1 ]; then
     crit "audit-reader" FAIL "/audit/verify or the second entry did not pass in the acceptance reading"
+  elif [ "$gate_change_ok" = 1 ]; then
+    crit "audit-reader" PASS "met inside the twelve — the gate's own approve and decision rows carry a recorded field in the fourth cell, and the blocked row reads the product-approved boundary sentence; twelve cells 6/6; /audit/verify valid; second entry aligned (see readings.txt)"
   elif [ "$update_change_ok" = 1 ]; then
-    crit "audit-reader" PASS "met via the update case — twelve cells 6/6; the machine reading's fourth question carries Before/After (update case); /audit/verify valid; second entry aligned. The named gate's own fourth cells carry no fields; if the criterion requires them inside the twelve, a product-approved boundary sentence or a gate extension is needed (see readings.txt)"
+    crit "audit-reader" PASS "met via the update case — twelve cells 6/6; the update case's fourth question carries Before/After; the gate's own change cells carry no field, where a product-approved boundary sentence or a gate extension is still needed; /audit/verify valid; second entry aligned (see readings.txt)"
   else
     crit "audit-reader" FAIL "the twelve cells are answered, but the fourth question carries no field before/after; a product-approved boundary sentence is a human decision (stop condition)"
   fi
