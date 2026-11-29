@@ -141,6 +141,43 @@ not been observed. U-3 is a human-facing gap only; it does not change any machin
 未能在本处打补丁或实测。`/get` 现在回名字，绑定该字段的弹窗应能显示，但未亲眼观察到。U-3 只影响人读的
 详情，不改任何机器读数（R4 比 `userId`，不比 `userName`）。
 
+### UI half verified 2026-11-29: the dialog does not call `/get`
+
+The detail dialog was opened against a stack rebuilt from `main` `6b24c5cf` (admin login, menu
+系统管理 → 审计日志 → 操作日志, route `/system/log/operate-log`, the 更新客户 row). It shows
+**操作人名字 = 周敏**, the same name the list column shows. Captured traffic for that page contains
+exactly one request, `GET /admin-api/system/operate-log/page?pageNo=1&pageSize=10` (200,
+`userName:"周敏"`); **no `/get` request is issued at all**.
+
+Cause, read in the UI source: `index.vue` calls `openDetail(scope.row)` and `OperateLogDetail.vue`'s
+`open(data)` assigns that row object to `detailData` — the dialog renders the list row, not a fresh
+read. So the UI half is green, but its correctness comes from `/page`'s translation; the
+`@TransMethodResult` fix on `/get` is **not exercised** by this UI. It remains the right fix for API
+consumers and for any later dialog that fetches by id.
+
+Two facts for whoever re-verifies. The admin UI is reproducible: `target/yudao-ui-admin-vue3` is a
+checkout of upstream `9bd6a91` plus patches `0001–0008` laid down by `scripts/build-host-ui.sh`, and
+the built `dist-prod` pins the API base to same-origin. And the local `yudao-server.jar` of 2026-11-28
+15:52 **predates** the fix commit (15:58) and still returns `userName:null` — rebuild from `main`
+before reading `/get`.
+
+### 界面半边已实测（2026-11-29）：弹窗根本不调 `/get`
+
+在从 `main` `6b24c5cf` 重建的栈上（管理员登录，菜单 系统管理 → 审计日志 → 操作日志，路由
+`/system/log/operate-log`，取「更新客户」一行）打开详情：**操作人名字 = 周敏**，与列表那一列同值。
+该页抓到的请求只有一条 `GET /admin-api/system/operate-log/page?pageNo=1&pageSize=10`（200，
+`userName:"周敏"`），**完全没发 `/get`**。
+
+原因读自界面源码：`index.vue` 调 `openDetail(scope.row)`，`OperateLogDetail.vue` 的 `open(data)`
+把这一行对象直接赋给 `detailData` —— 弹窗渲染的是列表行，不是重新读一次。所以界面半边是绿的，但它的
+正确性来自 `/page` 的翻译；`/get` 上的 `@TransMethodResult` 修复在这版界面里**没有被走查**。它对 API
+消费者、以及日后改成按 id 拉取详情的弹窗，仍是正确的修法。
+
+给复验者的两条事实：界面可追踪重建 —— `target/yudao-ui-admin-vue3` 是上游 `9bd6a91` 的检出，由
+`scripts/build-host-ui.sh` 铺上 `0001–0008` 八份补丁，构建出的 `dist-prod` 把接口基址钉成同源；而本机
+2026-11-28 15:52 的那份 `yudao-server.jar` **早于**修复提交（15:58），`/get` 仍回 `userName:null`，读
+`/get` 前先按 `main` 重建。
+
 ## 7. Boundaries / 边界
 
 - No product code changed in **this** repository, no tag, nothing pushed to `main`. This file is on
