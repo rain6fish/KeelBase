@@ -10,7 +10,32 @@ This file records all notable changes to KeelBase. The format follows [Keep a Ch
 > version and date when that release is cut.
 > 为下一版开段：条目随落地陆续补入，发版时定下版本号并补日期。
 
+## [1.5.1] - 2026-11-29
+
+**v1.5.1 — Every release decision says which reading it rests on, and the signed package carries them / 每次释放决定都说出依据哪次读数，入签的证据包把它们带走**
+
+### Added
+
+- **Evidence packages carry the readings behind each release.** Every `claim_release` row in the chain
+  is accompanied, inside the package canonical, by the release readings that backed it; the evidence
+  root carries the recorded target-status asks for the action's write key. Both new sections are inside
+  the signed canonical, so flipping a reading kind breaks the signature. The package format moves to
+  `keelbase-audit-evidence/5` and the evidence root to `/6` — the namespace is shared and `/3` and `/4`
+  were already taken on the root side.
+
+- **AW-17 gains a second way to ask.** A target may declare its own history path, read once without
+  retries. An empty history with no disclosure is never read as `not_executed`, and declaring both the
+  status path and the history path at once is refused as `misconfigured` rather than guessed at.
+
+- **The six-answer export states a release row's reading kind**, so a carried-away CSV keeps the
+  current-state / receipt distinction without anyone parsing prose.
+
 ### Changed
+
+- **A weak target reading no longer releases a write hold.** A `not_executed` answer read from the
+  target's current state — or carrying no declared basis — is refused as `weak_reading` unless the tool
+  declares that it honours the idempotency key. The refusal is written as its own `claim_release` row
+  and names the reading it refused on.
 
 - **The compatibility matrix's released Java row now reads `v0.1.21`.** KeelBase4J `v0.1.21`
   (2026-11-26) answers contract `v1.23.0`; the row it replaces is kept as `v0.1.20`, superseded,
@@ -18,12 +43,61 @@ This file records all notable changes to KeelBase. The format follows [Keep a Ch
   named `v0.1.19`. KeelBase4J's next line, `0.1.22`, is not released: no artifact is published under
   that number, and the matrix's `main` row keeps naming `v1.24.0` until it lands.
 
+- **The contract submodule pin moves onto the `v1.24.0` tag**, and the scenario corpus's evidence-root
+  expectation moves to `/6`.
+
+### Fixed
+
+- **A target's 401/403 answer gets its own cause.** Recorded as `not_permitted` — a deliberate refusal —
+  instead of being folded into `non_2xx`, so a broken target and a refusing one stay distinguishable.
+
+- **An ask that could not be recorded says so even when older readings exist.** The count keeps
+  reporting them, `detail` carries the same count plus a note that this ask was not recorded, and the
+  copied items read as earlier asks rather than as evidence of this one.
+
+- **Expired confirmations leave the error tallies and export as "Not executed".** A sweep-written expiry
+  row reads «Automated» as its initiator and stays in the operator's own scope.
+
+- **Release rows stop reading as executed tool calls.** They name who initiated the release; the console
+  labels a refused release as a refusal; the AI timeline names the remaining audit actions.
+
+### 新增
+
+- **证据包带走每次释放背后的读数。** 链上每条 `claim_release` 行在包 canonical 内都伴随支撑它的释放读数；
+  证据根带着该动作写键上已记录的目标状态询问。两个新段都在入签的 canonical 之内，改一个读数种类就会破签。
+  包格式升到 `keelbase-audit-evidence/5`、证据根升到 `/6` —— 格式命名空间共用，而根那侧的 `/3` 与 `/4`
+  已被占用。
+
+- **AW-17 多了一种问法。** 目标可以声明自己的历史路径，只读一次、不重试。空历史且无披露绝不读成
+  `not_executed`；状态路径与历史路径同时声明按 `misconfigured` 拒绝，而不是猜着用一条。
+
+- **六问导出写出释放行的读数种类**，带走的一份 CSV 不解析散文也能保住「当前状态 / 收据」的区分。
+
 ### 变更
+
+- **弱目标读数不再释放写占位。** 由目标当前状态回答的 `not_executed`（或未声明依据的）被判 `weak_reading`
+  拒绝，除非工具声明自己遵守幂等键；拒绝本身写成一条独立的 `claim_release` 行，并点名它依据的读数。
 
 - **兼容矩阵里已发布的 Java 行现在读 `v0.1.21`。** KeelBase4J `v0.1.21`（2026-11-26）应答契约
   `v1.23.0`；被它取代的那行保留为 `v0.1.20`（已被取代），对应 `v1.22.0`。中英两表一同改动——
   中文表此前仍写着 `v0.1.19`。KeelBase4J 的下一条线 `0.1.22` 尚未发布：该号下没有任何产物，
   在它落地前，矩阵的 `main` 行仍写 `v1.24.0`。
+
+- **契约子模块 pin 移到 `v1.24.0` 标签上**，场景语料的证据根期望改为 `/6`。
+
+### 修复
+
+- **目标的 401/403 回答有了独立成因。** 记为 `not_permitted` —— 一次刻意的拒绝 —— 不再并入 `non_2xx`，
+  于是「目标坏了」与「目标拒绝展示」分得开。
+
+- **没能记下来的那次询问会照实说出，哪怕更早的读数已在案。** 次数照实报旧读数，`detail` 在次数后注明
+  本次未记录，拷贝条目便读作更早的问次，而不是这一次的证据。
+
+- **到期的确认不再计入错误统计、导出为「未执行」。** 由清扫写入的到期行发起人读作「自动化」，
+  同时仍留在操作者本人的范围内。
+
+- **释放行不再读作已执行的工具调用。** 它们说出谁发起；控制台把被拒的释放读作拒绝；AI 时间线补上
+  其余动作的产品词。
 
 ## [1.5.0] - 2026-11-25
 
