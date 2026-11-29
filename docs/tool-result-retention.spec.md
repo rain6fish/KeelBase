@@ -58,7 +58,9 @@ navigation). Where that sanitizer rewrites an unquoted token and leaves the
 model's copy unparseable, redaction falls back to masking sensitive values by field name in the raw
 text, and withholds the whole document (`[REDACTED: unparseable payload]`) for shapes it cannot
 vouch for — invalid input is never stored as-is. A capture failure logs a warning and never fails
-the tool call, the answer or the audit row.
+the tool call, the answer or the audit row. A call that never executed has no result to retain: on
+the non-streaming chat path a write tool that requires confirmation is not executed (that path has
+no confirmation channel), so its audit row is still written but no body is captured for it.
 
 中文。只在已有审计行时留存，且紧接该行之后：对话两条路径、`_agentStepExecutor`（plan / 子代理）、
 R4 执行器与 MCP 出口。对话路径上审计粒度 `off` 时没有行可锚，故不留存；R4 执行器与 MCP 出口不随该
@@ -69,7 +71,8 @@ R4 执行器与 MCP 出口。对话路径上审计粒度 `off` 时没有行可�
 子代理与 plan 汇总），没有模型收到就留空（R4、MCP、确定性导航）。若该消毒器改写了未加引号的 token、使模型那份
 无法解析，打码改为在原始文本上按字段名逐键遮盖；无法担保完整的形状则整篇隐去
 （`[REDACTED: unparseable payload]`）—— 非法输入绝不原样留存。留存失败只告警，绝不让工具调用、
-回答或审计行失败。
+回答或审计行失败。没有执行的调用没有结果可留存：非流式对话路径上需确认的写工具不会被执行（该路径
+没有确认通道），因此审计行照写，但不为它留存正文。
 
 Default scope is `truncated` (only calls whose full body exceeded the 4000-char budget); `all` keeps
 every call. A body is stored as `capped` when the original serialized result **or** the masked text

@@ -1773,7 +1773,8 @@ export class AiService {
           // HS-2 工具权限门控（featureFlag / requireVerifiedEmail）
           await this.toolGate.assertToolAllowed(tc.name, params.userId);
           // 非流式路径无确认通道：写操作不自动执行，返回提示让 LLM 引导用户走流式
-          const resolvedResult = (await this.toolGate.requiresConfirmation(tc.name))
+          const requiresConfirmation = await this.toolGate.requiresConfirmation(tc.name);
+          const resolvedResult = requiresConfirmation
             ? {
                 success: false,
                 error:
@@ -1799,7 +1800,7 @@ export class AiService {
               ? await this.authorizationExplainer.getAuthorizationReasons(
                   tc.name,
                   params.userId,
-                  await this.toolGate.requiresConfirmation(tc.name),
+                  requiresConfirmation,
                   await this.toolGate.riskLevelFor(tc.name),
                   args,
                 )
@@ -1818,14 +1819,22 @@ export class AiService {
             );
             // 0-B：留存这一行的结果正文（链外、脱敏、有期限）。
             // 0-B: retain this row's body (off-chain, masked, TTL'd).
-            await this.toolResultRetention?.capture({
-              auditRowId: auditRow.id,
-              conversationId: params.conversationId,
-              userId: params.userId,
-              toolName: tc.name,
-              result: resolvedResult,
-              rendered,
-            });
+            // A call that never executed has no result to retain: this branch's "result" is a hint
+            // for the model, not tool output. The audit row is still written in its existing shape,
+            // but its body is not, under either retention scope.
+            //
+            // 没有执行的调用没有结果可留存：这一支的「结果」只是给模型的提示，不是工具输出。审计行照写
+            // （保持既有形状），但正文不落 —— 无论留存范围是 truncated 还是 all。
+            if (!requiresConfirmation) {
+              await this.toolResultRetention?.capture({
+                auditRowId: auditRow.id,
+                conversationId: params.conversationId,
+                userId: params.userId,
+                toolName: tc.name,
+                result: resolvedResult,
+                rendered,
+              });
+            }
             // ACT-5（消费者①）：执行过的这一支才挂链（同流式路径）—— 证据根配到 effect 自己的触发行。
             if (resolvedResult.success) {
               await this.toolEffectsService?.attachAuditRow(
