@@ -40,7 +40,7 @@ cd Server-NestJS && npm install && npm run start:dev
   3. **高风险动作** — AI 尝试删除客户 → **R5 BLOCKED**（不可逆动作策略阻断）
   4. **人工确认** — AI 写操作 → 确认卡 → 批准 → 落库（R3 确认门控）
   5. **撤销** — 本人撤销 AI 副作用 → 软删（可经回收站恢复）
-  6. **证据根（KB-3，跨链锚定）** — AI 写动作导出 v3 证据根 → `verify-evidence.mjs` 离线验证 PASS → 篡改锚即 FAIL
+  6. **证据根（KB-3，跨链锚定）** — AI 写动作导出 `/6` 证据根 → `verify-evidence.mjs` 离线验证 PASS → 篡改锚即 FAIL
   7. **Java 存量系统** — 引导到 keelbase-java-starter 参考项目独立验证（`verify-crm-e2e.mjs`）
 - 期望：7 场景全 PASS（17/17 断言），报告 `docs/benchmark/trust-proof-*`
 - 环境：默认 `PROVIDER=demo`（确定性，无 LLM key 也可跑）；配真实 LLM 时用 `PROVIDER=deepseek` 等

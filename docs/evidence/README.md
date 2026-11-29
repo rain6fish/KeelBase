@@ -113,7 +113,7 @@
   GET /api/v1/audit/action-report/export       # 导出证据包（admin，可带 userId/since/limit）
   npm run verify:evidence -- 包.json --key ...  # 离线验证签名与哈希链（见 2.1）
   ```
-- **证据根 v3 一键复现（KB-3，回应"哈希链锚在哪"）**：造一条确定性 AI 写动作 → 导出 v3 证据根 → 离线验证 PASS → 篡改检测 FAIL：
+- **证据根 `/6` 一键复现（KB-3，回应"哈希链锚在哪"）**：造一条确定性 AI 写动作 → 导出 `/6` 证据根 → 离线验证 PASS → 篡改检测 FAIL：
   ```bash
   cd Server-NestJS
   npm run verify:evidence-root   # 自举隔离后端（fresh sqlite + demo provider）跑 trust-proof S7，产出 docs/benchmark/evidence-root-<ts>.json
