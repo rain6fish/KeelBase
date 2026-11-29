@@ -227,13 +227,14 @@ jobs:
 
       # One annotation so the notification says what happened without anyone opening the log. It names
       # the exit codes because 1 and 2 are different findings — and it repeats the advisory caveat:
-      # exit 2 may be a real "the artifact declares nothing" or the tool failing to read; the two
-      # collapse into one code until the error-reporting defect is fixed, which is why a red needs a
-      # person and why this tier is not yet a gate.
+      # exit 2 may be a real "the artifact declares nothing" or the tool failing to read; both still
+      # exit 2, but the step log now names which (UNREADABLE versus UNDECLARED), which is why a red
+      # needs a person and why this tier is not yet a gate.
       #
       # 一条 annotation，让通知里就写着发生了什么，不必有人翻日志。它点名退出码，因为 1 与 2 是两条
       # 不同的结论 —— 并复述告警档的限度：exit 2 可能真的是「构件什么都没说」，也可能是工具读不了；
-      # 在错误报告缺陷修好之前两者落进同一个码，所以红需要有人看，这一档也还不是闸。
+      # 两者都仍以 2 退出，但该步日志现在写明是哪一种（UNREADABLE 与 UNDECLARED），所以红需要有人看，
+      # 这一档也还不是闸。
       - name: 失败时点名 / name the reading on the run page
         if: failure()
         env:

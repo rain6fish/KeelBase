@@ -34,10 +34,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 import {
   compareVersions,
   findContractVersion,
   normalizeVersion,
+  openZip,
   parseManifest,
   readManifestContractVersion,
   readPomContractVersion,
@@ -47,8 +49,10 @@ import {
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-artifact-contract.mjs');
 
-// ── a stored (method 0) zip writer, so the end-to-end cases need no dependency ──
-// ── 存储型（method 0）zip 写入器，端到端用例因此不需要任何依赖 ──
+// ── a zip writer (no dependency): entries are stored by default; `{ body, deflate: true }` deflates,
+// ── `{ body, method }` declares an arbitrary method (12 = bzip2, which this reader does not support)
+// ── 零依赖 zip 写入器：条目默认存储（method 0）；`{ body, deflate: true }` 走 deflate，
+// ── `{ body, method }` 声明任意压缩方法（12 = bzip2，本读取器不支持）
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -66,25 +70,27 @@ const crc32 = (buf) => {
   return (c ^ 0xffffffff) >>> 0;
 };
 
-function makeStoredZip(files) {
+function makeZip(files) {
   const locals = [];
   const centrals = [];
   let offset = 0;
-  for (const [name, body] of Object.entries(files)) {
+  for (const [name, spec] of Object.entries(files)) {
     const nameBuf = Buffer.from(name, 'utf8');
-    const data = Buffer.from(body, 'utf8');
+    const raw = Buffer.from(typeof spec === 'object' && !Buffer.isBuffer(spec) ? spec.body : spec, 'utf8');
+    const method = typeof spec === 'object' && !Buffer.isBuffer(spec) ? (spec.method ?? (spec.deflate ? 8 : 0)) : 0;
+    const data = method === 8 ? zlib.deflateRawSync(raw) : raw;
     const crc = crc32(data);
 
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0, 6);
-    local.writeUInt16LE(0, 8);
+    local.writeUInt16LE(method, 8);
     local.writeUInt16LE(0, 10);
     local.writeUInt16LE(0, 12);
     local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
+    local.writeUInt32LE(raw.length, 22);
     local.writeUInt16LE(nameBuf.length, 26);
     local.writeUInt16LE(0, 28);
     locals.push(local, nameBuf, data);
@@ -94,12 +100,12 @@ function makeStoredZip(files) {
     central.writeUInt16LE(20, 4);
     central.writeUInt16LE(20, 6);
     central.writeUInt16LE(0, 8);
-    central.writeUInt16LE(0, 10);
+    central.writeUInt16LE(method, 10);
     central.writeUInt16LE(0, 12);
     central.writeUInt16LE(0, 14);
     central.writeUInt32LE(crc, 16);
     central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
+    central.writeUInt32LE(raw.length, 24);
     central.writeUInt16LE(nameBuf.length, 28);
     central.writeUInt16LE(0, 30);
     central.writeUInt16LE(0, 32);
@@ -128,7 +134,7 @@ function withJar(files, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'kb-artifact-contract-'));
   try {
     const jar = join(dir, 'artifact.jar');
-    writeFileSync(jar, makeStoredZip(files));
+    writeFileSync(jar, makeZip(files));
     return fn(jar);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -219,4 +225,40 @@ test('exit 2 — not 0 — when nothing is declared', () => {
     assert.equal(r.status, 2, r.stdout + r.stderr);
     assert.match(r.stderr, /UNDECLARED/);
   });
+});
+
+// ── the three defects that must be fixed before promotion to blocking ──────────
+// ── 升阻塞前必修的三条缺陷 ────────────────────────────────────────────────────
+
+test('defect 1: manifest parsing stops at the main section — a named section is not the main attributes', () => {
+  const text =
+    'Manifest-Version: 1.0\nImplementation-Version: 0.1.19\n\nName: com/example/App.class\nContract-Version: v9.9.9\n\n';
+  assert.equal(readManifestContractVersion(text), null);
+  withJar({ 'META-INF/MANIFEST.MF': text }, (jar) => {
+    const r = run(jar, 'v9.9.9');
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /UNDECLARED/);
+  });
+});
+
+test('defect 2: an unreadable declaration site is reported as unreadable, not as undeclared', () => {
+  // method 12 (bzip2) is a method this reader does not support: reading the manifest throws.
+  // method 12（bzip2）本读取器不支持：读清单会抛错。
+  withJar({ 'META-INF/MANIFEST.MF': { body: MANIFEST_WITH_CONTRACT, method: 12 } }, (jar) => {
+    const r = run(jar, 'v1.22.0');
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /UNREADABLE/);
+    assert.match(r.stderr, /MANIFEST\.MF/);
+    assert.doesNotMatch(r.stderr, /UNDECLARED/);
+  });
+});
+
+test('defect 3: zip inflation is bounded — an entry that inflates past the limit throws', () => {
+  const body = 'a'.repeat(5 * 1024 * 1024);
+  const zip = openZip(makeZip({ 'META-INF/MANIFEST.MF': { body, deflate: true } }));
+  assert.throws(() => zip.read('META-INF/MANIFEST.MF'), /larger than|inflates|too large/i);
+  // a small deflated entry still reads, so the bound did not turn every deflated entry into an error.
+  // 小的 deflate 条目照常可读：上限没有把所有压缩条目一并判错。
+  const ok = openZip(makeZip({ 'a.txt': { body: 'hello', deflate: true } }));
+  assert.equal(ok.read('a.txt').toString('utf8'), 'hello');
 });
