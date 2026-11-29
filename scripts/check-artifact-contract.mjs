@@ -99,14 +99,17 @@ const POM_KEYS = ['keelbase.contract.version', 'contract.version'];
 /**
  * Manifest main attributes, lower-cased. A continuation line starts with a single space and appends to
  * the previous value (the JAR spec's 72-byte line folding), so it is joined before anything is read.
+ * The main section ends at the first blank line: what follows is a named section whose attributes
+ * belong to one entry, not to the archive, and is therefore not read.
  *
  * 清单主属性，键名转小写。续行以一个空格开头、拼到上一条的值后面（JAR 规范 72 字节折行），所以先拼再读。
+ * 主段在第一个空行处结束：其后是命名段，段内属性属于某个条目、不属于整个构架，因此不读。
  */
 export function parseManifest(text) {
   const attrs = new Map();
   let lastKey = null;
   for (const rawLine of text.replace(/\r\n/g, '\n').split('\n')) {
-    if (rawLine === '') continue;
+    if (rawLine === '') break;
     if (rawLine.startsWith(' ')) {
       if (lastKey) attrs.set(lastKey, `${attrs.get(lastKey)}${rawLine.slice(1)}`);
       continue;
@@ -280,7 +283,16 @@ export function openZip(buffer) {
     const start = at + 30 + nameLen + extraLen;
     const raw = buffer.subarray(start, start + entry.compressedSize);
     if (entry.method === 0) return raw;
-    if (entry.method === 8) return zlib.inflateRawSync(raw);
+    if (entry.method === 8) {
+      try {
+        return zlib.inflateRawSync(raw, { maxOutputLength: MAX_ENTRY_BYTES });
+      } catch (e) {
+        if (e.code === 'ERR_BUFFER_TOO_LARGE') {
+          throw new Error(`entry ${name} inflates beyond ${MAX_ENTRY_BYTES} bytes`);
+        }
+        throw e;
+      }
+    }
     throw new Error(`entry ${name} uses unsupported compression method ${entry.method}`);
   };
 
@@ -396,6 +408,7 @@ export async function main(argv = process.argv.slice(2)) {
 
   const names = zip.names();
   const decoded = new Map();
+  const unreadable = [];
   const wanted = [MANIFEST_ENTRY, ...PROPERTIES_ENTRIES, ...PROVENANCE_ENTRIES];
   for (const name of names) {
     if (
@@ -406,18 +419,28 @@ export async function main(argv = process.argv.slice(2)) {
         decoded.set(name, zip.read(name).toString('utf8'));
       } catch (e) {
         decoded.set(name, '');
-        result.readError = result.readError ?? `${name}: ${e.message}`;
+        unreadable.push({ entry: name, message: e.message });
       }
     }
   }
 
   const { found, examined } = findContractVersion(decoded);
+  for (const site of examined) {
+    const failed = unreadable.find((u) => u.entry === site.site);
+    if (failed) site.status = `error: ${failed.message}`;
+  }
   result.examined = examined;
   result.declaration = found;
+  if (unreadable.length > 0) {
+    result.unreadable = unreadable;
+    result.readError = `${unreadable[0].entry}: ${unreadable[0].message}`;
+  }
 
   if (opts.json) {
-    result.verdict = !found ? 'undeclared' : compareVersions(found.value, opts.expect);
+    if (unreadable.length > 0) result.verdict = 'unreadable';
+    else result.verdict = !found ? 'undeclared' : compareVersions(found.value, opts.expect);
     console.log(JSON.stringify(result, null, 2));
+    if (unreadable.length > 0) return 2;
     return found ? (result.verdict === 'match' ? 0 : 1) : 2;
   }
 
@@ -436,6 +459,16 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(`    · ${site.site}: ${site.status}`);
   }
   console.log('');
+
+  if (unreadable.length > 0) {
+    for (const u of unreadable) {
+      console.error(`✗ UNREADABLE —— 有一处声明位置读不出来 / a declaration site could not be read: ${u.entry}: ${u.message}`);
+    }
+    console.error(`  期望 / expected: ${opts.expect}`);
+    console.error('  未声明与读不到是两种结论，这里报的是后者 / undeclared and unreadable are different findings; this is the latter');
+    console.error('  读不到 = 未核验，不是通过 / unreadable is UNVERIFIED, not a pass');
+    return 2;
+  }
 
   if (!found) {
     console.error('✗ UNDECLARED —— 构件里没有任何契约版本声明 / the artifact declares no contract version');
