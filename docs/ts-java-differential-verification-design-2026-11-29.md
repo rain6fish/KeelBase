@@ -26,6 +26,13 @@
 > **再按第二份独立评审（`handoff/q8-review-1130.md`，同样针对 `3d7ba8c5`）修订。** 盘点错处已改正
 > （`audit-hash-v1` 在 TS 侧只对 9 例中的 4 例精确；`delegation-token-v1` 在 TS 侧根本没读），其余事实性
 > 修正一并落上；该评审逐条处置见 §8。
+>
+> **Revised 2026-11-30 for weekly-plan item C4.** Every ledger row now carries an owner and an expiry,
+> a growth rule with caps is written, and V2's residual blind spot is stated as a known blind spot
+> (§2.6, §2.7, §9). Design only; no contract field is needed, so C4's stop condition is not reached.
+>
+> **2026-11-30 按周计划 C4 修订。** 例外台账每行给出负责人与到期，写下带上限的增长规则，并把 V2 的
+> 残留盲点写成已知盲点（§2.6、§2.7、§9）。仍是只出设计；不需要契约字段，故未触及 C4 的停止条件。
 
 ---
 
@@ -356,7 +363,8 @@ performs the comparison, so an assertion that stops comparing stops writing: rep
 regex leaves the test green but removes the case from the record, and B2 reds. This is the mechanism
 behind V2 — the one that lets the band see the "100+ weakened assertions" neither jest `--json` nor
 surefire XML can show. B2 does not judge whether the comparison is meaningful, and does not need to:
-Band C compares the recorded value to the vector itself.
+Band C compares the recorded value to the vector itself. What B2 cannot see — a helper that records
+the vector's expected value instead of a computed one — is the blind spot stated in §2.7.
 
 **Band C — behaviour identity.** For each vector case both sides declare `exact`: compare the recorded
 outputs **to each other and to the vector's expected value** — the observation records of §2.2 item 3
@@ -407,44 +415,70 @@ ledger** (`specs/protocol/exception-ledger.json` once it is implemented — not 
 entry carries:
 
 - `id`, `reason`, and the exact `(corpus file, case|entry, side)` it covers;
-- `owner`, `approved_by`, `approved_on`;
-- `review_by` — no later than the next release after the one that added the entry;
+- `requested_by`, `owner` — the named role that opens and keeps the entry — and `approved_by`,
+  `approved_on`, where the approver must be a named role **other than `owner`**;
+- `answers_red` — the run or commit at which the item first reddened; an entry that answers no red is
+  not an exception;
+- `lapses_when` — the condition under which the entry stops excusing (e.g. "Java serves
+  `evidence_root`") — and `review_by`, no later than the next release after the one that added the
+  entry and in no case later than 2027-01-31 (the design's proposed hard stop; an approver may set an
+  earlier date, never a later one);
 - `evidence` — the path that makes the reason checkable (a document, a pack's `tools` declaration, a
   `wire-object-endpoints.md` row).
 
 Rules the gate applies to the ledger:
 
-1. **Expiry.** An entry past `review_by` stops excusing; the item reds as if the entry were absent.
-   Renewal is a new approval recorded in the ledger, never a silent extension.
-2. **No growth without approval.** Adding an entry is itself red `EXCEPTION_GROWTH` unless the same
-   commit records `approved_by` in the ledger; net growth over a release cycle needs that written
-   approval.
+1. **Per-row expiry.** An entry past `review_by`, or whose `lapses_when` condition has come true,
+   stops excusing; the item reds as if the entry were absent. A condition that has come true deletes
+   the entry in that release, never renews it. Renewal is a new approval recorded in the ledger, never
+   a silent extension, and no entry may be renewed more than twice; a third renewal needs a written
+   CTO ruling recorded as `ruling_ref`.
+2. **Growth: admission, caps, review, over-limit.**
+   - *Admission.* Only `owner` opens an entry; `approved_by` must name a different role; both and
+     `answers_red` land in the same commit as the red. An entry with no `answers_red`, or whose
+     `approved_by` is its `owner`, is red `EXCEPTION_GROWTH` — entries are not opened in advance.
+   - *Caps.* At most 3 standing entries (one each for allowed differences 2–4), at most 7 case-level
+     entries (allowed differences 1, 5 and 6), at most 6 corpus items (vectors plus scenario packs)
+     excused at any time with at most 2 of them packs, and at most 2 new case-level entries per
+     release cycle.
+   - *Review.* Every release, before the tag, each live entry is re-derived against its `lapses_when`;
+     the ledger diff is part of the release checklist, and an entry not re-affirmed reds the gate.
+   - *Net growth.* A net increase across two consecutive releases forces an architecture review,
+     recorded as `review_ref`, even when every addition was individually approved.
+   - *Over any cap.* `EXCEPTION_GROWTH`, red regardless of approvals. Raising a cap is an amendment
+     to this document, not a ledger edit.
 3. **Exact scope.** An entry covers the named tuple only and never transfers to another case.
    Re-checking re-derives that the named capability is still the missing one: if Java later serves
    `evidence_root`, allowed-difference 1 lapses and its entry must be deleted, not reinterpreted.
 4. **No entry overrides must-be-red 2 or 3** — both sides `exact` and diverging, or both replaying and
    diverging. Those are the gate's reason to exist.
 
-Allowed, each only with its ledger entry:
+Allowed, each only with its ledger entry — and each with the owner and expiry the entry must carry:
 
-1. **Java produces no evidence package or root** (Q11 boundary, `docs/evidence-package-producer-boundary-2026-11-28.md`).
-   `evidence_root` stays unservable on the Java side; the TS side replays it. Reason `q11-boundary`.
-2. **Transport and path freedom** — SSE vs JSON, HTTP verbs, `/api/v1` prefix — excluded by
-   `conformance-profile.md` §2.4 criterion ①, because the corpus names wire objects, not paths.
-3. **Confirmation tokens and decision objects** — out of replay by the N6-b ruling (2026-09-24).
-4. **Free text** (`reason`, `basis`) — the schema types it as a string. Compared **by shape**, defined
-   here as: same JSON type as the schema declares, and for strings non-empty. Wording, length and
-   ordering are not compared.
-5. **Application-surface gaps** — tools the pack declares but a runtime does not register (`delete_customer`),
-   or an object a runtime does not expose over HTTP (`permission-decision`). The packs' `tools` field
-   makes the first machine-readable; the per-repo `docs/wire-object-endpoints.md` tables make the second
-   auditable.
-6. **Frozen-history files** — `confirmation-lifecycle-v1`, `failure-semantics-v1`, `ai-audit-log-outcome-v1`
-   and `-v2` may be asserted by only one side **if** (a) the other side asserts the superseding version
-   **and its claim file records the superseded vector in `supersedes`**, (b) the superseding version is
-   a superset **by case id**, and (c) every frozen case id appears in it
-   with an unchanged case body. (b) fails with a new case — that is must-be-red 5. (c) fails with a case
-   body changed under the same id — that is `FROZEN_CASE_CHANGED`, not an allowed difference.
+| # | Allowed difference | Covers | Owner (role) | Approver (role, ≠ owner) | Expiry |
+|---|---|---|---|---|---|
+| 1 | Java produces no evidence package or root (Q11 boundary, `docs/evidence-package-producer-boundary-2026-11-28.md`); reason `q11-boundary` | `evidence_root`, Java side | `java-owner` | `cto` | `lapses_when`: Java serves `evidence_root`; hard stop 2027-01-31 |
+| 2 | Transport and path freedom — SSE vs JSON, HTTP verbs, `/api/v1` prefix (profile §2.4 criterion ①) | profile-level, all packs | `contract-owner` | `arch-review` | `lapses_when`: `conformance-profile.md` §2.4 ① is revised; re-affirmed at each contract revision |
+| 3 | Confirmation tokens and decision objects out of replay (N6-b ruling, 2026-09-24) | profile-level | `contract-owner` | `arch-review` | `lapses_when`: the N6-b ruling is revisited |
+| 4 | Free text (`reason`, `basis`) compared **by shape** — same JSON type as the schema declares, non-empty strings; wording, length and ordering are not compared | definition-level | `contract-owner` | `arch-review` | `lapses_when`: the schema types these fields as something narrower than string |
+| 5 | Application-surface gaps — a tool the pack declares but a runtime does not register (`delete_customer`), or an object a runtime does not expose over HTTP (`permission-decision`) | one row per named case | the non-serving side (`java-owner` or `ts-owner`) | `cto` | `lapses_when`: the runtime registers or exposes it; hard stop 2027-01-31 |
+| 6 | Frozen-history files under the superset rule below | one row per frozen vector | the side still on the predecessor | `cto` | `lapses_when`: every superseding case is asserted on both sides; hard stop 2027-01-31 |
+
+Allowed difference 6 still requires all three of: (a) the other side asserts the superseding version
+**and its claim file records the superseded vector in `supersedes`**, (b) the superseding version is a
+superset **by case id**, and (c) every frozen case id appears in it with an unchanged case body. (b)
+fails with a new case — that is must-be-red 5. (c) fails with a case body changed under the same id —
+that is `FROZEN_CASE_CHANGED`, not an allowed difference. The evidence for the machine-readable half
+of allowed difference 5 is the pack's `tools` field; the per-repo `docs/wire-object-endpoints.md`
+tables make the HTTP half auditable. Allowed difference 1's evidence is the Q11 boundary document.
+
+No class-6 row exists at the time of writing. §1.1 shows no frozen vector where one side asserts the
+superseding version while the other asserts only the predecessor with (a)–(c) all holding:
+`failure-semantics-v1` fails (b) because v2 adds a case (must-be-red 5), and the TS side asserts no
+superseding `ai-audit-log-outcome` version at all. `confirmation-lifecycle-v1` and `outcome-v2` are
+asserted by neither side, so what they need is an unservable record on both sides (or a class-6 entry
+once a side claims), not a one-sided allowance. The row is written now so the first qualifying case
+finds its owner and expiry before it is granted.
 
 Must be red:
 
@@ -459,7 +493,8 @@ Must be red:
 7. A claim strength that fell without an exception entry.
 8. A case claimed `exact` with no observation in that side's record (`CLAIM_UNBACKED`).
 9. A run whose two sides' artifacts cannot be related (`INCOMPARABLE`).
-10. An exception entry added without its approval record, or used past `review_by` (`EXCEPTION_GROWTH`).
+10. An exception entry added without its approval record or `answers_red`, self-approved
+    (`approved_by` = `owner`), carried over a cap, or used past `review_by` (`EXCEPTION_GROWTH`).
 11. A vector added after the baseline with no `exact` claim on both sides and no unexpired entry, one
     release cycle after it lands (`NEW_VECTOR_UNCLAIMED`).
 12. A frozen case id whose body changed in the superseding version (`FROZEN_CASE_CHANGED`).
@@ -520,6 +555,7 @@ XML 只在**测试名**粒度给通过/失败 —— `canonical` 的 10 例就�
 写出，所以**停止比较就停止记录**：把 `expect(got).toBe(c.expectHex)` 换成格式正则，测试照样绿，
 但该用例从记录里消失，B2 变红。这就是 V2 背后的机制 —— 它让这一段看得见「100+ 处被削弱断言」那种 jest
 `--json` 与 surefire XML 都显示不出的形态。B2 不判比较是否有意义，也不需要：C 段拿记录下来的值与向量本身比。
+B2 看不见的是「助手记录的是向量的期望值、而不是计算值」那种削弱 —— 那是 §2.7 写明的盲点。
 
 **C 段 · 行为同一性。** 两侧都声明 `exact` 的每个向量用例：把记录下来的输出**互比、也比向量的期望值** ——
 §2.2 第 3 项那份观测记录正是「计算值」的来源；没有它，这一段只有通过/失败可比。每条重放条目：比两侧的分类；
@@ -562,35 +598,54 @@ XML 只在**测试名**粒度给通过/失败 —— `canonical` 的 10 例就�
 本周期不做）。每条条目带：
 
 - `id`、`reason`，以及它覆盖的确切 `(语料文件, 用例|条目, 侧)`；
-- `owner`、`approved_by`、`approved_on`；
-- `review_by` —— 不晚于加入该条目那次发布之后的下一版；
+- `requested_by`、`owner`（开条目并守着它的具名角色），以及 `approved_by`、`approved_on` —— 批准人必须是
+  **除 `owner` 以外**的具名角色；
+- `answers_red` —— 该项首次判红所在的那次运行或提交；回答不了任何一次红的条目不算例外；
+- `lapses_when` —— 条目停止豁免的条件（例如「Java 服务了 `evidence_root`」），以及 `review_by` —— 不晚于
+  加入该条目那次发布之后的下一版，且任何情况下不晚于 2027-01-31（设计建议的硬到期；批准人可以提前，不得
+  推后）；
 - `evidence` —— 让理由可核的路径（一份文档、包的 `tools` 声明、`wire-object-endpoints.md` 的一行）。
 
 闸对台账执行四条规则：
 
-1. **到期。** 过了 `review_by` 的条目不再豁免，该项按「条目不存在」判红。续期是在台账里记一次新的批准，
-   绝不是悄悄延长。
-2. **无批准不增长。** 新增条目本身判红 `EXCEPTION_GROWTH`，除非同一提交在台账里写下 `approved_by`；
-   一个发布周期内的净增长需要那份书面批准。
+1. **逐行到期。** 过了 `review_by`、或 `lapses_when` 条件已成立的条目不再豁免，该项按「条目不存在」判红。
+   条件已成立的条目在当次发布里**删除**，不续期。续期是在台账里记一次新的批准，绝不是悄悄延长；同一条目
+   至多续期两次，第三次须有书面 CTO 裁定，记为 `ruling_ref`。
+2. **增长：准入、上限、复核、超限。**
+   - *准入。* 只有 `owner` 能开条目；`approved_by` 必须是另一个具名角色；两者与 `answers_red` 落在同一条
+     回答那次红的提交里。没有 `answers_red`、或 `approved_by` 就是 `owner` 的条目判红 `EXCEPTION_GROWTH`
+     —— 例外不能提前开。
+   - *上限。* 常设条目至多 3 条（允许 2–4 各一条），用例级条目至多 7 条（允许 1、5、6），任一时刻被豁免的
+     语料项至多 6 个（向量加场景包），其中场景包至多 2 个，且每个发布周期新增用例级条目至多 2 条。
+   - *复核。* 每次发布、打 tag 之前，逐条按 `lapses_when` 重新推导；台账 diff 进发布清单；未再确认的条目判红。
+   - *净增长。* 连续两个发布周期净增长，即使每一笔都经过批准，也须一次架构评审，记为 `review_ref`。
+   - *超限。* 一律 `EXCEPTION_GROWTH`，不论是否批准。抬高上限是修订本文档，不是改台账。
 3. **作用域精确。** 条目只覆盖点名的那个三元组，绝不转移到别的用例。复核时重新推导「缺的还是不是那个能力」：
    若 Java 日后服务了 `evidence_root`，允许 1 随之失效，其条目须删除，而不是重新解释。
 4. **任何条目都压不过必须红 2 或 3** —— 两侧都 `exact` 却分歧、或两侧都重放却分歧。那是这道闸存在的理由。
 
-允许（每条都必须有它在台账里的条目）：
+允许（每条都必须有它在台账里的条目，且条目必须带上表所列的负责人与到期）：
 
-1. **Java 不产证据包或证据根**（Q11 边界，`docs/evidence-package-producer-boundary-2026-11-28.md`）。
-   `evidence_root` 在 Java 侧保持不可服务；TS 侧重放它。理由 `q11-boundary`。
-2. **传输与路径自由** —— SSE vs JSON、HTTP 动词、`/api/v1` 前缀 —— 由 `conformance-profile.md` §2.4
-   判据 ① 排除，因为语料点名的是 wire 对象、不是路径。
-3. **确认令牌与裁决对象** —— 按 N6-b 裁定（2026-09-24）不进重放。
-4. **自由文本**（`reason`、`basis`）—— schema 只把它类型化成 string。**按形状比**，本文把它定义为：
-   与 schema 声明的 JSON 类型相同，字符串则非空。措辞、长度、顺序都不比。
-5. **应用面差异** —— 包声明了而某运行时没注册的工具（`delete_customer`），或某运行时不经 HTTP 暴露的对象
-   （`permission-decision`）。前者由包的 `tools` 字段机读，后者由各仓 `docs/wire-object-endpoints.md` 表可核。
-6. **冻结历史文件** —— `confirmation-lifecycle-v1`、`failure-semantics-v1`、`ai-audit-log-outcome-v1`
-   与 `-v2` 可以只有一侧断言，**前提是**：(a) 另一侧断言了取代它的版本，**且其认领文件在 `supersedes` 里记下
-   被取代的向量**；(b) 新版本按**用例 id** 是超集；(c) 每个冻结用例 id 在新版本里出现且用例体未变。(b) 不成立
-   即加了新用例 —— 那是必须红 5；(c) 不成立即同一 id 下用例体变了 —— 那是 `FROZEN_CASE_CHANGED`，不是允许的差异。
+| # | 允许的差异 | 覆盖 | 负责人（角色） | 批准人（角色，≠ 负责人） | 到期 |
+|---|---|---|---|---|---|
+| 1 | Java 不产证据包或证据根（Q11 边界，`docs/evidence-package-producer-boundary-2026-11-28.md`）；理由 `q11-boundary` | `evidence_root`，Java 侧 | `java-owner` | `cto` | `lapses_when`：Java 服务了 `evidence_root`；硬到期 2027-01-31 |
+| 2 | 传输与路径自由 —— SSE vs JSON、HTTP 动词、`/api/v1` 前缀（profile §2.4 判据 ①） | profile 级，所有包 | `contract-owner` | `arch-review` | `lapses_when`：`conformance-profile.md` §2.4 ① 被修订；每次契约修订时再确认 |
+| 3 | 确认令牌与裁决对象不进重放（N6-b 裁定，2026-09-24） | profile 级 | `contract-owner` | `arch-review` | `lapses_when`：N6-b 裁定被重议 |
+| 4 | 自由文本（`reason`、`basis`）**按形状比** —— 与 schema 声明的 JSON 类型相同、字符串非空；措辞、长度、顺序都不比 | 定义级 | `contract-owner` | `arch-review` | `lapses_when`：schema 把这些字段收窄成比 string 更严的类型 |
+| 5 | 应用面差异 —— 包声明了而某运行时没注册的工具（`delete_customer`），或某运行时不经 HTTP 暴露的对象（`permission-decision`） | 每个点名用例一行 | 不服务的那一侧（`java-owner` 或 `ts-owner`） | `cto` | `lapses_when`：该运行时注册或暴露了它；硬到期 2027-01-31 |
+| 6 | 按下方超集规则的冻结历史文件 | 每个冻结向量一行 | 仍在冻结前身上的那一侧 | `cto` | `lapses_when`：取代版本的全部用例两侧都已断言；硬到期 2027-01-31 |
+
+允许 6 仍须三条同时成立：(a) 另一侧断言了取代它的版本，**且其认领文件在 `supersedes` 里记下被取代的向量**；
+(b) 新版本按**用例 id** 是超集；(c) 每个冻结用例 id 在新版本里出现且用例体未变。(b) 不成立即加了新用例 ——
+那是必须红 5；(c) 不成立即同一 id 下用例体变了 —— 那是 `FROZEN_CASE_CHANGED`，不是允许的差异。允许 5 的机读
+一半由包的 `tools` 字段给出，HTTP 那一半由各仓 `docs/wire-object-endpoints.md` 表可核；允许 1 的证据是 Q11
+边界文档。
+
+**写作时没有一条 class-6 的行。** §1.1 里没有任何冻结向量满足「一侧断言取代版本、另一侧只断言前身且
+(a)–(c) 全成立」：`failure-semantics-v1` 卡在 (b)，因为 v2 加了用例（必须红 5）；TS 侧根本没有断言任何取代
+`ai-audit-log-outcome` 的版本。`confirmation-lifecycle-v1` 与 `outcome-v2` 两侧都没断言，它们需要的是两侧各
+记一条不可服务记录（或等某一侧认领后开 class-6 条目），而不是单侧豁免。这一行现在就写出来，是为了让第一个
+符合条件的用例在获准时就已经有负责人与到期。
 
 必须红：
 
@@ -604,9 +659,84 @@ XML 只在**测试名**粒度给通过/失败 —— `canonical` 的 10 例就�
 7. 认领强度下降且无例外条目。
 8. 认领 `exact` 却在该侧记录里没有观测（`CLAIM_UNBACKED`）。
 9. 两轮读数对不上的跑（`INCOMPARABLE`）。
-10. 新增例外条目却没有批准记录，或条目已过 `review_by` 仍被使用（`EXCEPTION_GROWTH`）。
+10. 新增例外条目却没有批准记录或没有 `answers_red`、批准人就是负责人（`approved_by` = `owner`）、条目超出上限，
+    或条目已过 `review_by` 仍被使用（`EXCEPTION_GROWTH`）。
 11. 基线之后新增的向量，落地一个发布周期后仍无两侧 `exact` 认领、也无未过期条目（`NEW_VECTOR_UNCLAIMED`）。
 12. 冻结用例 id 在取代版本里用例体变了（`FROZEN_CASE_CHANGED`）。
+
+### 2.7 Known blind spot: the anti-weakening band cannot see a sophisticated weakening / 已知盲点：防削弱那一段看不见「精装修」的削弱
+
+English:
+
+Band B2 proves that an observation exists for every case a side claims `exact`; Band C compares that
+observation to the vector. Neither proves that the **test still compares**. A commit that replaces
+`expect(got).toBe(c.expectHex)` with a shape check and, in the same commit, edits the conformance
+helper so that it records the vector's expected value (or normalises the computed value before
+recording) leaves every case in the record: B2 is green because every claimed case has an
+observation, C is green because the observation equals the vector, and jest and surefire are green
+because the test passes. V2 therefore falsifies the **naive** weakening only. The sophisticated form
+is a known blind spot, registered by the 2026-11-29 CTO ruling (`2026-11-29.md:140` and `:150`) and
+not closed by this revision.
+
+Why it cannot be measured now:
+
+1. **Nothing exists to measure with.** This cycle ships no gate, no claim file and no observation
+   record (§4). jest `--json` and surefire XML report pass/fail at test-name granularity and say
+   nothing about assertion form; a source regex catches one flavour and only that one.
+2. **The witness lives inside the code under test.** Every value the gate can read was written by the
+   same process that runs the weakened test. Checking it independently would mean a second
+   implementation of each algorithm — a third oracle, the objection the second review raised against
+   V3's three bases.
+3. **The baseline predates the witness.** A weakening already in place when the first claim file is
+   written has no earlier claim to fall from. Today's baseline rests on the manual read in §1 (E1),
+   not on any machine check.
+
+Readings that would close it later — named, not built:
+
+- `WITNESS_CHANGED`, attributed to the side whose helper moved. Every observation names the
+  conformance helper's source hash; a run whose helper hash is not the one the claim file names reds.
+  This turns a silent helper edit into a named diff for a reviewer; it does not by itself prove the
+  helper honest.
+- `WITNESS_INSENSITIVE`, attributed to the side whose record does not move. Once per release, run the
+  conformance subset against a small set of injected mutants of the implementation; each mutant must
+  change at least one observation for the case it touches. A helper that records the expected value
+  does not move under mutation and reds. This is the only mechanical proof that observations are
+  computed rather than copied; it costs one extra run per release, which is why it is named here and
+  not assumed.
+- A baseline rule. The first claim file is derived from the first gate run's record and carries §1's
+  inventory as its evidence; no claim exceeds what §1 read.
+
+Until those readings exist, V2's status is: **mitigation in place against the naive weakening, a known
+blind spot otherwise.** §5 reports criterion 2 accordingly.
+
+中文：
+
+B2 证明一侧认领 `exact` 的每个用例都有一条观测；C 段拿这条观测与向量比。两者都不证明**测试还在比较**。
+一次提交把 `expect(got).toBe(c.expectHex)` 换成形状检查、并**在同一次提交里**改 conform 助手，让它记录向量
+的期望值（或先把计算值归一化再记录），每个用例仍留在记录里：B2 绿（每个认领的用例都有观测）、C 段绿（观测
+等于向量）、jest 与 surefire 也绿（测试通过）。所以 V2 只能证伪**朴素**的削弱。精装修的那种是已知盲点，由
+2026-11-29 的 CTO 裁决登记（`2026-11-29.md:140` 与 `:150`），本次修订不关闭它。
+
+为什么现在测不出：
+
+1. **没有可用来测的东西。** 本周期不交付闸、不交付认领文件、不交付观测记录（§4）。jest `--json` 与
+   surefire XML 只在测试名粒度报通过/失败，对断言形态一无所知；扫源码的正则只能抓一种写法，且只有那一种。
+2. **见证者就在被测代码里。** 闸能读到的每个值，都是跑那次被削弱测试的同一个进程写出来的。要独立核它，
+   就得为每个算法再做一份实现 —— 第三个 oracle，正是第二份评审反对 V3「三个基准」时提出的理由。
+3. **基线早于见证者。** 第一份认领文件写下时就已经存在的削弱，没有更早的认领可供比较。今天的基线靠 §1
+   的手工通读（E1），不靠任何机器检查。
+
+将来用来关闭它的读数 —— 现在只点名，不实现：
+
+- `WITNESS_CHANGED`，归因到助手变动的那一侧。每条观测带 conform 助手的源码哈希；某次运行用的助手哈希
+  与认领文件点名的不一致即判红。这把悄悄改助手变成评审看得见的具名 diff；它本身不能证明助手诚实。
+- `WITNESS_INSENSITIVE`，归因到记录不动的那一侧。每个发布周期跑一次：拿一小批注入变异体的实现对 conform
+  子集跑一遍，每个变异体必须让它触及的用例至少有一条观测发生变化。记录期望值的助手在变异下不动，判红。
+  这是「观测是算出来的、不是抄来的」唯一的机械证明；代价是每个发布周期多跑一次，所以点名在此，而不是
+  假定它存在。
+- 一条基线规则。第一份认领文件由首次闸跑的记录推导，并以 §1 的盘点为证据；任何认领不得超过 §1 读到的范围。
+
+在这些读数存在之前，V2 的状态是：**对朴素削弱已有缓解，其余情形是已知盲点。** §5 据此报告判据 2。
 
 ---
 
@@ -696,13 +826,18 @@ English:
 3. No full assertion-strength audit of every test in either repository. Q8 designs the differential gate;
    the audit of *non-corpus* assertions is the third leg of the intelligence trio and stays out of scope.
 4. No contract or schema change, and no new vector.
+5. **The V2 residue is not closed.** The readings that would close it (`WITNESS_CHANGED`,
+   `WITNESS_INSENSITIVE`) are named in §2.7, not implemented; the ledger's growth rule is written, not
+   enforced, because the ledger itself is not in this cycle.
 
 **Contract fields: not required now.** The first cut is expressible with what exists: the pack-level
-`tools` field, each runner's unservable set, and one claim file per repository. If a later cut needs
-"not served" to be decided by the contract instead of declared by each repository, the field would be a
-contract-owned per-object declaration — `specs/protocol/conformance-capabilities.json`, mapping wire
-object id → `served | not-served` — with the pack-level `tools` field as the precedent. This cycle does
-not need it, so under Q8's stop condition the document ends here rather than at a contract request.
+`tools` field, each runner's unservable set, and one claim file per repository. The C4 additions need
+no contract field either: the ledger, its caps and the witness hash all live in each repository's own
+checked-in files. If a later cut needs "not served" to be decided by the contract instead of declared
+by each repository, the field would be a contract-owned per-object declaration —
+`specs/protocol/conformance-capabilities.json`, mapping wire object id → `served | not-served` — with
+the pack-level `tools` field as the precedent. This cycle does not need it, so under Q8's stop
+condition (and C4's) the document ends here rather than at a contract request.
 
 **What this note does not decide.** Which side should move first to close the `failure-semantics` split
 (Java to v2, or TS back to v1 — the additive rule says Java to v2); who raises the 4J scenario pin each
@@ -721,11 +856,14 @@ implementation decisions that follow the gate's first run.
 3. **不做两仓全部测试的断言强度审计**。Q8 设计的是差分闸；对**非语料**断言的审计是情报三件套的第三条腿，
    不在本范围。
 4. **不改契约、不改 schema、不加新向量**。
+5. **不关闭 V2 的残留。** 能关闭它的读数（`WITNESS_CHANGED`、`WITNESS_INSENSITIVE`）只在 §2.7 点名，不实现；
+   台账的增长规则只写下、不执行，因为台账本身不在本周期。
 
 **契约字段：现在不需要。** 首刀用现有的东西就能表达：包级 `tools` 字段、各 runner 的不可服务集合、每仓一份
-认领文件。若将来要让「不服务」由**契约**判定而不是各仓自陈，那个字段会是契约持有的逐对象声明 ——
+认领文件。C4 新增的三件事同样不需要契约字段：台账、上限与见证者哈希都住在各仓自己的 checked-in 文件里。若将来
+要让「不服务」由**契约**判定而不是各仓自陈，那个字段会是契约持有的逐对象声明 ——
 `specs/protocol/conformance-capabilities.json`，把 wire 对象 id 映射到 `served | not-served` —— 以包级
-`tools` 字段为先例。本周期不需要它，故按 Q8 的停止条件，文档停在这里，而不是停在一次契约请求上。
+`tools` 字段为先例。本周期不需要它，故按 Q8（以及 C4）的停止条件，文档停在这里，而不是停在一次契约请求上。
 
 **本注记不决定的事。** `failure-semantics` 的分裂先由哪一侧收口（Java 抬到 v2，还是 TS 退回 v1 —— 加性规则
 指向 Java 抬）；4J 的场景 pin 每次发布由谁抬、按什么节奏（A 段只要求点名的 tag 不落后于本次验证的版本）；
@@ -759,8 +897,13 @@ and says so:
 
 After the 2026-11-29 review, criterion 2 was the one that failed: V2 could not redden anything, because
 a weakened test still passed and jest `--json` does not report assertion form. The rework changes the
-mechanism — the claim must now be backed by a machine-written observation — so the criterion is met by
-construction rather than by declaration. §7 records each review item and its disposition.
+mechanism — the claim must now be backed by a machine-written observation — which meets the criterion
+for the naive weakening. The 2026-11-29 CTO ruling then narrowed it further: the anti-weakening band
+cannot see a silent test edit that keeps writing observations, and that residue is registered as a
+known blind spot (§2.7). Criterion 2 is therefore reported as **partly met** — executable against the
+naive weakening through Band B2 (V2), blind to the sophisticated form until `WITNESS_CHANGED` and
+`WITNESS_INSENSITIVE` exist. §7 and §8 record each review item and its disposition; §9 records this
+narrowing.
 
 If the CTO has a different three in mind, they should replace these three; nothing downstream depends on
 them except this section's number.
@@ -782,8 +925,10 @@ Q8 行写验收是「按三条判据评审通过」（`2026-11-28-下周开发�
 3. **范围守恒** —— 无代码、无契约、无 schema；需要契约字段时，文档停下并点名该字段。
 
 2026-11-29 的独立评审判定的正是判据 2 不成立：V2 什么都红不了，因为被削弱的测试照样通过、而 jest `--json`
-不报断言形态。本次重做换了机制 —— 认领现在必须有机器写出的观测背书 —— 判据于是**按构造**成立，而不是靠
-声明成立。评审的每一条及处置见 §7。
+不报断言形态。本次重做换了机制 —— 认领现在必须有机器写出的观测背书 —— 对**朴素**削弱而言判据成立。随后
+2026-11-29 的 CTO 裁决又把它收窄：防削弱那一段看不见「静默改测试、同时继续写观测」的那种削弱，这一残留登记为
+已知盲点（§2.7）。因此判据 2 报**部分成立** —— 对朴素削弱可执行（B2 段的 V2），对精装修的那一种，在
+`WITNESS_CHANGED` 与 `WITNESS_INSENSITIVE` 落地之前是盲的。评审的每一条及处置见 §7 与 §8；这次收窄记在 §9。
 
 若 CTO 心里另有三条，应当用它们替换这三条；除本节这个数字外，本文件没有任何东西依赖它们。
 
@@ -796,25 +941,35 @@ English: the following are for the private-repository ledger; nothing here edits
 - Q8 first cut: this document, branch `claude/q8-differential-design-1129` (`3d7ba8c5`), pushed to
   `github`, not merged. Rework after the independent review: branch `claude/q8-rework-1130`, one local
   commit, not pushed, not merged.
+- C4 revision: branch `claude/blissful-volhard-39a8aa` (an isolated worktree), one local commit, not
+  pushed, not merged. It changes this document only: ledger rows with owner and expiry, the growth
+  rule, §2.7 and §9.
 - Reviews: `handoff/q8-review-1129.md` (§7) and `handoff/q8-review-1130.md` (§8, also against
   `3d7ba8c5`); every item and its disposition is in those two sections.
 - Found and *not* fixed (needs its own item): the `failure-semantics` v1/v2 split; no TS assertion
   against `risk-level-v1`. The 4J scenario pin was closed upstream (`060bd13` → `v1.5.1`, `/6` on both
   sides) and is no longer a finding.
 - Evidence level: the inventory is E1 (files read on 2026-11-29); the repository facts cited in §1.3,
-  §3 V4 and §7 were re-read on 2026-11-30. The intelligence claims about "100+ weakened assertions"
-  remain E0/unverified and are used only as motivation, not as a number.
+  §3 V4 and §7 were re-read on 2026-11-30. The C4 revision re-read the weekly plan row
+  (`2026-11-29-下周开发计划.md:49` English, `:107` Chinese) and the CTO ruling (`2026-11-29.md:140`,
+  `:150`); the private design's §4.5 was read on 2026-11-30 for the comparison recorded in §9. The
+  intelligence claims about "100+ weakened assertions" remain E0/unverified and are used only as
+  motivation, not as a number.
 
 中文：以下供私库台账登记，本文件不去改它。
 
 - Q8 初稿：本文件，分支 `claude/q8-differential-design-1129`（`3d7ba8c5`），已推 `github`，未合 main。
   独立评审后的返工：分支 `claude/q8-rework-1130`，一笔本地提交，未推送、未合 main。
+- C4 修订：分支 `claude/blissful-volhard-39a8aa`（独立 worktree），一笔本地提交，未推送、未合 main。
+  只改本文件：带负责人与到期的台账行、增长规则、§2.7 与 §9。
 - 评审：`handoff/q8-review-1129.md`（§7）与 `handoff/q8-review-1130.md`（§8，同样针对 `3d7ba8c5`）；
   每一条及其处置见这两节。
 - 已发现、**未修**（需独立条目）：`failure-semantics` v1/v2 分裂；TS 对 `risk-level-v1` 无断言。4J 场景 pin
   已在上游闭合（`060bd13` → `v1.5.1`，两侧 `/6`），不再列为发现。
-- 证据等级：盘点为 E1（2026-11-29 读文件所得）；§1.3、§3 V4 与 §7 引用的仓库读数于 2026-11-30 复核。情报里
-  「100+ 处被削弱的断言」仍为 E0/未核，只作动因引用，不作为数字使用。
+- 证据等级：盘点为 E1（2026-11-29 读文件所得）；§1.3、§3 V4 与 §7 引用的仓库读数于 2026-11-30 复核。C4 修订
+  重读了周计划行（`2026-11-29-下周开发计划.md:49` 英文、`:107` 中文）与 CTO 裁决（`2026-11-29.md:140`、
+  `:150`）；私库设计的 §4.5 于 2026-11-30 读过，用于 §9 记下的对比。情报里「100+ 处被削弱的断言」仍为
+  E0/未核，只作动因引用，不作为数字使用。
 
 ---
 
@@ -939,3 +1094,71 @@ case counts, the canonical and governance-binding readings, and the replay split
 
 没有改动的部分，是因为第二份评审复现了它们：13 向量相等、各向量用例数、canonical 与 governance-binding 的
 读数、以及重放分布（6/4/4 对 5+1 / 1+3 / 0+4）。
+
+---
+
+## 9. C4 revision (2026-11-30) / C4 修订（2026-11-30）
+
+English:
+
+The weekly plan's C4 row (`2026-11-29-下周开发计划.md:49` English, `:107` Chinese) asks for three
+things: every exception-ledger row gets an owner and an expiry, a growth rule is written, and the
+anti-weakening band's V2 blind spot is stated as a known blind spot. Its source is the 2026-11-29 CTO
+ruling (`2026-11-29.md:140`, `:150`), which also ruled that the merged deliverable governs where the
+two Q8 designs disagree.
+
+| C4 requirement | What this revision does | Where |
+|---|---|---|
+| Every ledger row has an owner and an expiry | All six allowed-difference classes are a table with owner, approver (a role other than the owner) and `lapses_when` + `review_by`; the field list now requires `requested_by`, `answers_red` and a distinct approver | §2.6 |
+| A growth rule | Admission (only the owner opens; a different role approves; the entry must answer a real red), caps (3 standing + 7 case-level entries; at most 6 corpus items excused, at most 2 of them packs; at most 2 new case-level entries per release), review (every release, re-derive, delete on lapse, no third renewal without a CTO ruling), net growth over two releases forces an architecture review, and any over-cap count reds regardless of approval | §2.6 rule 2 |
+| V2 named as a known blind spot | New §2.7: what it is, why it cannot be measured now (no gate exists; the witness sits inside the code under test; the baseline predates the witness), and the readings that would close it (`WITNESS_CHANGED`, `WITNESS_INSENSITIVE`, the baseline rule) | §2.7, §5 |
+| Stop condition: a contract field would stop at the document | Not reached. The ledger, its caps and the witness hash are repository-local; the only future contract candidate remains `conformance-capabilities.json` and is still not needed | §4 |
+
+What this revision corrects in earlier text. §5 previously said criterion 2 was "met by construction
+rather than by declaration"; the CTO ruling narrowed that to "partly met", and §5 now says so. §7 and
+§8 are left as written: they are the record of those reviews at those commits, not a claim about the
+gate's power.
+
+On the two texts the CTO compared: the private design (`KeelBase4TS/Q8-差分验证设计_2026-11-28.md`
+§4.5) carries `{id, subject|*, side, reason, owner, expires, negativeControl}` and the requirement that
+every ledger row has an owner and a live expiry. This revision absorbs the owner/expiry requirement.
+It does **not** adopt the private text's per-row `negativeControl`: rule 4 (no entry overrides
+must-be-red 2 or 3) plus the per-release `lapses_when` re-derivation are the equivalent control here,
+and a per-row control, if the implementation wants one, is an implementation decision. The private
+text's initial ledger rows map onto allowed difference 5 (the `cross-entry-v1` tools, the Java-side
+objects with no HTTP surface) and allowed difference 1 (`evidence-package`); they are not reproduced
+here. The `replay: null` packs need no ledger row in this document, because the pack itself declares
+no replay.
+
+What this revision does not do: implements nothing (no ledger, no gate, no claim file), changes no
+contract or schema, closes neither the V2 residue nor the `failure-semantics` split, and sets no real
+approval dates — the 2027-01-31 hard stop and the role names in §2.6 are the design's proposed
+defaults, to be confirmed when the ledger is created.
+
+中文：
+
+周计划的 C4 行（`2026-11-29-下周开发计划.md:49` 英文、`:107` 中文）要三件事：例外台账每行给出负责人与到期、
+写下增长规则、把防削弱那一段的 V2 盲点写成已知盲点。来源是 2026-11-29 的 CTO 裁决（`2026-11-29.md:140`、
+`:150`）；同一裁决还定下：两份 Q8 设计不一致时，以并入 main 的交付件为准。
+
+| C4 要求 | 本次修订做了什么 | 落点 |
+|---|---|---|
+| 每行有负责人与到期 | 六类允许差异改成一张表，列出负责人、批准人（≠ 负责人）与 `lapses_when` + `review_by`；字段表新增 `requested_by`、`answers_red`，并要求批准人与负责人不同 | §2.6 |
+| 有增长规则 | 准入（只有负责人能开条目、须由另一角色批准、条目必须回答一次真实的红）、上限（常设 3 条 + 用例级 7 条；被豁免的语料项至多 6 个、其中包至多 2 个；每个发布至多新增 2 条用例级）、复核（每次发布逐条重新推导、条件成立即删除、第三次续期须 CTO 裁定）、连续两周期净增长须架构评审、任何超限一律判红而不论是否批准 | §2.6 规则 2 |
+| V2 写成已知盲点 | 新增 §2.7：它是什么、为什么现在测不出（闸还不存在；见证者在被测代码里；基线早于见证者）、将来关闭它要哪些读数（`WITNESS_CHANGED`、`WITNESS_INSENSITIVE` 与基线规则） | §2.7、§5 |
+| 停止条件：需契约字段即停在文档 | 未触及。台账、上限与见证者哈希都在各仓本地；唯一的未来契约候选仍是 `conformance-capabilities.json`，仍不需要 | §4 |
+
+本次修订对先前文字的更正。§5 原写判据 2「按构造成立，而不是靠声明成立」；CTO 裁决把它收窄为「部分成立」，
+§5 已照改。§7 与 §8 原样保留：它们记录的是那两份评审在那些提交上的判断，不是对这道闸能力的断言。
+
+关于 CTO 对比的两份文本：私库设计（`KeelBase4TS/Q8-差分验证设计_2026-11-28.md` §4.5）带
+`{id, subject|*, side, reason, owner, expires, negativeControl}`，并要求每行有 owner 且期限有效。本次修订
+吸收了「负责人 + 到期」这一条。**未**采纳私库文本的逐行 `negativeControl`：本文件的规则 4（任何条目都压不过
+必须红 2 或 3）加上每发布一次 `lapses_when` 重推导，在这里是等效的控制；若实现时想要逐行负向对照，那是实现
+决定。私库文本的初始台账行对应本文件的允许差异 5（`cross-entry-v1` 的工具面、Java 侧无 HTTP 面的对象）与
+允许差异 1（`evidence-package`）；此处不重复抄录。`replay: null` 的包在本文件里不需要台账行，因为包自己
+声明了没有重放。
+
+本次修订不做的事：不实现任何东西（不建台账、不做闸、不写认领文件）、不改契约与 schema、不关闭 V2 残留、
+不收口 `failure-semantics` 分裂、也不定真实的批准日期 —— §2.6 里的 2027-01-31 硬到期与角色名是设计建议的
+默认值，建台账时再确认。
