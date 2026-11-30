@@ -312,7 +312,9 @@ in different CI jobs as long as the report carries the commit SHA of both reposi
 two**: the main-repo tag named in 4J's `ci.yml` (`ref: v1.5.1` today), which must be **not older than
 the release this run is verifying**. Both sides' copies are compared to that tag; the side that differs
 from it is stale relative to the named source, and the report prints the tag. A hand-edited TS copy is
-therefore attributed to TS, not to 4J.
+therefore attributed to TS, not to 4J — while a main-repo copy that differs because it is *newer* than
+the tag means the pin lags, and the report attributes that to the repository whose `ci.yml` names the
+tag.
 
 Before any case is judged, Band A also checks that the two artifacts **can be related at all**: the 4J
 ref must be at or after the commit at which its scenario snapshot matches that tag, and the contract
@@ -362,7 +364,7 @@ The contract is the oracle, not the other implementation. Attribution follows fr
 | A asserts, B records the case unservable with a machine-checkable reason | **no side is at fault on this item**: it prints as `UNASSERTED`, is not red, and is counted in the exception ledger's served-deficit total |
 | Neither side asserts, and neither records it unservable | **both** — each side owes a claim or an unservable record (`NEITHER_SIDE`) |
 | A's copy differs from the contract, B's matches | **A** — stale or hand-edited snapshot |
-| Scenario copies differ | the side whose copy differs from the tag named in 4J's `ci.yml`; the tag is printed in the report |
+| Scenario copies differ | the side whose copy differs from the tag named in 4J's `ci.yml`; if the main-repo copy is merely newer than the tag, the lagging pin, i.e. the repository that names the tag. The tag is printed in the report |
 | Both green, but one claim's strength fell | the side whose claim fell — this is a *weakening*, not a divergence |
 | A replay entry both sides replay differs | the side that differs from the corpus expectation; if both differ, **both**, plus the contract question |
 | One side asserts the superseding version, the other the frozen predecessor, and the newer version adds cases | the side still on the frozen predecessor — it owes the superseding version |
@@ -478,7 +480,8 @@ XML 只有通过/失败，只用来回答「这条用例跑没跑」；记录下
 **A 段 · 语料同一性，且每套语料只有一个点名来源。** 每个 vendored 向量：与「该侧 pin 处的契约」行尾归一后
 逐字节相同。场景文件只有**一个基准、不是两个**：4J `ci.yml` 点名的那个主仓 tag（今天是 `ref: v1.5.1`），它
 **不得早于本次验证的版本**。两侧副本都对这个 tag 比；与它不同的那一侧即相对点名来源陈旧，报告打印该 tag。
-于是被手改的 TS 副本归因到 TS，而不是 4J。
+于是被手改的 TS 副本归因到 TS，而不是 4J；而主仓副本之所以不同、是因为它**比 tag 新**，那意味着 pin 落后，
+报告把它归给点名该 tag 的那个仓。
 
 在判任何用例之前，A 段还核两件产物**能不能对上**：4J 的 ref 必须不早于「其场景快照与该 tag 相符」的那个提交，
 契约 pin 必须是两侧都作答的版本。对不上的组合判 `INCOMPARABLE` —— 红，点名的是**这一轮跑**而不是某一侧 ——
@@ -514,7 +517,7 @@ XML 只有通过/失败，只用来回答「这条用例跑没跑」；记录下
 | A 有断言、B 以机读理由记该用例不可服务 | **本项不归咎任何一侧**：打印为 `UNASSERTED`、不红，计入例外台账的「服务缺口」总数 |
 | 两侧都没有断言，也都没有记为不可服务 | **两者** —— 每侧都欠一份认领或一条不可服务记录（`NEITHER_SIDE`） |
 | A 的副本与契约不同、B 的相同 | **A** —— 快照陈旧或被手改 |
-| 场景副本不同 | 与 4J `ci.yml` 点名的 tag 不同的那一侧；该 tag 在报告里点名 |
+| 场景副本不同 | 与 4J `ci.yml` 点名的 tag 不同的那一侧；若主仓副本只是比 tag 新，则是落后的 pin，即点名该 tag 的那个仓。该 tag 在报告里点名 |
 | 两侧都绿，但一侧认领强度下降 | 强度下降的那一侧 —— 这是**削弱**，不是分歧 |
 | 两侧都重放的条目观测不同 | 与语料期望不同的那一侧；两侧都不同 ⇒ **两者**，并向契约提问 |
 | 一侧断言取代版本、另一侧断言冻结前身，且新版本加了用例 | 仍在冻结前身上的那一侧 —— 它欠取代版本 |
