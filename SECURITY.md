@@ -1,8 +1,11 @@
 # Security Policy / 安全政策
 
-KeelBase is a production-ready, AI-native full-stack application base built for **data sovereignty** and **private deployment**. We take security seriously. This document describes our supported versions, how we handle security issues, and the built-in security posture of the platform.
+KeelBase is an AI-native full-stack application base built for **data sovereignty** and **private deployment**. We take security seriously. This document describes our supported versions, how we handle security issues, and the built-in security posture of the platform.
 
-KeelBase 是一个面向**数据主权与私有化部署**的生产级、AI 原生全栈应用基座。我们高度重视安全。本文档说明受支持的版本、安全问题的处理流程，以及平台内置的安全能力。
+KeelBase 是一个面向**数据主权与私有化部署**的 AI 原生全栈应用基座。我们高度重视安全。本文档说明受支持的版本、安全问题的处理流程，以及平台内置的安全能力。
+
+> **Delivery status: demo-ready, not deliverable — E3, no E4.**
+> **交付状态：演示可用、不可交付，E3，无 E4。**
 
 ---
 

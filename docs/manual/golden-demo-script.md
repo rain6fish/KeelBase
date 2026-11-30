@@ -27,6 +27,9 @@
 **一句话字幕**：AI 在授权数据范围内读 → 判断风险 → 高风险写需你确认 → 动作可审计、可撤销。
 
 > **✅ 2026-08-27 实测通过（D1 流式闭环）**：`./deploy/demo.sh` 同源工作台（Vite dev + 后端 3000）实测黄金路径——登录 alex → CRM 客户详情 → AI 助手 → 流式工具卡（读操作 `analyze_customer_risk` 徽标）→ AI 结构化风险分析 → 提问创建跟进任务 → 写操作 `create_followup_task`「需确认」确认卡（批准/拒绝/本轮信任）→ 批准 → 系统创建 `crm_task #14` → **治理抽屉自动打开**（谁 alex / 何时 / 做了什么 / 为何允许 ✓用户已确认 / 结果 / 副作用）。时间线以 Human-Agent-System 责任链渲染（人/AI/系统标签）。**Demo 已就绪可录制**。
+>
+> **Delivery status: demo-ready, not deliverable — E3, no E4.** This records the demo path running, not an acceptance.
+> **交付状态：演示可用、不可交付，E3，无 E4。** 此处只说明演示路径跑通，不是验收。
 
 ## 场景 2：AI Project「判断项目延期风险」
 

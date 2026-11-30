@@ -2,6 +2,12 @@
 
 Role: external developer with zero prior KeelBase knowledge. Worked only from README / docs/manual / specs / generator output. All steps executed via HTTP API (no GUI browser). Backend started with `PORT=3210 QUEUE_ENABLED=false CACHE_ENABLED=false node dist/main`. Module used: **invoices** (`specs/invoices.json`) — `posts` already exists (collision warned in docs).
 
+> **Runner: a synthetic stranger — a fresh-context AI, not a person.** The "Y" lines below are machine readings, not a human acceptance.
+> **执行者：合成陌生人——fresh-context AI，非真人。** 下面的 Y 是机器读数，不是真人验收。
+>
+> **Delivery status: demo-ready, not deliverable — E3, no E4.**
+> **交付状态：演示可用、不可交付，E3，无 E4。**
+
 | 步骤 | 用时(min) | Where stuck（卡在哪一步） | Why stuck（为什么卡） | Missing abstraction（缺什么抽象/文档/命令） |
 |------|-----------|--------------------------|----------------------|--------------------------------------------|
 | Build-1 找命令 | 4 | 无真正卡点。README + `docs/manual/onboarding-30min.md` 直接指向 `node scripts/keelbase-init.mjs --spec specs/invoices.json` | — | 轻微混乱：挑战卡给 `--module posts --label ... --fields ...`，onboarding 手册用 `--spec specs/invoices.json`，两条路并存；且卡片建议的 `posts` 已存在于本仓（手册已警告撞名）。建议文档只保留 `--spec` 主路径 |

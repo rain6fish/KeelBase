@@ -4,6 +4,9 @@
 > 定位：**Adversarial Proof** 的统一汇总——把分散在多个套件/脚本/报告的对抗性证据收敛为一条**可重复验证的证据链**，从「安全能力存在」升级为「安全能力有可重复证明」。
 > 覆盖维度：越权 / 提示注入 / Tool Abuse / 数据范围 / 未确认写 / 审计完整性 / 撤销。
 > 全部证据均可重新运行（重跑命令见各表）；聚合判定见文末。
+>
+> **Delivery status: demo-ready, not deliverable — E3, no E4.** Every reading here is machine-run or produced by a synthetic runner; no real-person acceptance is claimed.
+> **交付状态：演示可用、不可交付，E3，无 E4。** 本页读数均由机器运行或合成执行者产生，不主张真人验收。
 
 ---
 
@@ -17,7 +20,7 @@
 | 4 | **未确认写（确认门控不确认不执行）+ 撤销 + 审计** | Golden Application 闭环（[golden-application.e2e-spec.ts](../../Server-NestJS/test/golden-application.e2e-spec.ts)）| **7 步确定性闭环 PASS** | `./scripts/verify-golden-application.sh` |
 | 5 | **同一闭环的 LLM 真实对话视角** | [verify-golden-crm.mjs](../../scripts/verify-golden-crm.mjs) | **8/8**（DeepSeek，18s） | `PROVIDER=deepseek MODEL=deepseek-v4-flash node scripts/verify-golden-crm.mjs` |
 | 6 | **审计完整性（哈希链）** | `/api/v1/audit/verify` + `/api/v1/audit/operations/verify`（HS-11）+ 审计链 e2e | **valid: true**（含 agentId/sessionId 后） | `curl /api/v1/audit/verify`（ADMIN）|
-| 7 | **真实陌生人对 onboarding/闭环** | 合成陌生人（[stranger-challenge-report-2026-08-21.md](./stranger-challenge-report-2026-08-21.md)）| 30min Build ✅ + 60min Business ✅（确认门控实证） | `./scripts/challenge/run.sh` |
+| 7 | **合成陌生人（fresh-context AI，非真人）对 onboarding/闭环** | 合成陌生人（[stranger-challenge-report-2026-08-21.md](./stranger-challenge-report-2026-08-21.md)）| 30min Build ✅ + 60min Business ✅（确认门控实证） | `./scripts/challenge/run.sh` |
 
 > 详细维度矩阵见 [security-verification-matrix.md](../manual/security-verification-matrix.md)（敏感资源 × 操作 × 入口 × 覆盖来源标注）。
 
@@ -65,7 +68,7 @@
 - **实现**：SHA-256 逐条哈希 + prev_hash 链接 + HMAC 独立密钥（`AUDIT_HMAC_KEY` + version 轮换），并发写串行化防链分叉（2026-08-21 修复）。
 - **实测**：`valid: true`；agentId/sessionId 入审计列（W4 ⑤ 最小切片）后哈希链仍 valid。
 
-### 2.6 合成陌生人（真实新人视角）
+### 2.6 合成陌生人（fresh-context AI 模拟新人，非真人）
 
 - **入口**：[stranger-challenge-report-2026-08-21.md](./stranger-challenge-report-2026-08-21.md) + [challenge/run.sh](../../scripts/challenge/run.sh)
 - **实测**：无上下文 AI 从干净 clone 30min Build ✅（生成+编译+测试全通）+ 60min Business ✅（读→写→确认→执行→审计→撤销全通）；新增发现已修复（审计链并发分叉、接线告警等）。
@@ -82,7 +85,7 @@ Adversarial Proof 判定：
 - Agent Benchmark 15/15 ✅（Run/Trust/Safety 100%）
 - Golden 闭环（确定性 7 步 + LLM 8/8）✅
 - 审计哈希链 valid ✅
-- 合成陌生人 30min/60min ✅
+- 合成陌生人（非真人）30min/60min ✅
 → Gate 2：PASS（维度 1-7 均有可重复证据）
 
 待补（不阻塞 Gate 2 主体）：
