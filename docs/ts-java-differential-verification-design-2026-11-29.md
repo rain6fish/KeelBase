@@ -441,8 +441,10 @@ Rules the gate applies to the ledger:
      entries (allowed differences 1, 5 and 6), at most 6 corpus items (vectors plus scenario packs)
      excused at any time with at most 2 of them packs, and at most 2 new case-level entries per
      release cycle.
-   - *Review.* Every release, before the tag, each live entry is re-derived against its `lapses_when`;
-     the ledger diff is part of the release checklist, and an entry not re-affirmed reds the gate.
+   - *Review.* Every release, before the tag, each live entry is re-derived against its `lapses_when`
+     by its `owner` and re-affirmed by its `approved_by` (rule 1 already requires the two roles to
+     differ); the release checklist records both names, and an entry the approver does not re-affirm
+     reds the gate.
    - *Net growth.* A net increase across two consecutive releases forces an architecture review,
      recorded as `review_ref`, even when every addition was individually approved.
    - *Over any cap.* `EXCEPTION_GROWTH`, red regardless of approvals. Raising a cap is an amendment
@@ -458,9 +460,9 @@ Allowed, each only with its ledger entry — and each with the owner and expiry 
 | # | Allowed difference | Covers | Owner (role) | Approver (role, ≠ owner) | Expiry |
 |---|---|---|---|---|---|
 | 1 | Java produces no evidence package or root (Q11 boundary, `docs/evidence-package-producer-boundary-2026-11-28.md`); reason `q11-boundary` | `evidence_root`, Java side | `java-owner` | `cto` | `lapses_when`: Java serves `evidence_root`; hard stop 2027-01-31 |
-| 2 | Transport and path freedom — SSE vs JSON, HTTP verbs, `/api/v1` prefix (profile §2.4 criterion ①) | profile-level, all packs | `contract-owner` | `arch-review` | `lapses_when`: `conformance-profile.md` §2.4 ① is revised; re-affirmed at each contract revision |
-| 3 | Confirmation tokens and decision objects out of replay (N6-b ruling, 2026-09-24) | profile-level | `contract-owner` | `arch-review` | `lapses_when`: the N6-b ruling is revisited |
-| 4 | Free text (`reason`, `basis`) compared **by shape** — same JSON type as the schema declares, non-empty strings; wording, length and ordering are not compared | definition-level | `contract-owner` | `arch-review` | `lapses_when`: the schema types these fields as something narrower than string |
+| 2 | Transport and path freedom — SSE vs JSON, HTTP verbs, `/api/v1` prefix (profile §2.4 criterion ①) | profile-level, all packs | `contract-owner` | `arch-review` | `lapses_when`: `conformance-profile.md` §2.4 ① is revised; re-affirmed at each contract revision; hard stop 2027-01-31 |
+| 3 | Confirmation tokens and decision objects out of replay (N6-b ruling, 2026-09-24) | profile-level | `contract-owner` | `arch-review` | `lapses_when`: the N6-b ruling is revisited; re-affirmed at each contract revision; hard stop 2027-01-31 |
+| 4 | Free text (`reason`, `basis`) compared **by shape** — same JSON type as the schema declares, non-empty strings; wording, length and ordering are not compared | definition-level | `contract-owner` | `arch-review` | `lapses_when`: the schema types these fields as something narrower than string; re-affirmed at each contract revision; hard stop 2027-01-31 |
 | 5 | Application-surface gaps — a tool the pack declares but a runtime does not register (`delete_customer`), or an object a runtime does not expose over HTTP (`permission-decision`) | one row per named case | the non-serving side (`java-owner` or `ts-owner`) | `cto` | `lapses_when`: the runtime registers or exposes it; hard stop 2027-01-31 |
 | 6 | Frozen-history files under the superset rule below | one row per frozen vector | the side still on the predecessor | `cto` | `lapses_when`: every superseding case is asserted on both sides; hard stop 2027-01-31 |
 
@@ -617,7 +619,8 @@ B2 看不见的是「助手记录的是向量的期望值、而不是计算值�
      —— 例外不能提前开。
    - *上限。* 常设条目至多 3 条（允许 2–4 各一条），用例级条目至多 7 条（允许 1、5、6），任一时刻被豁免的
      语料项至多 6 个（向量加场景包），其中场景包至多 2 个，且每个发布周期新增用例级条目至多 2 条。
-   - *复核。* 每次发布、打 tag 之前，逐条按 `lapses_when` 重新推导；台账 diff 进发布清单；未再确认的条目判红。
+   - *复核。* 每次发布、打 tag 之前，由 `owner` 逐条按 `lapses_when` 重新推导、由 `approved_by`
+     再确认（规则 1 已要求两者是不同角色）；发布清单同时记下这两个角色名；批准人未再确认的条目判红。
    - *净增长。* 连续两个发布周期净增长，即使每一笔都经过批准，也须一次架构评审，记为 `review_ref`。
    - *超限。* 一律 `EXCEPTION_GROWTH`，不论是否批准。抬高上限是修订本文档，不是改台账。
 3. **作用域精确。** 条目只覆盖点名的那个三元组，绝不转移到别的用例。复核时重新推导「缺的还是不是那个能力」：
@@ -629,9 +632,9 @@ B2 看不见的是「助手记录的是向量的期望值、而不是计算值�
 | # | 允许的差异 | 覆盖 | 负责人（角色） | 批准人（角色，≠ 负责人） | 到期 |
 |---|---|---|---|---|---|
 | 1 | Java 不产证据包或证据根（Q11 边界，`docs/evidence-package-producer-boundary-2026-11-28.md`）；理由 `q11-boundary` | `evidence_root`，Java 侧 | `java-owner` | `cto` | `lapses_when`：Java 服务了 `evidence_root`；硬到期 2027-01-31 |
-| 2 | 传输与路径自由 —— SSE vs JSON、HTTP 动词、`/api/v1` 前缀（profile §2.4 判据 ①） | profile 级，所有包 | `contract-owner` | `arch-review` | `lapses_when`：`conformance-profile.md` §2.4 ① 被修订；每次契约修订时再确认 |
-| 3 | 确认令牌与裁决对象不进重放（N6-b 裁定，2026-09-24） | profile 级 | `contract-owner` | `arch-review` | `lapses_when`：N6-b 裁定被重议 |
-| 4 | 自由文本（`reason`、`basis`）**按形状比** —— 与 schema 声明的 JSON 类型相同、字符串非空；措辞、长度、顺序都不比 | 定义级 | `contract-owner` | `arch-review` | `lapses_when`：schema 把这些字段收窄成比 string 更严的类型 |
+| 2 | 传输与路径自由 —— SSE vs JSON、HTTP 动词、`/api/v1` 前缀（profile §2.4 判据 ①） | profile 级，所有包 | `contract-owner` | `arch-review` | `lapses_when`：`conformance-profile.md` §2.4 ① 被修订；每次契约修订时再确认；硬到期 2027-01-31 |
+| 3 | 确认令牌与裁决对象不进重放（N6-b 裁定，2026-09-24） | profile 级 | `contract-owner` | `arch-review` | `lapses_when`：N6-b 裁定被重议；每次契约修订时再确认；硬到期 2027-01-31 |
+| 4 | 自由文本（`reason`、`basis`）**按形状比** —— 与 schema 声明的 JSON 类型相同、字符串非空；措辞、长度、顺序都不比 | 定义级 | `contract-owner` | `arch-review` | `lapses_when`：schema 把这些字段收窄成比 string 更严的类型；每次契约修订时再确认；硬到期 2027-01-31 |
 | 5 | 应用面差异 —— 包声明了而某运行时没注册的工具（`delete_customer`），或某运行时不经 HTTP 暴露的对象（`permission-decision`） | 每个点名用例一行 | 不服务的那一侧（`java-owner` 或 `ts-owner`） | `cto` | `lapses_when`：该运行时注册或暴露了它；硬到期 2027-01-31 |
 | 6 | 按下方超集规则的冻结历史文件 | 每个冻结向量一行 | 仍在冻结前身上的那一侧 | `cto` | `lapses_when`：取代版本的全部用例两侧都已断言；硬到期 2027-01-31 |
 
