@@ -17,6 +17,15 @@
 >
 > **2026-11-30 按独立评审（`handoff/q8-review-1129.md`）返工。** 仍是只出设计。本次重做让判据 2 成立
 > （B 段新增 B2，削弱断言即判红）、补齐归因表、把每个仓库读数刷新到 2026-11-30；评审条目逐条处置见 §7。
+>
+> **Revised again after a second independent review (`handoff/q8-review-1130.md`, also against
+> `3d7ba8c5`).** The inventory is corrected where it was wrong (`audit-hash-v1` is `exact` on 4 of its
+> 9 cases on the TS side; `delegation-token-v1` is not read by TS at all), and the remaining factual
+> fixes are applied; §8 answers that review item by item.
+>
+> **再按第二份独立评审（`handoff/q8-review-1130.md`，同样针对 `3d7ba8c5`）修订。** 盘点错处已改正
+> （`audit-hash-v1` 在 TS 侧只对 9 例中的 4 例精确；`delegation-token-v1` 在 TS 侧根本没读），其余事实性
+> 修正一并落上；该评审逐条处置见 §8。
 
 ---
 
@@ -54,8 +63,8 @@ on 2026-11-29 after CRLF normalisation.
 
 One fact shapes the whole first cut: **all 13 protocol vectors are byte-identical between contract
 `v1.23.0` and `v1.24.0`.** The v1.23.0→v1.24.0 delta is `schemas/v7/evidence-package.schema.json`,
-two v7 samples, the registry and the changelog — no vector moved. So naming `v1.23.0` as the baseline
-costs nothing today, and each side's actual pin can be recorded alongside it.
+two v7 samples, both registry files, the changelog and `CONTRIBUTING.md` — no vector moved. So naming
+`v1.23.0` as the baseline costs nothing today, and each side's actual pin can be recorded alongside it.
 
 中文：
 
@@ -65,8 +74,9 @@ costs nothing today, and each side's actual pin can be recorded alongside it.
 归一后的逐字节比对。
 
 有一个事实决定整个首刀的形状：**13 个协议向量在契约 `v1.23.0` 与 `v1.24.0` 之间逐字节相同。**
-v1.23.0→v1.24.0 的增量是 `schemas/v7/evidence-package.schema.json`、两份 v7 样例、登记表与 CHANGELOG ——
-没有任何向量移动。因此现在把 `v1.23.0` 定名作基线不花任何代价，同时把两侧各自的 pin 一并记下来。
+v1.23.0→v1.24.0 的增量是 `schemas/v7/evidence-package.schema.json`、两份 v7 样例、两份登记表、CHANGELOG
+与 `CONTRIBUTING.md` —— 没有任何向量移动。因此现在把 `v1.23.0` 定名作基线不花任何代价，同时把两侧各自的 pin
+一并记下来。
 
 ### 1.1 Protocol vectors / 协议向量
 
@@ -79,9 +89,9 @@ the TS application, so it does not stand in for a TS-side assertion.
 
 | Vector (cases) | TS side reads it | TS strength | Java side reads it | Java strength | Verdict |
 |---|---|---|---|---|---|
-| `canonical-json-v1` (10) | yes — `src/common/audit-chain/audit-chain.reproduce.spec.ts:44` | exact, per case | yes — `CanonicalJsonTest` | exact, per case | **both** |
-| `audit-hash-v1` (9) | yes — same file `:38,42` | exact hex + chain verify | yes — `AuditChainTest` | exact hex + negative cases | **both** |
-| `delegation-token-v1` (5) | **no** — `src/auth/delegation-token.service.spec.ts` reads the *claims schema*, not the vector | subset (claims ⊆ schema) + hardcoded behaviour | yes — `DelegationTokenTest` | exact on `ok` + `sub` | **both, on different objects** |
+| `canonical-json-v1` (10) | yes — `src/common/audit-chain/audit-chain.reproduce.spec.ts:52-56` | exact, per case | yes — `CanonicalJsonTest` | exact, per case | **both** |
+| `audit-hash-v1` (9) | yes — same file, **4 of 9 cases named by id** (`:58-89`: `hash-hex-format`, `chain-key-rotation`, `chain-ok`, `chain-tamper-broken2`) | exact on those 4; the other 5 are delegated by the file header (`:11-12`) to the reference runner, which §1.1 does not count | yes — `AuditChainTest` | exact hex + negative cases | **both, TS partial cases** |
+| `delegation-token-v1` (5) | **no** — `src/auth/delegation-token.service.spec.ts` reads the *claims schema*, not the vector | — against the vector (it asserts the schema subset) | yes — `DelegationTokenTest` | exact on `ok` + `sub` | **Java only, on the vector** (TS asserts the claims schema) |
 | `risk-level-v1` (6) | **no** — no implementation test reads it | — (strategy table covered indirectly by `governance-binding-v1.riskStrategy`) | yes — `RiskLevelTest` | exact table + per-case derivation | **Java only** |
 | `governance-binding-v1` (gate table, 6 deny, 6 derivation) | yes — `src/ai/governance-binding.spec.ts:15` | exact `RISK_STRATEGY`, plus a **source-substring** check for deny words | yes — `GovernanceBindingTest` | exact (vocabulary, gate outcomes, derivation) | **both, TS partially weak** |
 | `confirmation-lifecycle-v1` (3 transitions) | no | — | no | — | **neither** (superseded by v2) |
@@ -94,31 +104,32 @@ the TS application, so it does not stand in for a TS-side assertion.
 | `ai-audit-log-release-evidence-v1` (5 cases) | no | — | yes — `ReleaseEvidenceVectorTest` | exact legality per case + readability | **Java only** |
 
 Counts: 4 asserted by both sides on the same corpus file (canonical, audit-hash, governance-binding,
-confirmation-v2); 1 by both but on different objects (delegation-token); 5 by Java only (risk-level,
-failure-v1, outcome-v1, outcome-v3, release-evidence); 1 by TS only (failure-v2); 2 by neither
-(confirmation-v1, outcome-v2).
+confirmation-v2); 6 by Java only (delegation-token — the TS test reads the claims schema, not the
+vector — risk-level, failure-v1, outcome-v1, outcome-v3, release-evidence); 1 by TS only (failure-v2);
+2 by neither (confirmation-v1, outcome-v2).
 
 Assertion-strength distribution, counting the 13 vectors per side:
 
 | Strength | TS | Java |
 |---|---|---|
-| exact (compute from the vector, compare equality) | 3 (canonical, audit-hash, governance-binding) | 6 (canonical, audit-hash, delegation, risk-level, governance-binding, confirmation-v2) |
+| exact on every case (compute from the vector, compare equality) | 2 (canonical, governance-binding) | 6 (canonical, audit-hash, delegation, risk-level, governance-binding, confirmation-v2) |
+| exact on the named cases only (`cases = [ids]`) | 1 (audit-hash — 4 of 9) | 0 |
 | behavioural (one reproduction per outcome id) | 0 | 1 (failure-v1) |
-| subset (some fields / membership only) | 2 (delegation-token — on the schema; confirmation-v2) | 3 (outcome-v1, outcome-v3, release-evidence — legality exact, field-limited) |
+| subset (some fields / membership only) | 1 (confirmation-v2) | 3 (outcome-v1, outcome-v3, release-evidence — legality exact, field-limited) |
 | parse / binding only (no expected output compared) | 1 (failure-v2) | 0 |
-| does not read the file | 7 | 3 (failure-v2, confirmation-v1, outcome-v2) |
+| does not read the file | 8 (delegation-token, risk-level, confirmation-v1, failure-v1, outcome-v1, outcome-v2, outcome-v3, release-evidence) | 3 (failure-v2, confirmation-v1, outcome-v2) |
 
-Strictly against the vector file, the TS side does not read `delegation-token-v1` at all — its test
-reads the claims schema. The table keeps the `subset` label because that is what the TS side asserts
-about delegation, but a strict count is 8 unread / 1 subset on the TS side; the design's conclusion
-does not change under either reading.
+Two labels were tightened after the 2026-11-30 review: `audit-hash-v1` is `exact` only on the four
+cases the TS test names, and `delegation-token-v1` is not read by the TS side at all — its `subset`
+claim is about the claims schema. Hence 8 unread and seven single-sided vectors.
 
 Two numbers deserve stating plainly, because they are what the intelligence report predicted:
 
 1. **The strongest assertion on the TS side is weaker than its Java twin in two places** — delegation-token
-   (schema subset vs. vector cases) and confirmation-lifecycle-v2 (sets+TTL vs. transitions+guards).
-2. **Six vectors are asserted by exactly one implementation.** A green run on either side says nothing
-   about the other for those six.
+   (the TS side never reads the vector; it asserts the claims schema) and confirmation-lifecycle-v2
+   (sets+TTL vs. transitions+guards).
+2. **Seven vectors are asserted by exactly one implementation.** A green run on either side says nothing
+   about the other for those seven.
 
 中文：
 
@@ -128,9 +139,9 @@ Two numbers deserve stating plainly, because they are what the intelligence repo
 
 | 向量（用例数） | TS 读它 | TS 强度 | Java 读它 | Java 强度 | 判定 |
 |---|---|---|---|---|---|
-| `canonical-json-v1` (10) | 是 —— `src/common/audit-chain/audit-chain.reproduce.spec.ts:44` | 精确，逐例 | 是 —— `CanonicalJsonTest` | 精确，逐例 | **两侧** |
-| `audit-hash-v1` (9) | 是 —— 同文件 `:38,42` | 精确 hex + 链校验 | 是 —— `AuditChainTest` | 精确 hex + 反例 | **两侧** |
-| `delegation-token-v1` (5) | **否** —— `src/auth/delegation-token.service.spec.ts` 读的是 *claims schema*，不是向量 | 子集（claims ⊆ schema）+ 硬编码行为 | 是 —— `DelegationTokenTest` | `ok` 与 `sub` 精确 | **两侧，但对象不同** |
+| `canonical-json-v1` (10) | 是 —— `src/common/audit-chain/audit-chain.reproduce.spec.ts:52-56` | 精确，逐例 | 是 —— `CanonicalJsonTest` | 精确，逐例 | **两侧** |
+| `audit-hash-v1` (9) | 是 —— 同文件，**9 例中 4 例按 id 断言**（`:58-89`：`hash-hex-format`、`chain-key-rotation`、`chain-ok`、`chain-tamper-broken2`） | 这 4 例精确；其余 5 例由文件头（`:11-12`）交给参考 runner，而 §1.1 不计参考 runner | 是 —— `AuditChainTest` | 精确 hex + 反例 | **两侧，TS 只覆盖部分用例** |
+| `delegation-token-v1` (5) | **否** —— `src/auth/delegation-token.service.spec.ts` 读的是 *claims schema*，不是向量 | —— 对向量而言不读（它断言的是 schema 子集） | 是 —— `DelegationTokenTest` | `ok` 与 `sub` 精确 | **仅 Java，对向量而言**（TS 断言的是 claims schema） |
 | `risk-level-v1` (6) | **否** —— 无实现测试读它 | ——（策略表经 `governance-binding-v1.riskStrategy` 间接覆盖） | 是 —— `RiskLevelTest` | 精确表 + 逐例派生 | **仅 Java** |
 | `governance-binding-v1`（门控表、6 条 deny、6 条派生） | 是 —— `src/ai/governance-binding.spec.ts:15` | `RISK_STRATEGY` 精确；deny 词只查**源码子串** | 是 —— `GovernanceBindingTest` | 精确（词表、门控结局、派生） | **两侧，TS 部分偏弱** |
 | `confirmation-lifecycle-v1` (3 条迁移) | 否 | —— | 否 | —— | **两侧都没有**（被 v2 取代） |
@@ -143,28 +154,30 @@ Two numbers deserve stating plainly, because they are what the intelligence repo
 | `ai-audit-log-release-evidence-v1` (5 例) | 否 | —— | 是 —— `ReleaseEvidenceVectorTest` | 逐例合法性精确 + 可读性 | **仅 Java** |
 
 计数：两侧对**同一语料文件**都有断言的 4 个（canonical、audit-hash、governance-binding、confirmation-v2）；
-两侧都有断言但**对象不同**的 1 个（delegation-token）；仅 Java 断言的 5 个（risk-level、failure-v1、
-outcome-v1、outcome-v3、release-evidence）；仅 TS 断言的 1 个（failure-v2）；两侧都没有的 2 个
-（confirmation-v1、outcome-v2）。
+仅 Java 断言的 6 个（delegation-token —— TS 测试读的是 claims schema、不是向量 —— 以及 risk-level、
+failure-v1、outcome-v1、outcome-v3、release-evidence）；仅 TS 断言的 1 个（failure-v2）；两侧都没有的
+2 个（confirmation-v1、outcome-v2）。
 
 断言强度分布（13 个向量，按侧计）：
 
 | 强度 | TS | Java |
 |---|---|---|
-| 精确（从向量算，等值比较） | 3（canonical、audit-hash、governance-binding） | 6（canonical、audit-hash、delegation、risk-level、governance-binding、confirmation-v2） |
+| 逐例精确（从向量算，等值比较） | 2（canonical、governance-binding） | 6（canonical、audit-hash、delegation、risk-level、governance-binding、confirmation-v2） |
+| 只对点名用例精确（`cases = [ids]`） | 1（audit-hash —— 9 例中的 4 例） | 0 |
 | 行为级（每个结局 id 一处复现） | 0 | 1（failure-v1） |
-| 子集（只比部分字段 / 成员资格） | 2（delegation-token —— 比的是 schema；confirmation-v2） | 3（outcome-v1、outcome-v3、release-evidence 属「合法性子集」） |
+| 子集（只比部分字段 / 成员资格） | 1（confirmation-v2） | 3（outcome-v1、outcome-v3、release-evidence 属「合法性子集」） |
 | 只解析 / 只做绑定（不比期望输出） | 1（failure-v2） | 0 |
-| 不读文件 | 7 | 3（failure-v2、confirmation-v1、outcome-v2） |
+| 不读文件 | 8（delegation-token、risk-level、confirmation-v1、failure-v1、outcome-v1、outcome-v2、outcome-v3、release-evidence） | 3（failure-v2、confirmation-v1、outcome-v2） |
 
-严格对向量文件计，TS 侧根本不读 `delegation-token-v1` —— 它读的是 claims schema。表里保留「子集」是因为
-那确是 TS 对委托断言的东西；但严格数是 TS 侧 8 个不读 / 1 个子集。两种读法下本设计的结论不变。
+2026-11-30 的评审之后收紧了两处标签：`audit-hash-v1` 只在 TS 测试点名的那 4 个用例上算精确；
+`delegation-token-v1` 在 TS 侧根本不读 —— 它的「子集」说的是 claims schema。于是 TS 不读 8 个、单侧断言
+7 个。
 
 有两个数字要直说，它们正是情报预期的形态：
 
-1. **TS 侧最强的断言，在两处弱于它的 Java 对应物** —— delegation-token（schema 子集 vs 向量用例）与
-   confirmation-lifecycle-v2（集合+TTL vs 迁移表+守卫）。
-2. **6 个向量只有一侧实现断言。** 任一侧的绿，对这 6 个都不说明另一侧的任何事。
+1. **TS 侧最强的断言，在两处弱于它的 Java 对应物** —— delegation-token（TS 侧从不读该向量，只断言 claims
+   schema）与 confirmation-lifecycle-v2（集合+TTL vs 迁移表+守卫）。
+2. **7 个向量只有一侧实现断言。** 任一侧的绿，对这 7 个都不说明另一侧的任何事。
 
 ### 1.2 Wire schemas, registry and samples / wire schema、登记表与样例
 
@@ -195,9 +208,11 @@ Java 测试自己跟着走、无需改它。这是好模式，本设计保留它
 
 English:
 
-Six packs, and the *replay* half of each is the Extended-layer neutral corpus (`conformance-profile.md`
-§2.4). Both sides run a runner; each asserts the exact set of entries it replayed and the exact set it
-recorded as unservable, so neither can silently skip.
+Six packs. The *replay* half of each pack that carries one is the Extended-layer neutral corpus
+(`conformance-profile.md` §2.4); `security-showcase-v1` and `failure-path-v1` carry no replay
+(`replay: null`) and are TS-only binding and drift gates. Where a replay exists, both sides run a
+runner; each asserts the exact set of entries it replayed and the exact set it recorded as unservable,
+so neither can silently skip.
 
 | Pack | TS runner | Java runner | Verdict |
 |---|---|---|---|
@@ -230,8 +245,9 @@ and records 3 as unservable.
 
 中文：
 
-六个包，每个包的 *replay* 部分就是 Extended 层中性语料（`conformance-profile.md` §2.4）。两侧各有
-runner；每个 runner 都断言自己**实际重放了哪些条目**、**把哪些记为不可服务**，所以谁都跳不过去。
+六个包。带 *replay* 的包里，其 replay 部分就是 Extended 层中性语料（`conformance-profile.md` §2.4）；
+`security-showcase-v1` 与 `failure-path-v1` 没有 replay（`replay: null`），是仅 TS 的绑定门与漂移门。有
+replay 的包里两侧各有 runner，各自断言**实际重放了哪些条目**、**把哪些记为不可服务**，所以谁都跳不过去。
 
 | 包 | TS runner | Java runner | 判定 |
 |---|---|---|---|
@@ -285,13 +301,16 @@ not judged.
    - Java: the same per-case observation record, written by its conformance helper.
    - Java: the replay runner's classification table (JSON).
 4. One **claim file** per repository, checked in, declaring per corpus file: `strength` ∈
-   `{exact, subset, parse, skip}` and `cases` ∈ `all | [ids]`, plus a `note` for every `skip`.
+   `{exact, subset, parse, skip}`, `cases` ∈ `all | [ids]`, and `supersedes` (the vector id this file
+   replaces, `null` if none — what must-be-red 5 and allowed-difference 6 are checked against), plus a
+   `note` for every `skip`.
 
 The claim file is the piece that does not exist today and that makes assertion strength auditable. It
 is derived by hand once (from §1), then gated against the observation record rather than against
 itself: a claim is accepted only if the record shows the same cases with computed values (§2.4 B2).
-Jest `--json` and surefire XML carry pass/fail and are used only to answer "did the case run"; the
-recorded value is the evidence that an equality comparison happened at all.
+Jest `--json` and surefire XML carry pass/fail at **test-name** granularity — `canonical`'s 10 cases
+sit inside one `it()` — so they answer only "did the spec run". The record is the per-case evidence
+that an equality comparison happened.
 
 ### 2.3 What each side runs
 
@@ -330,8 +349,10 @@ Strength may **not decrease** versus the previous commit's claim file without su
 *B2 — claim against record.* A claim is not self-certifying. For every case a side claims `exact`, that
 side's per-case observation record must contain the case with a computed value; every case in the
 record must be claimed; a case claimed `exact` with no observation is red `CLAIM_UNBACKED`, attributed
-to the claiming side. The observation is written by the helper that performs the comparison, so an
-assertion that stops comparing stops writing: replacing `expect(got).toBe(c.expectHex)` with a format
+to the claiming side. The record is per case even where a test loops over every case inside one
+`it()` — jest names the test, the helper names the case. The observation is written by the helper that
+performs the comparison, so an assertion that stops comparing stops writing: replacing
+`expect(got).toBe(c.expectHex)` with a format
 regex leaves the test green but removes the case from the record, and B2 reds. This is the mechanism
 behind V2 — the one that lets the band see the "100+ weakened assertions" neither jest `--json` nor
 surefire XML can show. B2 does not judge whether the comparison is meaningful, and does not need to:
@@ -419,8 +440,9 @@ Allowed, each only with its ledger entry:
    makes the first machine-readable; the per-repo `docs/wire-object-endpoints.md` tables make the second
    auditable.
 6. **Frozen-history files** — `confirmation-lifecycle-v1`, `failure-semantics-v1`, `ai-audit-log-outcome-v1`
-   and `-v2` may be asserted by only one side **if** (a) the other side asserts the superseding version,
-   (b) the superseding version is a superset **by case id**, and (c) every frozen case id appears in it
+   and `-v2` may be asserted by only one side **if** (a) the other side asserts the superseding version
+   **and its claim file records the superseded vector in `supersedes`**, (b) the superseding version is
+   a superset **by case id**, and (c) every frozen case id appears in it
    with an unchanged case body. (b) fails with a new case — that is must-be-red 5. (c) fails with a case
    body changed under the same id — that is `FROZEN_CASE_CHANGED`, not an allowed difference.
 
@@ -458,12 +480,14 @@ Must be red:
    （`语料文件, 用例 id → 计算所得输出`，由做等值比较的 conform 助手写出）；TS 重放 runner 的分类表；
    Java 的 surefire JUnit XML（限 conform 测试类）；Java 的同一份逐用例观测记录（其 conform 助手写出）；
    Java 重放 runner 的分类表。
-4. 每仓一份**认领文件**（checked in）：逐语料文件声明 `strength` ∈ `{exact, subset, parse, skip}` 与
-   `cases` ∈ `all | [ids]`，每个 `skip` 带 `note`。
+4. 每仓一份**认领文件**（checked in）：逐语料文件声明 `strength` ∈ `{exact, subset, parse, skip}`、
+   `cases` ∈ `all | [ids]`，以及 `supersedes`（本文件取代的向量 id，没有则为 `null` —— 必须红 5 与允许 6
+   都拿它来判定），每个 `skip` 带 `note`。
 
 认领文件是今天不存在的那块拼图，也是断言强度变得可审计的原因。它按 §1 手工推导一次，之后不是拿它自证，而是
 拿它与观测记录对账：只有记录里出现同样的用例、且带有计算值，认领才算数（§2.4 B2）。jest `--json` 与 surefire
-XML 只有通过/失败，只用来回答「这条用例跑没跑」；记录下来的值才证明**发生过**一次等值比较。
+XML 只在**测试名**粒度给通过/失败 —— `canonical` 的 10 例就在一个 `it()` 里 —— 只能回答「这个 spec 跑没跑」；
+逐用例的证据是记录，它证明**发生过**一次等值比较。
 
 ### 2.3 两侧各跑什么
 
@@ -491,8 +515,9 @@ XML 只有通过/失败，只用来回答「这条用例跑没跑」；记录下
 *B1 —— 认领对认领。* 逐向量：一侧 `exact`、另一侧 `skip` ⇒ 判 `ONE-SIDED` 并变红，除非该 skip 在例外台账里
 且条目未过期（§2.6）。强度**不得**较上一提交的认领文件下降，除非有同样的条目。
 *B2 —— 认领对记录。* 认领不自证。一侧认领 `exact` 的每个用例，必须出现在该侧的逐用例观测记录里并带计算值；
-记录里的每个用例都必须被认领；认领了 `exact` 却没有观测的用例判红 `CLAIM_UNBACKED`，归因到认领那一侧。观测
-由做比较的助手写出，所以**停止比较就停止记录**：把 `expect(got).toBe(c.expectHex)` 换成格式正则，测试照样绿，
+记录里的每个用例都必须被认领；认领了 `exact` 却没有观测的用例判红 `CLAIM_UNBACKED`，归因到认领那一侧。记录
+逐用例，即使测试在一个 `it()` 里循环跑完全部用例 —— jest 给的是测试名，助手给的是用例名。观测由做比较的助手
+写出，所以**停止比较就停止记录**：把 `expect(got).toBe(c.expectHex)` 换成格式正则，测试照样绿，
 但该用例从记录里消失，B2 变红。这就是 V2 背后的机制 —— 它让这一段看得见「100+ 处被削弱断言」那种 jest
 `--json` 与 surefire XML 都显示不出的形态。B2 不判比较是否有意义，也不需要：C 段拿记录下来的值与向量本身比。
 
@@ -563,9 +588,9 @@ XML 只有通过/失败，只用来回答「这条用例跑没跑」；记录下
 5. **应用面差异** —— 包声明了而某运行时没注册的工具（`delete_customer`），或某运行时不经 HTTP 暴露的对象
    （`permission-decision`）。前者由包的 `tools` 字段机读，后者由各仓 `docs/wire-object-endpoints.md` 表可核。
 6. **冻结历史文件** —— `confirmation-lifecycle-v1`、`failure-semantics-v1`、`ai-audit-log-outcome-v1`
-   与 `-v2` 可以只有一侧断言，**前提是**：(a) 另一侧断言了取代它的版本；(b) 新版本按**用例 id** 是超集；
-   (c) 每个冻结用例 id 在新版本里出现且用例体未变。(b) 不成立即加了新用例 —— 那是必须红 5；(c) 不成立即同一
-   id 下用例体变了 —— 那是 `FROZEN_CASE_CHANGED`，不是允许的差异。
+   与 `-v2` 可以只有一侧断言，**前提是**：(a) 另一侧断言了取代它的版本，**且其认领文件在 `supersedes` 里记下
+   被取代的向量**；(b) 新版本按**用例 id** 是超集；(c) 每个冻结用例 id 在新版本里出现且用例体未变。(b) 不成立
+   即加了新用例 —— 那是必须红 5；(c) 不成立即同一 id 下用例体变了 —— 那是 `FROZEN_CASE_CHANGED`，不是允许的差异。
 
 必须红：
 
@@ -609,11 +634,12 @@ exist — that was the first cut's defect, and it would mean criterion 2 is unme
 test sources would catch this one edit too, but only this flavour of it; the observation record is the
 machine-readable form and is what the gate reads.)
 
-**V3 — stale corpus.** Change `Server-NestJS/specs/scenarios/trust-proof-v1.json` (`/6` → `/5`) without
-re-syncing 4J. Expected: Band A red, attributed to **TS** — the edited copy is the one that differs from
-the tag named in 4J's `ci.yml` (`v1.5.1`) — and 4J's own `sync-vectors --check` still green, which
-demonstrates why Band A must exist. Before this rework the design compared against two bases and the
-attribution was not derivable; Band A now names one.
+**V3 — stale corpus.** Change `Server-NestJS/specs/scenarios/trust-proof-v1.json` (`/6` → `/5`),
+**commit the edit** (the gate reads merge commits, not working trees), and do not re-sync 4J. Expected:
+Band A red, attributed to **TS** — the edited copy is the one that differs from the tag named in 4J's
+`ci.yml` (`v1.5.1`) — and 4J's own `sync-vectors --check` still green, which demonstrates why Band A
+must exist. Before this rework the design compared against two bases and the attribution was not
+derivable; Band A now names one.
 
 **V4 — the present state, anchored to commits.** Run against KeelBase `main` and 4J at `060bd13` or any
 later `main` commit (today `f7c9314`; facts re-read 2026-11-30). Expected:
@@ -642,10 +668,10 @@ V4 钉在点名的提交上而不是「今天」：初稿的 V4 钉在日期上�
 那正是初稿的缺陷，也等于判据 2 再次不成立。（扫测试源码的正则也能抓到这一处改动，但只能抓这一种写法；观测记录
 才是机读形态，也是闸真正读的东西。）
 
-**V3 —— 语料陈旧。** 把 `Server-NestJS/specs/scenarios/trust-proof-v1.json` 的 `/6` 改成 `/5`、且不重新
-同步 4J。预期：A 段红并归因 **TS** —— 被改的副本才是与 4J `ci.yml` 点名的 tag（`v1.5.1`）不同的那一份 ——
-同时 4J 自己的 `sync-vectors --check` 仍是绿的，这正说明 A 段必须存在。返工前设计对照两个基准、归因推不出来；
-现在 A 段只点名一个。
+**V3 —— 语料陈旧。** 把 `Server-NestJS/specs/scenarios/trust-proof-v1.json` 的 `/6` 改成 `/5`、**提交这次
+改动**（闸读的是 merge 提交，不是工作树），且不重新同步 4J。预期：A 段红并归因 **TS** —— 被改的副本才是与
+4J `ci.yml` 点名的 tag（`v1.5.1`）不同的那一份 —— 同时 4J 自己的 `sync-vectors --check` 仍是绿的，这正说明
+A 段必须存在。返工前设计对照两个基准、归因推不出来；现在 A 段只点名一个。
 
 **V4 —— 现有状态，钉在提交上。** 用 KeelBase `main` 与 4J `060bd13` 或其后任一 `main` 提交（今天
 `f7c9314`；2026-11-30 复核读数）原样跑这道闸。预期：
@@ -711,8 +737,8 @@ implementation decisions that follow the gate's first run.
 
 English:
 
-The Q8 row says acceptance is "reviewed against the three criteria" (`2026-11-28-下周开发计划.md:44` English,
-`:128` Chinese). **Those three criteria are not defined anywhere in the authoritative files.** Searched:
+The Q8 row says acceptance is "reviewed against the three criteria" (`2026-11-28-下周开发计划.md:46` English,
+`:136` Chinese). **Those three criteria are not defined anywhere in the authoritative files.** Searched:
 the weekly plan (only that one occurrence), the meeting minutes (`2026-11-28.md` — §十一 defines **five**
 criteria and they belong to the main goal Q5, not to Q8), the intelligence report, and the conformance
 profile. The only "three criteria" in the tree are `conformance-profile.md` §2.4's three rules for the
@@ -741,7 +767,7 @@ them except this section's number.
 
 中文：
 
-Q8 行写验收是「按三条判据评审通过」（`2026-11-28-下周开发计划.md:44` 英文、`:128` 中文）。**这三条判据在权威
+Q8 行写验收是「按三条判据评审通过」（`2026-11-28-下周开发计划.md:46` 英文、`:136` 中文）。**这三条判据在权威
 文件里没有定义。** 已查：周计划（只有那一处出现）、周会纪要（`2026-11-28.md` —— §十一 定义的是**五条**判据，
 属于主目标 Q5，不属于 Q8）、情报周报、conformance profile。树里唯一的「三条判据」是
 `conformance-profile.md` §2.4 关于**重放语料语法**的三条规则（引 wire 对象不引路径；只允许字面量；显式丢弃
@@ -770,7 +796,8 @@ English: the following are for the private-repository ledger; nothing here edits
 - Q8 first cut: this document, branch `claude/q8-differential-design-1129` (`3d7ba8c5`), pushed to
   `github`, not merged. Rework after the independent review: branch `claude/q8-rework-1130`, one local
   commit, not pushed, not merged.
-- Review: `handoff/q8-review-1129.md`; every item and its disposition is §7.
+- Reviews: `handoff/q8-review-1129.md` (§7) and `handoff/q8-review-1130.md` (§8, also against
+  `3d7ba8c5`); every item and its disposition is in those two sections.
 - Found and *not* fixed (needs its own item): the `failure-semantics` v1/v2 split; no TS assertion
   against `risk-level-v1`. The 4J scenario pin was closed upstream (`060bd13` → `v1.5.1`, `/6` on both
   sides) and is no longer a finding.
@@ -782,7 +809,8 @@ English: the following are for the private-repository ledger; nothing here edits
 
 - Q8 初稿：本文件，分支 `claude/q8-differential-design-1129`（`3d7ba8c5`），已推 `github`，未合 main。
   独立评审后的返工：分支 `claude/q8-rework-1130`，一笔本地提交，未推送、未合 main。
-- 评审：`handoff/q8-review-1129.md`；每一条及其处置见 §7。
+- 评审：`handoff/q8-review-1129.md`（§7）与 `handoff/q8-review-1130.md`（§8，同样针对 `3d7ba8c5`）；
+  每一条及其处置见这两节。
 - 已发现、**未修**（需独立条目）：`failure-semantics` v1/v2 分裂；TS 对 `risk-level-v1` 无断言。4J 场景 pin
   已在上游闭合（`060bd13` → `v1.5.1`，两侧 `/6`），不再列为发现。
 - 证据等级：盘点为 E1（2026-11-29 读文件所得）；§1.3、§3 V4 与 §7 引用的仓库读数于 2026-11-30 复核。情报里
@@ -856,3 +884,58 @@ vectors the review could not judge.
 
 本次返工不做的事：不实现任何东西、不改契约、不收口 `failure-semantics` 分裂、不补 TS 的 `risk-level` 断言，
 也不去补点评审未能点数的那两个向量。
+
+---
+
+## 8. Disposition of the second review (2026-11-30) / 第二份评审（2026-11-30）的处置
+
+English:
+
+`handoff/q8-review-1130.md` reviewed the same `3d7ba8c5` and raised four must-fix and eight suggested
+items. The items about V2, V3, V4 and Band C were already addressed by the rework described in §7; the
+rest are addressed here. Its overall verdict — criterion 2 only partly met, because V2 and V3 do not
+falsify and V4's `trust-proof` half expired — describes `3d7ba8c5`; the branch differs in exactly
+those places.
+
+| # | Review item | Disposition |
+|---|---|---|
+| M1 | `audit-hash-v1` TS strength overstated: 4 of 9 cases asserted, the other 5 delegated to the reference runner | **Fixed.** The vector table names the 4 cases and the header's delegation (`:11-12`); the strength table now splits "exact on every case" from "exact on the named cases only (`cases = [ids]`)" |
+| M2 | V2 not falsifiable | **Already fixed** by Band B2 (§7, serious gap 1); V2 names the band that reddens |
+| M3 | V3 conflicts with Band A; three oracles | **Already fixed, and V3 tightened.** Band A has one basis (the tag in 4J's `ci.yml`), §2.5 uses the same one, and V3 now commits the edit; a main-repo copy newer than the tag is attributed to the lagging pin |
+| M4 | V4's `trust-proof` half expired; §4.2 and §6 still list the `v1.2.0` pin | **Already fixed.** V4 is anchored to commits with that half inverted to must-be-green; §4 and §6 drop the stale finding |
+| S5 | Band C cannot compare outputs from the four artifacts | **Already fixed.** The per-case observation record is the fifth artifact and Band C's input; jest/XML are stated to be test-name granularity only |
+| S6 | Band B cannot reconcile per case on TS (`canonical` loops in one `it()`) | **Fixed.** B2 reads the per-case record, not jest; the record is per case even inside a loop |
+| S7 | Must-be-red 5 and allowed 6 need a supersession map | **Fixed.** The claim file gains `supersedes`; allowed 6 (a) checks it |
+| S8 | `delegation-token` category does not match the gate's verdicts | **Fixed.** Counted as Java-only on the vector, verdict renamed; totals updated (6 Java-only, 7 single-sided) |
+| S9 | "unread = 7" should be 8 | **Fixed** by the same inventory correction |
+| S10 | §5 line references wrong | **Fixed.** Re-read the file: Q8 is at `:46` (English) and `:136` (Chinese); `:44` is Q4, `:107` is blank |
+| S11 | "six packs, each with a replay half" imprecise | **Fixed.** `security-showcase-v1` and `failure-path-v1` carry `replay: null` |
+| S12 | The delta omits `CONTRIBUTING.md` | **Fixed.** Added, together with "both registry files" |
+
+What did not change, because the second review reproduced it: the 13-vector equality, the per-vector
+case counts, the canonical and governance-binding readings, and the replay split (6/4/4 vs 5+1 / 1+3 /
+0+4).
+
+中文：
+
+`handoff/q8-review-1130.md` 评审的同样是 `3d7ba8c5`，提出 4 条必须修与 8 条建议修。涉及 V2、V3、V4 与 C 段的
+几条，已由 §7 所述的返工处理；其余在此处置。它给出的总判断 —— 判据 2 只部分达成（V2、V3 证伪不了，V4 有一条
+已过期）—— 描述的是 `3d7ba8c5`；本分支恰好在这几处不同。
+
+| # | 评审条目 | 处置 |
+|---|---|---|
+| M1 | `audit-hash-v1` 的 TS 强度说高了：9 例中只断言 4 例，其余 5 例交给参考 runner | **已修。** 向量表点名那 4 例与文件头的转交（`:11-12`）；强度表把「逐例精确」与「只对点名用例精确（`cases = [ids]`）」拆成两行 |
+| M2 | V2 证伪不了 | **§7 严重缺口 1 已修**（B2）；V2 点名触发哪一段 |
+| M3 | V3 与 A 段冲突；三处 oracle | **已修，并把 V3 收紧。** A 段只有一个基准（4J `ci.yml` 点名的 tag），§2.5 用同一个；V3 现在要求提交改动；主仓副本比 tag 新时归因于落后的 pin |
+| M4 | V4 的 `trust-proof` 半条已过期；§4.2 与 §6 仍写 `v1.2.0` | **已修。** V4 钉提交、该半条反转为必须绿；§4 与 §6 去掉陈旧发现 |
+| S5 | C 段无法用四份产物比较输出 | **已修。** 逐用例观测记录是第五份工件、也是 C 段的输入；文档写明 jest/XML 只到测试名粒度 |
+| S6 | B 段在 TS 侧无法逐例对账（`canonical` 在一个 `it()` 里循环） | **已修。** B2 读逐用例记录而不是 jest；记录在循环里也逐例 |
+| S7 | 必须红 5 / 允许 6 需要「取代关系」映射 | **已修。** 认领文件增 `supersedes`；允许 6 (a) 拿它判定 |
+| S8 | `delegation-token` 的归类与闸的判决不符 | **已修。** 按「对向量仅 Java」计，判定改名；总数改为 6 个仅 Java、7 个单侧 |
+| S9 | 「不读 = 7」应为 8 | **已修**，随同一次盘点更正 |
+| S10 | §5 行号引用错了 | **已修。** 重读文件：Q8 在 `:46`（英文）与 `:136`（中文）；`:44` 是 Q4，`:107` 是空行 |
+| S11 | 「六个包每个都有 replay 部分」不精确 | **已修。** `security-showcase-v1` 与 `failure-path-v1` 是 `replay: null` |
+| S12 | 增量漏了 `CONTRIBUTING.md` | **已修。** 补上，并写成「两份登记表」 |
+
+没有改动的部分，是因为第二份评审复现了它们：13 向量相等、各向量用例数、canonical 与 governance-binding 的
+读数、以及重放分布（6/4/4 对 5+1 / 1+3 / 0+4）。
