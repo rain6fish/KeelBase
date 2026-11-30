@@ -947,6 +947,10 @@ English: the following are for the private-repository ledger; nothing here edits
 - C4 revision: branch `claude/blissful-volhard-39a8aa` (an isolated worktree), one local commit
   (`f7e2c852`), merged into `main` locally as `d69c1494` (`--no-ff`), not pushed. It changes this
   document only: ledger rows with owner and expiry, the growth rule, §2.7 and §9.
+- C4 addendum: branch `claude/q8-c4-ledger-close-1130` (an isolated worktree), one local commit
+  (`a25b7d38`), merged into `main` locally as `d5279ed3` (`--no-ff`), not pushed. It dates
+  allowed-difference rows 2–4 (hard stop 2027-01-31) and names the owner and approver as the
+  per-release reviewers in §2.6.
 - Reviews: `handoff/q8-review-1129.md` (§7) and `handoff/q8-review-1130.md` (§8, also against
   `3d7ba8c5`); every item and its disposition is in those two sections.
 - Found and *not* fixed (needs its own item): the `failure-semantics` v1/v2 split; no TS assertion
@@ -966,6 +970,9 @@ English: the following are for the private-repository ledger; nothing here edits
 - C4 修订：分支 `claude/blissful-volhard-39a8aa`（独立 worktree），一笔本地提交（`f7e2c852`），已以
   `--no-ff` 本地并入 main（合并提交 `d69c1494`），未推送。只改本文件：带负责人与到期的台账行、增长规则、
   §2.7 与 §9。
+- C4 补丁：分支 `claude/q8-c4-ledger-close-1130`（独立 worktree），一笔本地提交（`a25b7d38`），已以
+  `--no-ff` 本地并入 main（合并提交 `d5279ed3`），未推送。给 §2.6 的允许差异第 2–4 行加上硬到期
+  2027-01-31，并点明每发布复核由负责人重新推导、批准人再确认。
 - 评审：`handoff/q8-review-1129.md`（§7）与 `handoff/q8-review-1130.md`（§8，同样针对 `3d7ba8c5`）；
   每一条及其处置见这两节。
 - 已发现、**未修**（需独立条目）：`failure-semantics` v1/v2 分裂；TS 对 `risk-level-v1` 无断言。4J 场景 pin
