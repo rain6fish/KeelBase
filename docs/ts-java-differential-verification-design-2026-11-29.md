@@ -941,9 +941,9 @@ English: the following are for the private-repository ledger; nothing here edits
 - Q8 first cut: this document, branch `claude/q8-differential-design-1129` (`3d7ba8c5`), pushed to
   `github`, not merged. Rework after the independent review: branch `claude/q8-rework-1130`, one local
   commit, not pushed, not merged.
-- C4 revision: branch `claude/blissful-volhard-39a8aa` (an isolated worktree), one local commit, not
-  pushed, not merged. It changes this document only: ledger rows with owner and expiry, the growth
-  rule, §2.7 and §9.
+- C4 revision: branch `claude/blissful-volhard-39a8aa` (an isolated worktree), one local commit
+  (`f7e2c852`), merged into `main` locally as `d69c1494` (`--no-ff`), not pushed. It changes this
+  document only: ledger rows with owner and expiry, the growth rule, §2.7 and §9.
 - Reviews: `handoff/q8-review-1129.md` (§7) and `handoff/q8-review-1130.md` (§8, also against
   `3d7ba8c5`); every item and its disposition is in those two sections.
 - Found and *not* fixed (needs its own item): the `failure-semantics` v1/v2 split; no TS assertion
@@ -960,8 +960,9 @@ English: the following are for the private-repository ledger; nothing here edits
 
 - Q8 初稿：本文件，分支 `claude/q8-differential-design-1129`（`3d7ba8c5`），已推 `github`，未合 main。
   独立评审后的返工：分支 `claude/q8-rework-1130`，一笔本地提交，未推送、未合 main。
-- C4 修订：分支 `claude/blissful-volhard-39a8aa`（独立 worktree），一笔本地提交，未推送、未合 main。
-  只改本文件：带负责人与到期的台账行、增长规则、§2.7 与 §9。
+- C4 修订：分支 `claude/blissful-volhard-39a8aa`（独立 worktree），一笔本地提交（`f7e2c852`），已以
+  `--no-ff` 本地并入 main（合并提交 `d69c1494`），未推送。只改本文件：带负责人与到期的台账行、增长规则、
+  §2.7 与 §9。
 - 评审：`handoff/q8-review-1129.md`（§7）与 `handoff/q8-review-1130.md`（§8，同样针对 `3d7ba8c5`）；
   每一条及其处置见这两节。
 - 已发现、**未修**（需独立条目）：`failure-semantics` v1/v2 分裂；TS 对 `risk-level-v1` 无断言。4J 场景 pin
