@@ -99,7 +99,7 @@ Two ways to meet KeelBase — one runtime underneath.
 - AI acts as a business assistant on your real data — risk analysis, follow-ups, summaries, approvals
 - Private deployment: Docker / offline / local models — data never leaves your perimeter
 
-> **Standalone or connected** — KeelBase is a complete application development platform in its own right (generate full-stack business apps from a protocol), and a Business-safe AI Runtime for existing systems. No legacy system required.
+> **Standalone or connected** — KeelBase is a Business-safe AI Runtime for existing systems. It also offers a Build entry in its own right (generate full-stack business apps from a protocol). No legacy system required.
 
 ---
 
