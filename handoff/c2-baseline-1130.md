@@ -221,10 +221,13 @@ and let Maven resolve the published bytes again. Run D first proved the code pat
 published bytes are resolved (isolated `m2-repo/` copy, `~/.m2` untouched; PASS, preflight equal).
 The user then approved applying the fix to the shared cache: at 08:35 the three directories
 `keelbase4j-{core,protocol,springai}/0.1.22` were renamed to `0.1.22.shadowed` (the bytes are kept,
-not deleted). Run E's build re-resolved 0.1.22 from Central — the re-downloaded core jar carries the
-published `KeelBase-Contract-Version: v1.24.0` line — and the preflight reads **equal on all three
-comparisons**; the audit passed in the default environment. Any later Java run on `0.1.22` now uses
-the published bytes.
+not deleted). Run E's build re-resolved 0.1.22 through the machine's configured **Aliyun mirror**
+(`_remote.repositories` → `aliyunmaven`); the host preflight, however, reads the published `.sha1`
+from `repo1.maven.org` by default (`check-runtime-pin-bytes.mjs:80`) and reached it at 08:41, so the
+match is **cross-source** — mirror-resolved jar against Central's published sha1, **equal on all
+three comparisons** — and the re-downloaded core jar carries the published
+`KeelBase-Contract-Version: v1.24.0` line. The audit passed in the default environment. Any later
+Java run on `0.1.22` now uses the published bytes.
 
 在 Vue-Pro `8756367cc0`（运行时 pin 0.1.22）上，C 轮的宿主**拒绝启动**：宿主自带预检
 （`scripts/check-runtime-pin-bytes.mjs`，由 `run-server.sh` 调用）把 boot jar 里的 jar 与发布字节比对，
@@ -238,8 +241,10 @@ the published bytes.
 把三个 `0.1.22` 目录移开，让 Maven 重新解析发布字节。D 轮先在隔离库上证明解析到发布字节后代码路径是通的
 （`m2-repo/` 副本、原 `~/.m2` 未写；PASS、预检全等）。**用户随后批准对共享缓存执行**：08:35 把
 `keelbase4j-{core,protocol,springai}/0.1.22` 三个目录改名为 `0.1.22.shadowed`（字节保留、未删除）。
-E 轮的构建从 Central 重下 0.1.22 —— 重下的 core jar 带发布端的 `KeelBase-Contract-Version: v1.24.0`
-行 —— 预检**三处全等**，审计在默认环境通过。此后任何跑 `0.1.22` 的 Java 构建都用发布字节。
+E 轮的构建经本机配置的**阿里云镜像**重新解析 0.1.22（`_remote.repositories` → `aliyunmaven`）；宿主预检
+则默认从 `repo1.maven.org` 读发布 `.sha1`（`check-runtime-pin-bytes.mjs:80`），08:41 时读到了 —— 故比对是
+**跨源**的：镜像解析出的 jar 对 Central 的发布 sha1，**三处全等**；重下的 core jar 带发布端的
+`KeelBase-Contract-Version: v1.24.0` 行。审计在默认环境通过。此后任何跑 `0.1.22` 的 Java 构建都用发布字节。
 
 ### 6.3 The §3 host-manifest defect at the older tip / 旧 tip 上的 §3 宿主清单缺陷
 
