@@ -13,42 +13,46 @@ CI；非真人运行，证据上限 E3、无 E4。
 
 ## 1. Pins and remotes / 钉住的提交与远端
 
-Head readings taken at 2026-12-01 07:44–09:00 (+08). The rule to satisfy is "three SHAs =
-`origin/main`"; each row compares the pinned commit with both remotes.
+Head readings taken at 2026-12-01 07:44–18:30 (+08). The rule to satisfy is "three SHAs =
+`origin/main`"; the table gives every run's actual pins, and the remotes each pin is compared with
+follow below it.
 
-| Repository | Pinned HEAD | GitHub `main` | Gitee `main` | Meets "= origin/main"? |
+| Run | KeelBase | KeelBase4J | KeelBase-Vue-Pro | All three = `origin/main`? |
 |---|---|---|---|---|
-| KeelBase | `3b60c1948b2c1bbf29be0ef984a90bb3dd4dbee2` | same | same | yes |
-| KeelBase4J | `8e6591fbd2d248d8e848c91976fe39f970a3c5fd` | same | same | yes |
-| KeelBase-Vue-Pro | `2765106118aec6a35832d4fd6db74ce297f77912` (runs A–B) / `8756367cc031e07d887d4914d4cf545fd7f0ef73` (runs C–D) / `3a5733953843e1c010334c9570b1bab67fe1857d` (run E) | `db2de327dd39b0e9598231ff0155711ae8b9bed0` | same | **no — unpushed** |
+| A–B | `3b60c1948b2c1bbf29be0ef984a90bb3dd4dbee2` | `8e6591fbd2d248d8e848c91976fe39f970a3c5fd` | `2765106118aec6a35832d4fd6db74ce297f77912` | no — Vue-Pro |
+| C–D | `3b60c194` | `8e6591f` | `8756367cc031e07d887d4914d4cf545fd7f0ef73` | no — Vue-Pro |
+| E | `3b60c194` | `8e6591f` | `3a5733953843e1c010334c9570b1bab67fe1857d` | no — Vue-Pro |
+| F | `e0f62141585f60c63e9a67c41b19c9bee342a3c6` | `651422e337cd0b7a258b2a8f5a6a727cf80cc5aa` | `c01614c21e0dfd005292618e5eedd5a060ff0543` | **no — all three** |
 
-The KeelBase and KeelBase4J baselines were pushed on the night of 11-30/12-01 (both remotes read
-the same commit as local main). Vue-Pro's local main was **5 commits ahead** of `origin/main` when
-runs A–B started and kept moving on the shared checkout **during this session** (6 ahead at runs
-C–D, 8 ahead at run E, 10 ahead by 09:00: `9c50fd6e`). A commit that lands mid-run cannot be part of
-a pin already taken, so every tip is recorded and each run names its own; none equals `origin/main`.
+Remotes at the time of writing (verified by `ls-remote`): KeelBase `origin`/`github` =
+`3b60c194`; KeelBase4J `origin`(GitHub)/`gitee` = `8e6591f`; Vue-Pro `origin`(GitHub)/`gitee` =
+`db2de327dd`. Local mains were `e0f62141` / `651422e3` / `c01614c2` — all three ahead of their
+remotes, so run F cannot meet "three SHAs = `origin/main`" on any repository.
+
+The local mains moved on the shared checkouts **during this session** (KeelBase `3b60c194` →
+`e0f62141` after run E; 4J `8e6591f` → `651422e3`; Vue-Pro moved four times). A commit that lands
+mid-run cannot be part of a pin already taken, so every tip is recorded and each run names its own.
 
 The scheduled-push session (a peer session, "推送预检与执行单") has since **designated this
 session's runs a rehearsal**: tonight's 19:14 push sends the three mains, and the **counting C2 run**
 is theirs at 20:25 (`c2-1201b/`). It asks that no main receive a commit until that run finishes
 (~21:30). This session complies: the report is committed only on `claude/kind-driscoll-f6f943`.
 
-After these runs, KeelBase's **local** main advanced to `e0f62141` — a `--no-ff` merge of
-`ef2400f4`, the fix for §6.1 — with both remotes still at `3b60c194` at the time of writing
-(verified by `ls-remote`). The pins above stay what every run actually used.
+三份 SHA 于 2026-12-01 07:44–18:30（+08）现场读取。判据要求「三 SHA = `origin/main`」；上表列出每轮实际所钉，
+钉住时对照的远端见下。
 
-三份 SHA 于 2026-12-01 07:44–09:00（+08）现场读取。判据要求「三 SHA = `origin/main`」，每行与两个远端对照。
-KeelBase 与 KeelBase4J 的 main 已在 11-30/12-01 夜间推送（两远端与本地 main 同提交）；Vue-Pro 本地 main
-在 A–B 轮开始时**领先 `origin/main` 5 笔**，并在本会话进行中于共用检出上持续前移（C–D 轮时 6 笔、E 轮时
-8 笔、09:00 已 10 笔：`9c50fd6e`）。中途落地的提交不能算进已取的 pin，故每个 tip 各自记录、每轮注明所用；
-都不等于 `origin/main`。
+写本件时的远端（`ls-remote` 现场核过）：KeelBase `origin`/`github` = `3b60c194`；KeelBase4J
+`origin`(GitHub)/`gitee` = `8e6591f`；Vue-Pro `origin`(GitHub)/`gitee` = `db2de327dd`。本地 main 为
+`e0f62141` / `651422e3` / `c01614c2` —— 三仓都领先各自远端，故 F 轮在任何一仓上都不满足「三 SHA =
+`origin/main`」。
+
+本地 main 在共用检出上于本会话进行中前移（KeelBase 在 E 轮后 `3b60c194` → `e0f62141`；4J
+`8e6591f` → `651422e3`；Vue-Pro 前移了四次）。中途落地的提交不能算进已取的 pin，故每个 tip 各自记录、
+每轮注明所用。
 
 定时推送会话（同级会话「推送预检与执行单」）已把本会话各轮**定为彩排**：今晚 19:14 的推送会推三仓 main，
 **计数 C2 轮**归它在 20:25 跑（`c2-1201b/`）。它要求在那一轮结束前（约 21:30）不向任何 main 提交；本会话
 照办 —— 报告只提交在 `claude/kind-driscoll-f6f943` 分支。
-
-上述各轮之后，KeelBase **本地** main 前移到 `e0f62141` —— 对 §6.1 修复 `ef2400f4` 的 `--no-ff` 合并；
-写本件时两远端仍读 `3b60c194`（`ls-remote` 现场核过）。上表的 pin 仍是每轮实际所用的提交。
 
 ## 2. Environment and JDK / 环境与 JDK
 
@@ -79,20 +83,23 @@ same reason Q5 kept it out). Checkouts were fresh local clones detached at the p
 was copied from the shared KeelBase checkout (lockfiles unchanged between `ef276e98` and
 `3b60c194`), and the contract submodule was initialised at `0d45fa19` (v1.24.0).
 
-| Run | Steps | Vue-Pro pin | Start → End (UTC) | Exit | Evidence |
+| Run | Steps | Pins (KeelBase · 4J · Vue-Pro) | Start → End (UTC) | Exit | Evidence |
 |---|---|---|---|---|---|
-| A | `--steps all` (literal) | `2765106118` | 11-30 23:52:21 → 23:54:20 | **0** | `evidence-00-steps-literal-all/` |
-| B | `ci,checks,e2e,rehearsal,audit` | `2765106118` | 11-30 23:55:08 → 12-01 00:09:28 | 1 | `evidence/` |
-| C | `ci,checks,e2e,rehearsal,audit` | `8756367cc0` | 12-01 00:11:07 → 00:17:13 | 1 | `evidence-r2/` |
-| D | `audit` (isolated Maven repo) | `8756367cc0` | 12-01 00:18:28 → 00:21:45 | 0 | `evidence-r3-audit/` |
-| E | `ci,checks,e2e,rehearsal,audit` (default `~/.m2`, after §6.2 fix) | `3a573395` | 12-01 00:32:04 → 00:42:53 | 1 | `evidence-r4/` |
+| A | `--steps all` (literal) | `3b60c194` · `8e6591f` · `2765106118` | 11-30 23:52:21 → 23:54:20 | **0** | `evidence-00-steps-literal-all/` |
+| B | `ci,checks,e2e,rehearsal,audit` | `3b60c194` · `8e6591f` · `2765106118` | 11-30 23:55:08 → 12-01 00:09:28 | 1 | `evidence/` |
+| C | `ci,checks,e2e,rehearsal,audit` | `3b60c194` · `8e6591f` · `8756367cc0` | 12-01 00:11:07 → 00:17:13 | 1 | `evidence-r2/` |
+| D | `audit` (isolated Maven repo) | `3b60c194` · `8e6591f` · `8756367cc0` | 12-01 00:18:28 → 00:21:45 | 0 | `evidence-r3-audit/` |
+| E | `ci,checks,e2e,rehearsal,audit` (default `~/.m2`, after §6.2 fix) | `3b60c194` · `8e6591f` · `3a573395` | 12-01 00:32:04 → 00:42:53 | 1 | `evidence-r4/` |
+| F | **`--steps all`** (the §6.1 fix; all five steps ran) | `e0f62141` · `651422e3` · `c01614c2` | 12-01 10:14:04 → 10:22:28 | 1 | `evidence-r5/` |
 
 Run A is kept because it exposes a script trap (§6.1): passing `--steps all` **literally** matches
 no step and the script exits **0** having taken only the two meta readings — a false green. Run B is
 the full run on the tip that existed at session start; run C repeats it on the next tip; run D
 repeats only the audit half against an isolated Maven repository (§6.2); run E is the full run on
 `3a573395` **after** the user approved the `~/.m2` fix, so the audit is read in the default
-environment on published bytes.
+environment on published bytes. Run F is the rehearsal at the current local mains, run with
+`--steps all` **as the plan words it**: on `e0f62141` (the §6.1 fix) the driver log shows sections
+(a), (b1), (b2), (c) and (d) — the five steps actually ran, so the trap is gone at this pin.
 
 全部证据在仓外 `D:/Rain6fish/.delivery-baseline/c2-1201/`：宿主访问日志会记请求体，`audit-host.log`
 因而有明文演示账号登录（与 Q5 留仓外同理）。检出为本地克隆、detach 在钉住的提交；`node_modules` 从共用
@@ -100,7 +107,9 @@ KeelBase 检出复制（`ef276e98`→`3b60c194` 间 lockfile 未变）；契约�
 
 A 轮保留是因为它暴露脚本陷阱（§6.1）：字面传 `--steps all` **不匹配任何一步**，脚本只取两条元读数就
 **exit 0** —— 假绿。B 轮是会话开始时的 main tip 全量；C 轮在下一个 tip 全量；D 轮在隔离 Maven 库上只复跑
-审计半（§6.2）；E 轮是用户批准 `~/.m2` 修复之后、在 `3a573395` 上的全量 —— 审计在默认环境、发布字节上读出。
+审计半（§6.2）；E 轮是用户批准 `~/.m2` 修复之后、在 `3a573395` 上的全量 —— 审计在默认环境、发布字节上读出；
+F 轮在当前本地 main 上、**按周计划原话传 `--steps all`** —— 在 `e0f62141`（§6.1 修复）上驱动日志出现
+(a)、(b1)、(b2)、(c)、(d) 五节，五步真跑，该 pin 上陷阱已消失。
 
 ## 4. The six criteria / 六判据
 
@@ -131,11 +140,21 @@ Run E (Vue-Pro `3a573395`, default `~/.m2` after the §6.2 fix) repeats the full
 comparisons, gate **86 ok / 0 failed**, cells 6/6 each, `/audit/verify valid=true checked=9`, second
 entry aligned on `crm_customer#1` / `2026-12-01 08:42:35 UTC+08:00` / `#9001`, acceptance EXIT 0.
 
+Run F (KeelBase `e0f62141` · 4J `651422e3` · Vue-Pro `c01614c2`, `--steps all`) reads: `check:all`
+36/36 (52.5s), e2e exit 0 (49 suites, 478 tests), rehearsal image
+`keelbase:delivery-baseline-20261201101804` (`sha256:a87c1b95…`, 910,752,081 bytes; `pushed: no`,
+`tagged: no`), **CI FAIL — no run exists at any of the three pins** (all three local mains are
+unpushed), audit **PASS** in the default environment — preflight equal on all three comparisons,
+gate **86 ok / 0 failed**, cells 6/6 each, `/audit/verify valid=true checked=9`, second entry
+aligned on `crm_customer#1` / `2026-12-01 18:22:17 UTC+08:00` / `#9001`, acceptance EXIT 0.
+`--steps all` selected and ran the five steps (§6.1 fix exercised in situ).
+
 **C2 verdict: not achieved — 未达成.** Five of the six criteria pass; `ci` fails for one named
-reason — Vue-Pro's main HEAD has no CI run because it is not pushed. The plan's stop condition
-applies: record "not achieved", do not lower the criterion. The failure is not a code or runner
-failure; it is a pin-vs-origin deviation. The counting run is tonight's `c2-1201b` after the
-scheduled push; this session's runs are its rehearsal.
+reason — the pinned commits have no CI run because they are not pushed (in runs B–E only Vue-Pro
+failed; in run F all three local mains are unpushed). The plan's stop condition applies: record
+"not achieved", do not lower the criterion. The failure is not a code or runner failure; it is a
+pin-vs-origin deviation. The counting run is tonight's `c2-1201b` after the scheduled push; this
+session's runs are its rehearsal.
 
 B 轮（Vue-Pro `2765106118`）的六判据全量读数见上表。C 轮（`8756367cc0`）读数相同：`check:all` 36/36
 （51.8s）、e2e exit 0、彩排镜像 `…20261201001510`、CI **FAIL**（该提交无运行 —— 未推送）、审计在默认
@@ -150,9 +169,18 @@ E 轮（Vue-Pro `3a573395`，§6.2 修复后的默认 `~/.m2`）复跑全套：`
 **86 ok / 0 failed**、三档各 6/6、`/audit/verify valid=true checked=9`、第二入口在
 `crm_customer#1` / `2026-12-01 08:42:35 UTC+08:00` / `#9001` 三处对上、验收读数 EXIT 0。
 
-**C2 结论：未达成。** 六判据中五条成立；`ci` 有一条具名原因不成立 —— Vue-Pro 的 main HEAD 没有 CI
-运行，因为它没推送。适用周计划的停止条件：记「未达成」、不降判据。不是代码或 runner 失败，是 pin 与
-`origin/main` 的偏差。计数轮是今晚推送后的 `c2-1201b`；本会话各轮是它的彩排。
+F 轮（KeelBase `e0f62141` · 4J `651422e3` · Vue-Pro `c01614c2`，`--steps all`）：`check:all` 36/36
+（52.5s）、e2e exit 0（49 套件、478 例）、彩排镜像 `keelbase:delivery-baseline-20261201101804`
+（`sha256:a87c1b95…`，910,752,081 字节；`pushed: no`、`tagged: no`）、**CI FAIL —— 三个 pin 都没有运行**
+（三仓本地 main 均未推送）、审计在默认环境 **PASS** —— 预检三处全等、两档门 **86 ok / 0 failed**、
+三档各 6/6、`/audit/verify valid=true checked=9`、第二入口在 `crm_customer#1` /
+`2026-12-01 18:22:17 UTC+08:00` / `#9001` 三处对上、验收读数 EXIT 0。`--steps all` 选中并跑满五步
+（§6.1 修复现场验证）。
+
+**C2 结论：未达成。** 六判据中五条成立；`ci` 有一条具名原因不成立 —— 钉住的提交没有 CI 运行，因为
+没推送（B–E 轮只有 Vue-Pro 不成立；F 轮三仓本地 main 都未推）。适用周计划的停止条件：记「未达成」、
+不降判据。不是代码或 runner 失败，是 pin 与 `origin/main` 的偏差。计数轮是今晚推送后的 `c2-1201b`；
+本会话各轮是它的彩排。
 
 ## 5. Deviations, stated plainly / 偏差如实列出
 
@@ -161,17 +189,20 @@ E 轮（Vue-Pro `3a573395`，§6.2 修复后的默认 `~/.m2`）复跑全套：`
    Impact: the `image-remotes` reading names `D:/Rain6fish/KeelBase` (the clone's origin) instead of
    the public URLs; **the CI criterion is unaffected** — `delivery-baseline-ci.mjs` queries
    `api.github.com` by pinned SHA against fixed repository names, independent of the clone's remotes.
-2. **Vue-Pro is not pushed.** The three-SHA condition fails for Vue-Pro only. Until its main is
-   pushed and CI runs at the pushed SHA, criterion 2 cannot pass; this is "未达成（未推送）", never
-   PASS.
-3. **Vue-Pro main moved mid-session.** `2765106118` → `8756367cc0` (~08:10) → `3a573395` (~08:30)
-   → `9c50fd6e` (~09:00), committed on the shared checkout by concurrent sessions. Each run records
-   its own pin; no reading was merged across tips.
+2. **Unpushed mains.** At runs B–E only Vue-Pro was unpushed, so the three-SHA condition failed for
+   it alone; at run F **all three** local mains are unpushed (`e0f62141` / `651422e3` / `c01614c2`),
+   so criterion 2 fails on every repository. Until the mains are pushed and CI runs at the pushed
+   SHAs, this criterion cannot pass; this is "未达成（未推送）", never PASS.
+3. **Mains moved mid-session.** KeelBase `3b60c194` → `e0f62141`; 4J `8e6591f` → `651422e3`;
+   Vue-Pro `2765106118` → `8756367cc0` (~08:10) → `3a573395` (~08:30) → `9c50fd6e` (~09:00) →
+   `c01614c2` (~18:00), all committed on the shared checkouts by concurrent sessions. Each run
+   records its own pins; no reading was merged across tips.
 4. **The `--steps all` trap (§6.1).** Run A's exit 0 is a false green and is not used as evidence.
 5. **Concurrent stack.** Another session's `pdv-pg` / `pdv-redis` containers were up during the
    window; they were left untouched. This run's audit used its own containers and three free ports
    (`delivery-baseline-pg-bl1201000407`, host `127.0.0.1:51842`; run C `…bl1201001545`; run D
-   `…bl1201001850`; run E `…bl1201003829`, host `127.0.0.1:64634`) and cleaned them up.
+   `…bl1201001850`; run E `…bl1201003829`, host `127.0.0.1:64634`; run F `…bl1201101950`, host
+   `127.0.0.1:59608`) and cleaned them up.
 6. **Rehearsal, not the counting run.** The scheduled-push session designated this session's runs a
    rehearsal; the counting C2 run is `c2-1201b` tonight (20:25, after the 19:14 push). Nothing here
    is offered as the C2 counting evidence.
@@ -180,14 +211,17 @@ E 轮（Vue-Pro `3a573395`，§6.2 修复后的默认 `~/.m2`）复跑全套：`
    因为 Vue-Pro 的 main 不在任何远端。影响：`image-remotes` 读数写的是 `D:/Rain6fish/KeelBase`
    （克隆的 origin），不是公开 URL；**CI 判据不受影响** —— `delivery-baseline-ci.mjs` 按钉住的 SHA 向
    `api.github.com` 查询、仓名写死，与克隆的远端无关。
-2. **Vue-Pro 未推送。** 三 SHA 条件只对 Vue-Pro 不成立。在它的 main 推送、且 CI 在该 SHA 上跑完之前，
-   判据 2 不可能过；这是「未达成（未推送）」，绝不写 PASS。
-3. **Vue-Pro main 会话中前移。** `2765106118` → `8756367cc0`（约 08:10）→ `3a573395`（约 08:30）→
-   `9c50fd6e`（约 09:00），由并发会话提交到共用检出。每轮记录自己的 pin；没有跨 tip 拼接读数。
+2. **main 未推送。** B–E 轮只有 Vue-Pro 未推，故三 SHA 条件只对它不成立；F 轮**三仓本地 main 都未推**
+   （`e0f62141` / `651422e3` / `c01614c2`），判据 2 在每一仓上都不成立。在 main 推送、且 CI 在推送的 SHA
+   上跑完之前，该判据不可能过；这是「未达成（未推送）」，绝不写 PASS。
+3. **main 在会话中前移。** KeelBase `3b60c194` → `e0f62141`；4J `8e6591f` → `651422e3`；Vue-Pro
+   `2765106118` → `8756367cc0`（约 08:10）→ `3a573395`（约 08:30）→ `9c50fd6e`（约 09:00）→
+   `c01614c2`（约 18:00），均由并发会话提交到共用检出。每轮记录自己的 pin；没有跨 tip 拼接读数。
 4. **`--steps all` 陷阱（§6.1）。** A 轮的 exit 0 是假绿，不作为证据。
 5. **并发栈。** 另一会话的 `pdv-pg` / `pdv-redis` 容器在窗口内运行；未动它们。本轮的审计用自己的容器与
    三个空闲端口（`delivery-baseline-pg-bl1201000407`、宿主 `127.0.0.1:51842`；C 轮 `…bl1201001545`；
-   D 轮 `…bl1201001850`；E 轮 `…bl1201003829`、宿主 `127.0.0.1:64634`），跑完已清理。
+   D 轮 `…bl1201001850`；E 轮 `…bl1201003829`、宿主 `127.0.0.1:64634`；F 轮 `…bl1201101950`、宿主
+   `127.0.0.1:59608`），跑完已清理。
 6. **彩排，非计数轮。** 定时推送会话把本会话各轮定为彩排；计数轮是今晚的 `c2-1201b`（19:14 推送后
    20:25）。本件不作 C2 计数证据。
 
