@@ -13,27 +13,35 @@ CI；非真人运行，证据上限 E3、无 E4。
 
 ## 1. Pins and remotes / 钉住的提交与远端
 
-Head readings taken at 2026-12-01 07:44–08:25 (+08). The rule to satisfy is "three SHAs =
+Head readings taken at 2026-12-01 07:44–09:00 (+08). The rule to satisfy is "three SHAs =
 `origin/main`"; each row compares the pinned commit with both remotes.
 
 | Repository | Pinned HEAD | GitHub `main` | Gitee `main` | Meets "= origin/main"? |
 |---|---|---|---|---|
 | KeelBase | `3b60c1948b2c1bbf29be0ef984a90bb3dd4dbee2` | same | same | yes |
 | KeelBase4J | `8e6591fbd2d248d8e848c91976fe39f970a3c5fd` | same | same | yes |
-| KeelBase-Vue-Pro | `2765106118aec6a35832d4fd6db74ce297f77912` (runs A–B) / `8756367cc031e07d887d4914d4cf545fd7f0ef73` (runs C–D) | `db2de327dd39b0e9598231ff0155711ae8b9bed0` | same | **no — unpushed** |
+| KeelBase-Vue-Pro | `2765106118aec6a35832d4fd6db74ce297f77912` (runs A–B) / `8756367cc031e07d887d4914d4cf545fd7f0ef73` (runs C–D) / `3a5733953843e1c010334c9570b1bab67fe1857d` (run E) | `db2de327dd39b0e9598231ff0155711ae8b9bed0` | same | **no — unpushed** |
 
 The KeelBase and KeelBase4J baselines were pushed on the night of 11-30/12-01 (both remotes read
 the same commit as local main). Vue-Pro's local main was **5 commits ahead** of `origin/main` when
-runs A–B started and **6 ahead** when runs C–D started; the sixth is `8756367cc0` "chore(deps): pin
-the KeelBase runtime to 0.1.22", committed on the shared checkout **during this session** (~08:10
-+08). A commit that lands mid-run cannot be part of a pin already taken, so both tips are recorded
-and each run names its own; neither equals `origin/main`.
+runs A–B started and kept moving on the shared checkout **during this session** (6 ahead at runs
+C–D, 8 ahead at run E, 10 ahead by 09:00: `9c50fd6e`). A commit that lands mid-run cannot be part of
+a pin already taken, so every tip is recorded and each run names its own; none equals `origin/main`.
 
-三份 SHA 于 2026-12-01 07:44–08:25（+08）现场读取。判据要求「三 SHA = `origin/main`」，每行与两个远端对照。
+The scheduled-push session (a peer session, "推送预检与执行单") has since **designated this
+session's runs a rehearsal**: tonight's 19:14 push sends the three mains, and the **counting C2 run**
+is theirs at 20:25 (`c2-1201b/`). It asks that no main receive a commit until that run finishes
+(~21:30). This session complies: the report is committed only on `claude/kind-driscoll-f6f943`.
+
+三份 SHA 于 2026-12-01 07:44–09:00（+08）现场读取。判据要求「三 SHA = `origin/main`」，每行与两个远端对照。
 KeelBase 与 KeelBase4J 的 main 已在 11-30/12-01 夜间推送（两远端与本地 main 同提交）；Vue-Pro 本地 main
-在 A–B 轮开始时**领先 `origin/main` 5 笔**、在 C–D 轮开始时**领先 6 笔** —— 第六笔是 `8756367cc0`
-「宿主运行时 pin 抬到 0.1.22」，**在本会话进行中**（约 08:10 +08）提交到共用检出。中途落地的提交不能算进
-已取的 pin，故两个 tip 各自记录、每轮注明所用；两者都不等于 `origin/main`。
+在 A–B 轮开始时**领先 `origin/main` 5 笔**，并在本会话进行中于共用检出上持续前移（C–D 轮时 6 笔、E 轮时
+8 笔、09:00 已 10 笔：`9c50fd6e`）。中途落地的提交不能算进已取的 pin，故每个 tip 各自记录、每轮注明所用；
+都不等于 `origin/main`。
+
+定时推送会话（同级会话「推送预检与执行单」）已把本会话各轮**定为彩排**：今晚 19:14 的推送会推三仓 main，
+**计数 C2 轮**归它在 20:25 跑（`c2-1201b/`）。它要求在那一轮结束前（约 21:30）不向任何 main 提交；本会话
+照办 —— 报告只提交在 `claude/kind-driscoll-f6f943` 分支。
 
 ## 2. Environment and JDK / 环境与 JDK
 
@@ -56,7 +64,7 @@ class files are major version 69 (Java 25). The CI JDK 25 legs are reported, nev
 `scripts/jdk25.sh`，解析到 `/d/Develop/jdk-25` 的 **Temurin 25.0.4.1**；构建出的 `yudao-server.jar`
 写着 `Build-Jdk-Spec: 25`、class 文件主版本 69（Java 25）。CI 的 JDK 25 腿只报告、不计入（Q4）。
 
-## 3. Runs / 四轮运行
+## 3. Runs / 五轮运行
 
 All evidence is under `D:/Rain6fish/.delivery-baseline/c2-1201/` **outside** the repository: the
 host's access log records request bodies, so `audit-host.log` contains plaintext demo logins (the
@@ -70,19 +78,22 @@ was copied from the shared KeelBase checkout (lockfiles unchanged between `ef276
 | B | `ci,checks,e2e,rehearsal,audit` | `2765106118` | 11-30 23:55:08 → 12-01 00:09:28 | 1 | `evidence/` |
 | C | `ci,checks,e2e,rehearsal,audit` | `8756367cc0` | 12-01 00:11:07 → 00:17:13 | 1 | `evidence-r2/` |
 | D | `audit` (isolated Maven repo) | `8756367cc0` | 12-01 00:18:28 → 00:21:45 | 0 | `evidence-r3-audit/` |
+| E | `ci,checks,e2e,rehearsal,audit` (default `~/.m2`, after §6.2 fix) | `3a573395` | 12-01 00:32:04 → 00:42:53 | 1 | `evidence-r4/` |
 
 Run A is kept because it exposes a script trap (§6.1): passing `--steps all` **literally** matches
 no step and the script exits **0** having taken only the two meta readings — a false green. Run B is
-the full run on the tip that existed at session start; run C repeats it on the tip that exists now;
-run D repeats only the audit half at the current tip against an isolated Maven repository (§6.2).
+the full run on the tip that existed at session start; run C repeats it on the next tip; run D
+repeats only the audit half against an isolated Maven repository (§6.2); run E is the full run on
+`3a573395` **after** the user approved the `~/.m2` fix, so the audit is read in the default
+environment on published bytes.
 
 全部证据在仓外 `D:/Rain6fish/.delivery-baseline/c2-1201/`：宿主访问日志会记请求体，`audit-host.log`
 因而有明文演示账号登录（与 Q5 留仓外同理）。检出为本地克隆、detach 在钉住的提交；`node_modules` 从共用
 KeelBase 检出复制（`ef276e98`→`3b60c194` 间 lockfile 未变）；契约子模块初始化在 `0d45fa19`（v1.24.0）。
 
 A 轮保留是因为它暴露脚本陷阱（§6.1）：字面传 `--steps all` **不匹配任何一步**，脚本只取两条元读数就
-**exit 0** —— 假绿。B 轮是会话开始时的 main tip 全量；C 轮是现在的 main tip 全量；D 轮在当前 tip 只复跑
-审计半，使用隔离的 Maven 库（§6.2）。
+**exit 0** —— 假绿。B 轮是会话开始时的 main tip 全量；C 轮在下一个 tip 全量；D 轮在隔离 Maven 库上只复跑
+审计半（§6.2）；E 轮是用户批准 `~/.m2` 修复之后、在 `3a573395` 上的全量 —— 审计在默认环境、发布字节上读出。
 
 ## 4. The six criteria / 六判据
 
@@ -106,10 +117,18 @@ PASS. Run D reads the audit at `8756367cc0` with published runtime bytes: **PASS
 `block`/`approve`/`decision` 6/6; `/audit/verify valid=true checked=9`; second entry aligned on
 `crm_customer#1` / `2026-12-01 08:21:19 UTC+08:00` / `#9001`; acceptance EXIT 0.
 
+Run E (Vue-Pro `3a573395`, default `~/.m2` after the §6.2 fix) repeats the full set: `check:all`
+36/36 (57.2s), e2e exit 0 (49 suites, 478 tests), rehearsal image
+`keelbase:delivery-baseline-20261201003726` (`sha256:979ba05f…`), CI **FAIL** (no run at
+`3a573395` — unpushed), audit **PASS** in the default environment — preflight equal on all three
+comparisons, gate **86 ok / 0 failed**, cells 6/6 each, `/audit/verify valid=true checked=9`, second
+entry aligned on `crm_customer#1` / `2026-12-01 08:42:35 UTC+08:00` / `#9001`, acceptance EXIT 0.
+
 **C2 verdict: not achieved — 未达成.** Five of the six criteria pass; `ci` fails for one named
 reason — Vue-Pro's main HEAD has no CI run because it is not pushed. The plan's stop condition
 applies: record "not achieved", do not lower the criterion. The failure is not a code or runner
-failure; it is a pin-vs-origin deviation.
+failure; it is a pin-vs-origin deviation. The counting run is tonight's `c2-1201b` after the
+scheduled push; this session's runs are its rehearsal.
 
 B 轮（Vue-Pro `2765106118`）的六判据全量读数见上表。C 轮（`8756367cc0`）读数相同：`check:all` 36/36
 （51.8s）、e2e exit 0、彩排镜像 `…20261201001510`、CI **FAIL**（该提交无运行 —— 未推送）、审计在默认
@@ -118,9 +137,15 @@ B 轮（Vue-Pro `2765106118`）的六判据全量读数见上表。C 轮（`8756
 `/audit/verify valid=true checked=9`；第二入口在 `crm_customer#1` / `2026-12-01 08:21:19 UTC+08:00` /
 `#9001` 三处对上；验收读数 EXIT 0。
 
+E 轮（Vue-Pro `3a573395`，§6.2 修复后的默认 `~/.m2`）复跑全套：`check:all` 36/36（57.2s）、e2e exit 0
+（49 套件、478 例）、彩排镜像 `keelbase:delivery-baseline-20261201003726`（`sha256:979ba05f…`）、CI
+**FAIL**（`3a573395` 无运行 —— 未推送）、审计在默认环境 **PASS** —— 预检三处全等、两档门
+**86 ok / 0 failed**、三档各 6/6、`/audit/verify valid=true checked=9`、第二入口在
+`crm_customer#1` / `2026-12-01 08:42:35 UTC+08:00` / `#9001` 三处对上、验收读数 EXIT 0。
+
 **C2 结论：未达成。** 六判据中五条成立；`ci` 有一条具名原因不成立 —— Vue-Pro 的 main HEAD 没有 CI
 运行，因为它没推送。适用周计划的停止条件：记「未达成」、不降判据。不是代码或 runner 失败，是 pin 与
-`origin/main` 的偏差。
+`origin/main` 的偏差。计数轮是今晚推送后的 `c2-1201b`；本会话各轮是它的彩排。
 
 ## 5. Deviations, stated plainly / 偏差如实列出
 
@@ -132,14 +157,17 @@ B 轮（Vue-Pro `2765106118`）的六判据全量读数见上表。C 轮（`8756
 2. **Vue-Pro is not pushed.** The three-SHA condition fails for Vue-Pro only. Until its main is
    pushed and CI runs at the pushed SHA, criterion 2 cannot pass; this is "未达成（未推送）", never
    PASS.
-3. **Vue-Pro main moved mid-session.** `2765106118` → `8756367cc0` at ~08:10 +08, committed on the
-   shared checkout by a concurrent session while runs A–B were in flight. Each run records its own
-   pin; no reading was merged across tips.
+3. **Vue-Pro main moved mid-session.** `2765106118` → `8756367cc0` (~08:10) → `3a573395` (~08:30)
+   → `9c50fd6e` (~09:00), committed on the shared checkout by concurrent sessions. Each run records
+   its own pin; no reading was merged across tips.
 4. **The `--steps all` trap (§6.1).** Run A's exit 0 is a false green and is not used as evidence.
 5. **Concurrent stack.** Another session's `pdv-pg` / `pdv-redis` containers were up during the
    window; they were left untouched. This run's audit used its own containers and three free ports
    (`delivery-baseline-pg-bl1201000407`, host `127.0.0.1:51842`; run C `…bl1201001545`; run D
-   `…bl1201001850`) and cleaned them up.
+   `…bl1201001850`; run E `…bl1201003829`, host `127.0.0.1:64634`) and cleaned them up.
+6. **Rehearsal, not the counting run.** The scheduled-push session designated this session's runs a
+   rehearsal; the counting C2 run is `c2-1201b` tonight (20:25, after the 19:14 push). Nothing here
+   is offered as the C2 counting evidence.
 
 1. **本地路径克隆。** 脚本的检出从本地工作副本克隆（`git clone /d/Rain6fish/<repo>`），不是从远端 ——
    因为 Vue-Pro 的 main 不在任何远端。影响：`image-remotes` 读数写的是 `D:/Rain6fish/KeelBase`
@@ -147,12 +175,14 @@ B 轮（Vue-Pro `2765106118`）的六判据全量读数见上表。C 轮（`8756
    `api.github.com` 查询、仓名写死，与克隆的远端无关。
 2. **Vue-Pro 未推送。** 三 SHA 条件只对 Vue-Pro 不成立。在它的 main 推送、且 CI 在该 SHA 上跑完之前，
    判据 2 不可能过；这是「未达成（未推送）」，绝不写 PASS。
-3. **Vue-Pro main 会话中前移。** `2765106118` → `8756367cc0`（约 08:10 +08），由并发会话在 A–B 轮进行中
-   提交到共用检出。每轮记录自己的 pin；没有跨 tip 拼接读数。
+3. **Vue-Pro main 会话中前移。** `2765106118` → `8756367cc0`（约 08:10）→ `3a573395`（约 08:30）→
+   `9c50fd6e`（约 09:00），由并发会话提交到共用检出。每轮记录自己的 pin；没有跨 tip 拼接读数。
 4. **`--steps all` 陷阱（§6.1）。** A 轮的 exit 0 是假绿，不作为证据。
 5. **并发栈。** 另一会话的 `pdv-pg` / `pdv-redis` 容器在窗口内运行；未动它们。本轮的审计用自己的容器与
    三个空闲端口（`delivery-baseline-pg-bl1201000407`、宿主 `127.0.0.1:51842`；C 轮 `…bl1201001545`；
-   D 轮 `…bl1201001850`），跑完已清理。
+   D 轮 `…bl1201001850`；E 轮 `…bl1201003829`、宿主 `127.0.0.1:64634`），跑完已清理。
+6. **彩排，非计数轮。** 定时推送会话把本会话各轮定为彩排；计数轮是今晚的 `c2-1201b`（19:14 推送后
+   20:25）。本件不作 C2 计数证据。
 
 ## 6. Defects found / 发现的缺陷
 
@@ -187,12 +217,14 @@ unpublished bytes — and the script records `audit-reader UNVERIFIED`, not a fa
 
 Fix on this machine, by the repository's own convention (a previous session already renamed
 `~/.m2/.../keelbase4j-core/0.1.20` to `0.1.20.shadowed`): move the three `0.1.22` directories aside
-(e.g. to `0.1.22.shadowed`) and let Maven resolve the published bytes again. **Not applied here** —
-`~/.m2` is shared state and another session may still be using it. Run D proves the code path passes
-once the published bytes are resolved: the audit step was rerun with `MAVEN_OPTS=-Dmaven.repo.local=`
-pointing at an isolated copy of the Maven repository with those three `0.1.22` directories removed
-(`m2-repo/`, 4.5 GB copy; the original `~/.m2` was never written). Result: PASS, preflight equal on
-all three comparisons, gate 86 ok / 0 failed.
+and let Maven resolve the published bytes again. Run D first proved the code path passes once the
+published bytes are resolved (isolated `m2-repo/` copy, `~/.m2` untouched; PASS, preflight equal).
+The user then approved applying the fix to the shared cache: at 08:35 the three directories
+`keelbase4j-{core,protocol,springai}/0.1.22` were renamed to `0.1.22.shadowed` (the bytes are kept,
+not deleted). Run E's build re-resolved 0.1.22 from Central — the re-downloaded core jar carries the
+published `KeelBase-Contract-Version: v1.24.0` line — and the preflight reads **equal on all three
+comparisons**; the audit passed in the default environment. Any later Java run on `0.1.22` now uses
+the published bytes.
 
 在 Vue-Pro `8756367cc0`（运行时 pin 0.1.22）上，C 轮的宿主**拒绝启动**：宿主自带预检
 （`scripts/check-runtime-pin-bytes.mjs`，由 `run-server.sh` 调用）把 boot jar 里的 jar 与发布字节比对，
@@ -203,37 +235,42 @@ all three comparisons, gate 86 ok / 0 failed.
 脚本记 `audit-reader UNVERIFIED`，不判红。
 
 本机修法按本仓自己的惯例（此前会话已把 `~/.m2/.../keelbase4j-core/0.1.20` 改名为 `0.1.20.shadowed`）：
-把三个 `0.1.22` 目录移开（例如改为 `0.1.22.shadowed`），让 Maven 重新解析发布字节。**本次未做** ——
-`~/.m2` 是共享状态，可能仍有其他会话在用。D 轮证明解析到发布字节后代码路径是通的：审计步以
-`MAVEN_OPTS=-Dmaven.repo.local=` 指向一份隔离的 Maven 库副本（`m2-repo/`，4.5 GB 拷贝；原 `~/.m2`
-未被写入，副本里那三个 `0.1.22` 目录已删除）重跑。结果：PASS，预检三处均相等，两档门 86 ok / 0 failed。
+把三个 `0.1.22` 目录移开，让 Maven 重新解析发布字节。D 轮先在隔离库上证明解析到发布字节后代码路径是通的
+（`m2-repo/` 副本、原 `~/.m2` 未写；PASS、预检全等）。**用户随后批准对共享缓存执行**：08:35 把
+`keelbase4j-{core,protocol,springai}/0.1.22` 三个目录改名为 `0.1.22.shadowed`（字节保留、未删除）。
+E 轮的构建从 Central 重下 0.1.22 —— 重下的 core jar 带发布端的 `KeelBase-Contract-Version: v1.24.0`
+行 —— 预检**三处全等**，审计在默认环境通过。此后任何跑 `0.1.22` 的 Java 构建都用发布字节。
 
 ### 6.3 The §3 host-manifest defect at the older tip / 旧 tip 上的 §3 宿主清单缺陷
 
 At the run-B pin (Vue-Pro `2765106118`, core 0.1.21) the built host embeds
 `keelbase4j-core-0.1.21.jar`, whose manifest says `KeelBase-Contract-Version: v1.23.0` while the
 contract pin is v1.24.0 — the M-3 defect the CTO minutes §3 names. It is **open at that tip**; at
-`8756367cc0` the pin moves to 0.1.22, whose published manifest says `v1.24.0` (so the defect is
-closed there once the published bytes are used, per §6.2).
+`8756367cc0` and later the pin moves to 0.1.22, whose published manifest says `v1.24.0` — run E
+resolved and ran that published copy, so the defect is **closed by run E** on the current tip
+(§6.2 for the local-shadowing caveat, now fixed).
 
 B 轮 pin（Vue-Pro `2765106118`、core 0.1.21）构建的宿主内嵌 `keelbase4j-core-0.1.21.jar`，其清单写
 `KeelBase-Contract-Version: v1.23.0`，而契约 pin 是 v1.24.0 —— 即 CTO 纪要 §3 点名的缺陷。**在该 tip 上
-仍开着**；在 `8756367cc0` pin 抬到 0.1.22，其发布清单写 `v1.24.0`（用发布字节时该缺陷在此关闭，见 §6.2）。
+仍开着**；在 `8756367cc0` 及之后 pin 抬到 0.1.22，其发布清单写 `v1.24.0` —— E 轮解析并运行了那份发布副本，
+故该缺陷**在 E 轮、当前 tip 上关闭**（本地遮蔽的前提见 §6.2，已修）。
 
 ## 7. What was not done / 未做
 
 - No source, CI or workflow change; no tag, no release, no push, no PR; no contract-repository
   change. The evidence directories are outside the repository, unchanged from what the script wrote.
-- No final C2 run after pushing Vue-Pro; C2 is due 12-04 18:00, and its verdict today is "not
-  achieved (unpushed)". A final run must be made after Vue-Pro main is pushed and CI is green at the
-  pushed SHA, and should also resolve §6.2 on the host first.
+- No final C2 run after pushing Vue-Pro; C2 is due 12-04 18:00, and today's verdict is "not
+  achieved (unpushed)". The counting run (`c2-1201b`, 20:25 after the 19:14 push) belongs to the
+  scheduled-push session; it must pin the tip read at push time and find CI green at that SHA. §6.2
+  is resolved on this host now (run E).
 - R5/R6/R8 of the acceptance reading were SKIP because no CSVs were supplied (`--csv`, `--check-csv`,
   `--sha256`); that is the gate's documented behaviour when callers give no CSV.
 
 - 未改源码、CI 或工作流；未打 tag、未发版、未推送、未开 PR；未改契约仓。证据目录在仓外，与脚本写下的
   内容一致。
-- 未在推送 Vue-Pro 之后做 C2 终轮；C2 截止 12-04 18:00，今天的结论是「未达成（未推送）」。终轮须在
-  Vue-Pro main 推送、且 CI 在推送的 SHA 上全绿之后跑，并应先在宿主上解掉 §6.2。
+- 未在推送 Vue-Pro 之后做 C2 终轮；C2 截止 12-04 18:00，今天的结论是「未达成（未推送）」。计数轮
+  （`c2-1201b`，19:14 推送后 20:25）归定时推送会话；它须钉推送时刻现场读到的 tip，并确认 CI 在该 SHA
+  全绿。§6.2 已在本机解掉（E 轮）。
 - 验收读数的 R5/R6/R8 因未提供 CSV（`--csv`、`--check-csv`、`--sha256`）而 SKIP；这是该门在没有 CSV
   时写明的行为。
 
@@ -242,17 +279,16 @@ B 轮 pin（Vue-Pro `2765106118`、core 0.1.21）构建的宿主内嵌 `keelbase
 ```bash
 BASE=D:/Rain6fish/.delivery-baseline/c2-1201
 GITHUB_TOKEN=$(gh auth token) bash scripts/delivery-baseline.sh \
-  --evidence "$BASE/evidence-r4" \
+  --evidence "$BASE/evidence-r5" \
   --keelbase "$BASE/KeelBase" --java "$BASE/KeelBase4J" --vuepro "$BASE/KeelBase-Vue-Pro" \
   --steps ci,checks,e2e,rehearsal,audit --wait-ci 600
 ```
 
-The audit half alone is `--steps audit`. On this host, resolve §6.2 first (move the three
-`~/.m2/.../*/0.1.22` directories to `*.shadowed`, or point `MAVEN_OPTS=-Dmaven.repo.local=` at a
-repository holding the published bytes). The clones must be re-detached at any newer main tip, and
-`node_modules` re-copied if the lockfiles moved. Offline, the e2e step records "unverified" per N7
-and the CI step records the reading it could not take — neither prints as green.
+The audit half alone is `--steps audit`. §6.2 is fixed on this host (`*.shadowed` in place, run E
+resolved published bytes). The clones must be re-detached at any newer main tip, and `node_modules`
+re-copied if the lockfiles moved. Offline, the e2e step records "unverified" per N7 and the CI step
+records the reading it could not take — neither prints as green.
 
-只跑审计半用 `--steps audit`。本机先解 §6.2（把 `~/.m2/.../*/0.1.22` 三个目录改为 `*.shadowed`，或用
-`MAVEN_OPTS=-Dmaven.repo.local=` 指向含发布字节的库）。main tip 再前移时须把克隆重新 detach，lockfile
-若变动须重拷 `node_modules`。离线时 e2e 按 N7 记「未核验」、CI 记「取不到数」，两者都不打印成绿。
+只跑审计半用 `--steps audit`。§6.2 已在本机修好（三个 `*.shadowed` 就位，E 轮已解析到发布字节）。
+main tip 再前移时须把克隆重新 detach，lockfile 若变动须重拷 `node_modules`。离线时 e2e 按 N7 记
+「未核验」、CI 记「取不到数」，两者都不打印成绿。
