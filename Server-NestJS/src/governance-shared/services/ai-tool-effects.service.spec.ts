@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Test } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
 import { getRepositoryToken, getEntityManagerToken } from '@nestjs/typeorm';
 import { AiToolSideEffect } from '../../governance-shared/entities/ai-tool-side-effect.entity';
+import { AiAuditLog } from '../entities/ai-audit-log.entity';
 import { AiToolEffectsService } from './ai-tool-effects.service';
 import { AuditChainService } from '../../common/audit-chain/audit-chain.service';
 import { chainPayload } from './effect-chain';
@@ -25,6 +27,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
     update: jest.Mock;
   };
   let entityManager: { getRepository: jest.Mock };
+  let auditRepo: { createQueryBuilder: jest.Mock };
 
   beforeEach(async () => {
     repo = {
@@ -35,6 +38,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
       create: jest.fn((d: any) => d),
       update: jest.fn(),
     };
+    auditRepo = { createQueryBuilder: jest.fn() };
     entityManager = {
       getRepository: jest.fn(),
       // resolveLocalEntity 对**无别名**的 resultType（生成模块 / pm_project 等）会扫实体元数据，
@@ -47,10 +51,63 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
         LocalEntityRevoker,
         { provide: SIDE_EFFECT_REVOKER, useClass: LocalEntityRevoker },
         { provide: getRepositoryToken(AiToolSideEffect), useValue: repo },
+        { provide: getRepositoryToken(AiAuditLog), useValue: auditRepo },
         { provide: getEntityManagerToken(), useValue: entityManager },
       ],
     }).compile();
     service = module.get(AiToolEffectsService);
+  });
+
+  // The single-identity read face: an ordinary caller's own effect is the only one this answers,
+  // and the audit rows are fetched around the effect's write time. Another caller's id is a 404 —
+  // a 403 would confirm that the row exists.
+  //
+  // 单身份读面：只答调用方本人的副作用，证据行按副作用的写入时刻取窗口。别人的 id 是 404 ——
+  // 403 会确认这一行存在。
+  describe('findOwnedAuditRows（单身份六问：本人收窄）', () => {
+    it('只取本人的副作用，并在写入时刻附近取工具调用与确认行', async () => {
+      const createdAt = new Date('2026-12-01T10:00:00.000Z');
+      repo.findOne.mockResolvedValue({
+        id: 7,
+        userId: '42',
+        toolName: 'create_crm_followup',
+        createdAt,
+        beforeSnapshot: '{"name":"A"}',
+        afterSnapshot: '{"note":"E****"}',
+      });
+      const getMany = jest.fn().mockResolvedValue([{ id: 11, action: 'tool_call' }]);
+      const qb = {
+        select: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        orderBy: jest.fn().mockReturnThis(),
+        limit: jest.fn().mockReturnThis(),
+        getMany,
+      };
+      auditRepo.createQueryBuilder.mockReturnValue(qb);
+
+      const res = await service.findOwnedAuditRows(7, '42');
+
+      expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 7, userId: '42' } });
+      expect(qb.where).toHaveBeenCalledWith('a.tool = :tool', { tool: 'create_crm_followup' });
+      expect(qb.andWhere).toHaveBeenCalledWith('a.created_at BETWEEN :from AND :to', {
+        from: new Date(createdAt.getTime() - 60_000),
+        to: new Date(createdAt.getTime() + 60_000),
+      });
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        "(a.action = 'tool_call' AND a.user_id = :userId) OR a.action = 'tool_confirmation'",
+        { userId: '42' },
+      );
+      expect(res.effect).toEqual({ beforeSnapshot: '{"name":"A"}', afterSnapshot: '{"note":"E****"}' });
+      expect(res.rows).toEqual([{ id: 11, action: 'tool_call' }]);
+    });
+
+    it('别人的副作用是 404，且不读任何审计行', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(service.findOwnedAuditRows(7, '99')).rejects.toThrow(NotFoundException);
+      expect(auditRepo.createQueryBuilder).not.toHaveBeenCalled();
+    });
   });
 
   // A8: the pair resultType+resultId is not unique by itself for result types with no local entity,

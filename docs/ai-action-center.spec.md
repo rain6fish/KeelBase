@@ -122,8 +122,28 @@ This is the productized slice of the Trust North Star: the same backend evidence
 }
 ```
 
-- 数据最小化 / Data minimization：列表**不返回**原始 `args`/`argsHash`/`before/after` 快照；需要字段级证据时经「查看证据」走 B4/审计面（管理端既有脱敏/打码纪律不变）。
+- 数据最小化 / Data minimization：列表**不返回**原始 `args`/`argsHash`/`before/after` 快照；属主要答六问时经 §5.1b 的**单行**读面取自己的前后快照（仍不回参数）；其它字段级证据经「查看证据」走 B4/审计面（管理端既有脱敏/打码纪律不变）。
 - 边界 / Edge cases：空 → `items: []`；无该副作用 → 不进列表；非本人查询他人 → 结果恒空（不 403，防存在性枚举）；管理员调用 → 返回其本人（管理员账号自己的动作），不回全部。
+
+### 5.1b `GET /api/v1/ai/my/tool-effects/:id/audit`（单身份六问）/ 5.1b GET /api/v1/ai/my/tool-effects/:id/audit (single-identity six answers)
+
+**English.** The single-identity read face for the six answers. Auth: JWT; the service reads
+`(id, userId)` from `@CurrentUser` and answers **404** for another caller's effect (a 403 would confirm
+that the row exists). The response is `{ effect: { beforeSnapshot, afterSnapshot }, rows: [...] }`:
+the snapshots are the owner's own (the list projection deliberately sends only a change summary), and
+the rows are the `tool_call` row's authorization and the `tool_confirmation` row's approver for the
+same tool within ±60 seconds of the effect, selected to `id/userId/action/outcome/tool/createdAt/
+authorization` only — no arguments and no `detail`. The console composes the six lines with
+`sixQuestions.mjs`'s `composeSix` (the same module the audit chain page uses). Known boundary: the
+host's write tools return only an `id`, so a host update's change cell says the after value was not
+recorded; it is not filled in from the record's current state.
+
+**中文。** 六问的单身份读面。鉴权：JWT；服务从 `@CurrentUser` 读 `(id, userId)`，对别人的副作用答
+**404**（403 会确认该行存在）。响应为 `{ effect: { beforeSnapshot, afterSnapshot }, rows: [...] }`：
+快照是属主自己的（清单投影刻意只发变更摘要），行是同工具、副作用 ±60 秒窗口内的 `tool_call` 授权行与
+`tool_confirmation` 批准行，只选 `id/userId/action/outcome/tool/createdAt/authorization` —— 不含参数、
+不含 `detail`。控制台用 `sixQuestions.mjs` 的 `composeSix`（与审计链页同一个模块）拼六行。已知边界：
+宿主的写工具只交回 `id`，故宿主改行的「改成什么」写「改后未记录」，不拿记录当前的样子去填。
 
 ### 5.2 复用、不改 / 5.2 Reused as-is (no changes)
 

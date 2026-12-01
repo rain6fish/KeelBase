@@ -864,6 +864,7 @@ npm run migration:run
 | DELETE | /api/v1/ai/my/tool-effects?conversationId=\|=runId= | Yes | 本人 | 批量撤销本人在某会话（conversationId）或某次 run（runId）产生的全部 AI 副作用（G1，owner 过滤，逐条汇总；按补偿组折叠） |
 | GET | /api/v1/ai/governance/action/:resultType/:resultId | Yes | 本人或管理员 | B4 治理视图：从业务动作（如 crm_task:42）反查 AI 副作用 + 决策轨迹（决策轨迹/权限依据/确认/审计，§internal.10 B4）；effect 带 `compensationGroup`/`parentEffectId`/`cascadeSize`/`restored`（A-3 恢复态，服务端单一权威） |
 | GET | /api/v1/ai/my/tool-effects | Yes | 本人 | AI Action Center：本人 AI 写副作用清单（状态归一 executed/revoked + 目标富化，数据最小化） |
+| GET | /api/v1/ai/my/tool-effects/:id/audit | Yes | 本人 | 单身份六问读面：本人副作用的属主快照 + 同工具 ±60s 窗口内的 `tool_call` 授权行与 `tool_confirmation` 批准行（服务端按调用方收窄；别人的行 404；只回六问字段，不回参数 / detail） |
 | GET | /api/v1/ai/governance/evidence-root/:resultType/:resultId | Yes | 本人或管理员 | 证据根：单动作跨链证据包（当前 `keelbase-audit-evidence/6`：授权快照+Decision Evidence+审计链行+副作用行+跨链根锚+coverage+读数种类，离线验；`/3` `/4` 为历史版本）。R-10b: `/6` carries the **signed** `targetStatusReadings` section (the recorded asks for this action's write key). R-10b：`/6` 带**入签**的 `targetStatusReadings` 段（这次动作写键上已记录的询问）。 |
 | GET | /api/v1/ai/governance/policy/history | Yes (ADMIN) | — | 治理策略历史快照列表（P-③，跨版本回放决策可复现） |
 | GET | /api/v1/ai/governance/policy/history/:revision | Yes (ADMIN) | — | 按 revision 查询单条策略快照（P-③，跨版本回放决策可复现） |

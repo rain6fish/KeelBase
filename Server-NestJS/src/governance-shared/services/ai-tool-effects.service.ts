@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
+import { Injectable, Logger, Optional, Inject, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { AiToolSideEffect } from '../../governance-shared/entities/ai-tool-side-effect.entity';
+import { AiAuditLog } from '../entities/ai-audit-log.entity';
 import { EffectComparability } from '../entities/effect-comparability.entity';
 import { AiWriteClaim, WRITE_CLAIM_DECISION_STATE, WRITE_CLAIM_STATUS } from '../entities/ai-write-claim.entity';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
@@ -214,6 +215,19 @@ export class AiToolEffectsService {
      * 带链的行 —— 那是接线事实，本类无从虚构。
      */
     @Optional() private readonly writeClaimDecision?: WriteClaimDecisionService,
+    /**
+     * The audit evidence one effect needs for the six answers: the `tool_call` row's authorization and
+     * the `tool_confirmation` row's approver. @Optional like the other stores — the governance process
+     * binds no audit repository, and a hand-built test assembly may leave it out. Absent means the read
+     * face cannot answer; it never invents a gate or an approver.
+     *
+     * 一条副作用答六问所需的审计证据：`tool_call` 行的授权快照与 `tool_confirmation` 行的批准人。
+     * 与其他存储一样 @Optional —— 治理进程不绑审计仓储，手工测试装配也可能省略。缺席只表示读面答不出，
+     * 绝不替它编一道闸或一个批准人。
+     */
+    @Optional()
+    @InjectRepository(AiAuditLog)
+    private readonly auditLogsRepo?: Repository<AiAuditLog>,
   ) {
     // 拆分第三批（2026-10-11）：链写入器在**构造器体内**建立 —— 构造器签名一字未动（有二十多处位置式
     // `new AiToolEffectsService(...)` 与两个 Nest 模块依赖它）。**只此一份**：登记与撤销共用同一个它，
@@ -970,6 +984,57 @@ export class AiToolEffectsService {
   /** AI Action Center：本人清单（数据最小化）。 */
   async listOwned(userId: string, options: { page?: number; limit?: number } = {}) {
     return this.projection.listOwned(userId, options);
+  }
+
+  /**
+   * The audit evidence behind one of the caller's own effects, for the six answers.
+   *
+   * The effect is found by `(id, userId)`: another person's effect is a 404, not a 403, because a 403
+   * would confirm that the row exists. The rows are read from the audit chain by the tool and a window
+   * around the effect's write time — the `tool_call` row carries the authorization snapshot, and the
+   * `tool_confirmation` row (which is not part of an execution and has no `executionId`) carries the
+   * approver. The window is intentionally wider than the console's five-second pairing rule: a slow
+   * tool can put the call row more than five seconds before the effect row, and the pairing rule then
+   * runs on the rows themselves, not on this fetch.
+   *
+   * 一条**本人**副作用答六问所需的审计证据。
+   *
+   * 副作用按 `(id, userId)` 取：别人的行是 404、不是 403 —— 403 会确认这一行存在。证据行按工具与
+   * 写入时刻附近的窗口从审计链读：`tool_call` 行带授权快照，`tool_confirmation` 行（它不属于某次执行、
+   * 没有 `executionId`）带批准人。窗口**有意**宽于控制台的五秒配对规则：慢工具会让调用行比副作用行早
+   * 五秒以上；五秒的配对留给拿到行之后的 `approverOf`，不在这里预筛掉。
+   */
+  async findOwnedAuditRows(
+    effectId: number,
+    userId: string,
+  ): Promise<{ effect: { beforeSnapshot: string | null; afterSnapshot: string | null }; rows: AiAuditLog[] }> {
+    const effect = await this.effectsRepo.findOne({ where: { id: effectId, userId } });
+    if (!effect) throw new NotFoundException('AI 副作用记录不存在');
+
+    // The owner's own snapshots: the six answers' "change" cell reads them. The list projection
+    // deliberately sends only a summary, so this one-row read carries them; it is still the caller's
+    // own row, narrowed above.
+    // 属主自己的前后快照：六问的「改成什么」读它。清单投影刻意只发摘要，故单行读数把它们带出来；
+    // 上一步已按调用方收窄，仍是本人的行。
+    const snapshot = {
+      beforeSnapshot: effect.beforeSnapshot ?? null,
+      afterSnapshot: effect.afterSnapshot ?? null,
+    };
+    if (!this.auditLogsRepo) return { effect: snapshot, rows: [] };
+
+    const at = effect.createdAt.getTime();
+    const from = new Date(at - 60_000);
+    const to = new Date(at + 60_000);
+    const rows = await this.auditLogsRepo
+      .createQueryBuilder('a')
+      .select(['a.id', 'a.userId', 'a.action', 'a.outcome', 'a.tool', 'a.createdAt', 'a.authorization'])
+      .where('a.tool = :tool', { tool: effect.toolName })
+      .andWhere('a.created_at BETWEEN :from AND :to', { from, to })
+      .andWhere("(a.action = 'tool_call' AND a.user_id = :userId) OR a.action = 'tool_confirmation'", { userId })
+      .orderBy('a.createdAt', 'DESC')
+      .limit(20)
+      .getMany();
+    return { effect: snapshot, rows };
   }
 
   /** 按业务目标 (resultType, resultId) 反查（B4 治理视图）。 */

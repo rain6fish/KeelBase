@@ -950,6 +950,20 @@ export class AiController {
   }
 
   /**
+   * The audit evidence behind one of the caller's own effects, for the six answers. The service
+   * narrows by `(effectId, userId)`; another person's effect is a 404, and the rows carry only the
+   * fields the six answers read (no args, no detail).
+   *
+   * 本人一条副作用背后的审计证据，供六问使用。服务按 `(effectId, userId)` 收窄；别人的副作用是 404，
+   * 返回的行只带六问读的那几个字段（不含参数、不含 detail）。
+   */
+  @Get('my/tool-effects/:id/audit')
+  @ApiOperation({ summary: '本人副作用的六问证据行（本人，服务端按调用方收窄）' })
+  async myToolEffectAudit(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: JwtPayload) {
+    return this.toolEffectsService.findOwnedAuditRows(id, String(user.sub));
+  }
+
+  /**
    * GA 待我确认中心（docs/ai-action-center.spec.md §9）：**本人**确认记录。
    * 返回本人发起的全部确认（待裁决 / 已决策 / 已超时）；`pending` 项带离线窗口截止 `expiresAt`。
    * 已超离线窗口的 pending 不返回——判据与维护任务一致，避免「显示待确认、点了必然失败」。
