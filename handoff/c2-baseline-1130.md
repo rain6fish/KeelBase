@@ -149,12 +149,11 @@ gate **86 ok / 0 failed**, cells 6/6 each, `/audit/verify valid=true checked=9`,
 aligned on `crm_customer#1` / `2026-12-01 18:22:17 UTC+08:00` / `#9001`, acceptance EXIT 0.
 `--steps all` selected and ran the five steps (§6.1 fix exercised in situ).
 
-**C2 verdict: not achieved — 未达成.** Five of the six criteria pass; `ci` fails for one named
-reason — the pinned commits have no CI run because they are not pushed (in runs B–E only Vue-Pro
-failed; in run F all three local mains are unpushed). The plan's stop condition applies: record
-"not achieved", do not lower the criterion. The failure is not a code or runner failure; it is a
-pin-vs-origin deviation. The counting run is tonight's `c2-1201b` after the scheduled push; this
-session's runs are its rehearsal.
+**At these pins the verdict is: not achieved — 未达成.** Five of the six criteria pass; `ci` fails
+for one named reason — the pinned commits have no CI run because they are not pushed (in runs B–E
+only Vue-Pro failed; in run F all three local mains are unpushed). The failure is not a code or
+runner failure; it is a pin-vs-origin deviation. These runs are the rehearsal; the counting run is
+§9.
 
 B 轮（Vue-Pro `2765106118`）的六判据全量读数见上表。C 轮（`8756367cc0`）读数相同：`check:all` 36/36
 （51.8s）、e2e exit 0、彩排镜像 `…20261201001510`、CI **FAIL**（该提交无运行 —— 未推送）、审计在默认
@@ -177,10 +176,9 @@ F 轮（KeelBase `e0f62141` · 4J `651422e3` · Vue-Pro `c01614c2`，`--steps al
 `2026-12-01 18:22:17 UTC+08:00` / `#9001` 三处对上、验收读数 EXIT 0。`--steps all` 选中并跑满五步
 （§6.1 修复现场验证）。
 
-**C2 结论：未达成。** 六判据中五条成立；`ci` 有一条具名原因不成立 —— 钉住的提交没有 CI 运行，因为
-没推送（B–E 轮只有 Vue-Pro 不成立；F 轮三仓本地 main 都未推）。适用周计划的停止条件：记「未达成」、
-不降判据。不是代码或 runner 失败，是 pin 与 `origin/main` 的偏差。计数轮是今晚推送后的 `c2-1201b`；
-本会话各轮是它的彩排。
+**在这些 pin 上的结论是：未达成。** 六判据中五条成立；`ci` 有一条具名原因不成立 —— 钉住的提交没有
+CI 运行，因为没推送（B–E 轮只有 Vue-Pro 不成立；F 轮三仓本地 main 都未推）。不是代码或 runner 失败，
+是 pin 与 `origin/main` 的偏差。这些轮是彩排；计数轮见 §9。
 
 ## 5. Deviations, stated plainly / 偏差如实列出
 
@@ -340,18 +338,14 @@ rehearsal builds.
 
 - No source, CI or workflow change; no tag, no release, no push, no PR; no contract-repository
   change. The evidence directories are outside the repository, unchanged from what the script wrote.
-- No final C2 run after pushing Vue-Pro; C2 is due 12-04 18:00, and today's verdict is "not
-  achieved (unpushed)". The counting run (`c2-1201b`, 20:25 after the 19:14 push) belongs to the
-  scheduled-push session; it must pin the tip read at push time and find CI green at that SHA. §6.2
+- This session did not run the counting round; it is §9, owned by the scheduled-push session. §6.2
   is resolved on this host now (run E).
 - R5/R6/R8 of the acceptance reading were SKIP because no CSVs were supplied (`--csv`, `--check-csv`,
   `--sha256`); that is the gate's documented behaviour when callers give no CSV.
 
 - 未改源码、CI 或工作流；未打 tag、未发版、未推送、未开 PR；未改契约仓。证据目录在仓外，与脚本写下的
   内容一致。
-- 未在推送 Vue-Pro 之后做 C2 终轮；C2 截止 12-04 18:00，今天的结论是「未达成（未推送）」。计数轮
-  （`c2-1201b`，19:14 推送后 20:25）归定时推送会话；它须钉推送时刻现场读到的 tip，并确认 CI 在该 SHA
-  全绿。§6.2 已在本机解掉（E 轮）。
+- 本会话未跑计数轮；它见 §9，归定时推送会话。§6.2 已在本机解掉（E 轮）。
 - 验收读数的 R5/R6/R8 因未提供 CSV（`--csv`、`--check-csv`、`--sha256`）而 SKIP；这是该门在没有 CSV
   时写明的行为。
 
@@ -373,5 +367,50 @@ newer main tip, and `node_modules` re-copied if the lockfiles moved. Offline, th
 
 只跑审计半用 `--steps audit`。在 `e0f62141` 及之后的检出上，`--steps all` 会选中五步（§6.1 修复）；
 更早的检出须用上面的展开列表。§6.2 已在本机修好（三个 `*.shadowed` 就位，E 轮已解析到发布字节）。
-main tip 再前移时须把克隆重新 detach，lockfile 若变动须重拷 `node_modules`。离线时 e2e 按 N7 记
+main tip 再前移时须重新 detach 克隆，lockfile 若变动须重拷 `node_modules`。离线时 e2e 按 N7 记
 「未核验」、CI 记「取不到数」，两者都不打印成绿。
+
+## 9. The counting round / 计数轮
+
+The counting C2 run belongs to the scheduled-push session ("推送预检与执行单"); this note records
+what its evidence says. Window 2026-12-01 14:40:05 → 14:47:55 UTC (22:40–22:48 +08), **exit 0**,
+**7/7 rows PASS** (the six criteria plus evidence). Pins, each equal to its GitHub `main` at run
+time and re-read after the run:
+
+| Repository | Pin (= `origin/main`) |
+|---|---|
+| KeelBase | `f6ccd7938e4e9d18b4bb0cb2ff857ec397063b6d` |
+| KeelBase4J | `651422e337cd0b7a258b2a8f5a6a727cf80cc5aa` |
+| KeelBase-Vue-Pro | `35c13c07ff7bb00230f34e76aae72fd8574ca02b` |
+
+Readings: `check:all` 36/36 (48.6s); e2e 49 suites / 478 tests; image
+`keelbase:delivery-baseline-20261201144342` (`sha256:181bd1d7…`, 938,499,451 bytes; `pushed: no`,
+`tagged: no`); audit gate **86 ok / 0 failed**, cells 6/6 each, `/audit/verify valid=true checked=9`,
+second entry `crm_customer#1` / `2026-12-01 22:47:48 UTC+08:00` / `#9001`, acceptance EXIT 0. The CI
+reading is success for every required workflow at every pin (the JDK 25 legs reported, not counted);
+`environment.txt` records JDK 17.0.20.1, equal to the host's live `java -version`. Evidence:
+`D:/Rain6fish/.delivery-baseline/c2-1201b/evidence/`.
+
+A first counting attempt (6 pass; `release-rehearsal` FAIL from §6.4) is kept at
+`…/c2-1201b/evidence-run1-lock-mutated-by-prereqs/` and is not counted. It is not the lock: the
+committed lock passes `npm ci` under npm 10.9.9 in the pinned image.
+
+**C2's own success condition is met by this run**: six criteria PASS, three SHAs = `origin/main`,
+`environment.txt` JDK = host. Machine run, evidence ceiling E3, no E4. The counting session owns the
+record; this note records what the evidence shows.
+
+计数 C2 轮归定时推送会话（「推送预检与执行单」）；本件记录其证据读出。窗口 2026-12-01 14:40:05 →
+14:47:55 UTC（22:40–22:48 +08），**exit 0**，**7/7 行 PASS**（六判据加 evidence）。三个 pin 在运行时
+均等于各自 GitHub `main`，跑后复读仍相等（见上表）。读数：`check:all` 36/36（48.6s）、e2e 49 套件 /
+478 例、彩排镜像 `keelbase:delivery-baseline-20261201144342`（`sha256:181bd1d7…`，938,499,451 字节；
+`pushed: no`、`tagged: no`）、审计两档门 **86 ok / 0 failed**、三档各 6/6、`/audit/verify valid=true
+checked=9`、第二入口 `crm_customer#1` / `2026-12-01 22:47:48 UTC+08:00` / `#9001`、验收 EXIT 0。
+CI 读数在三个 pin 上都是每个必需工作流 success（JDK 25 腿只报告、不计入）；`environment.txt` 记 JDK
+17.0.20.1，与宿主现场 `java -version` 相等。证据：`D:/Rain6fish/.delivery-baseline/c2-1201b/evidence/`。
+
+第一次计数尝试（6 过；`release-rehearsal` 因 §6.4 不成立）保留在
+`…/c2-1201b/evidence-run1-lock-mutated-by-prereqs/`，不计入。那不是锁的问题：提交的锁在钉住的镜像里
+npm 10.9.9 下 `npm ci` 通过。
+
+**本周 C2 的达成条件由这一轮满足**：六判据 PASS、三 SHA = `origin/main`、`environment.txt` 的 JDK 与
+宿主一致。机器运行，证据上限 E3、无 E4。记录归计数会话；本件记录证据显示的内容。
