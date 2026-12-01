@@ -33,6 +33,10 @@ session's runs a rehearsal**: tonight's 19:14 push sends the three mains, and th
 is theirs at 20:25 (`c2-1201b/`). It asks that no main receive a commit until that run finishes
 (~21:30). This session complies: the report is committed only on `claude/kind-driscoll-f6f943`.
 
+After these runs, KeelBase's **local** main advanced to `e0f62141` — a `--no-ff` merge of
+`ef2400f4`, the fix for §6.1 — with both remotes still at `3b60c194` at the time of writing
+(verified by `ls-remote`). The pins above stay what every run actually used.
+
 三份 SHA 于 2026-12-01 07:44–09:00（+08）现场读取。判据要求「三 SHA = `origin/main`」，每行与两个远端对照。
 KeelBase 与 KeelBase4J 的 main 已在 11-30/12-01 夜间推送（两远端与本地 main 同提交）；Vue-Pro 本地 main
 在 A–B 轮开始时**领先 `origin/main` 5 笔**，并在本会话进行中于共用检出上持续前移（C–D 轮时 6 笔、E 轮时
@@ -42,6 +46,9 @@ KeelBase 与 KeelBase4J 的 main 已在 11-30/12-01 夜间推送（两远端与�
 定时推送会话（同级会话「推送预检与执行单」）已把本会话各轮**定为彩排**：今晚 19:14 的推送会推三仓 main，
 **计数 C2 轮**归它在 20:25 跑（`c2-1201b/`）。它要求在那一轮结束前（约 21:30）不向任何 main 提交；本会话
 照办 —— 报告只提交在 `claude/kind-driscoll-f6f943` 分支。
+
+上述各轮之后，KeelBase **本地** main 前移到 `e0f62141` —— 对 §6.1 修复 `ef2400f4` 的 `--no-ff` 合并；
+写本件时两远端仍读 `3b60c194`（`ls-remote` 现场核过）。上表的 pin 仍是每轮实际所用的提交。
 
 ## 2. Environment and JDK / 环境与 JDK
 
@@ -193,15 +200,24 @@ line 61 is the expanded list `ci,checks,e2e,rehearsal,audit`, and `wants()` (lin
 exact comma-list members. A caller who follows the usage text and types `--steps all` gets **no
 steps at all**, two meta criteria (`checkout:clean`, `evidence`), and **exit 0** — the operation
 looks green while nothing ran. The weekly plan's own wording ("run `delivery-baseline.sh --steps
-all`") triggers this. Fix (not applied — no code change this session): accept `all` as a keyword in
-`wants()`, or make an unknown token a usage error (exit 64). Evidence: `evidence-00-steps-literal-all/`.
+all`") triggers this. No code was changed in this session. **Fixed afterwards on KeelBase's local
+main**: `ef2400f4` (merged as `e0f62141`, `--no-ff`) resolves the selection once — `all` expands to
+the five steps, an unknown name and an empty selection exit 64 with a named error, and `--dry-run`
+prints the selection without taking a reading. The fixing session verified it on a tree with the
+contract submodule at `0d45fa19`: `scripts/*.test.mjs` **431/431** (the 5 new
+`delivery-baseline-steps` cases pass), `--steps all` and no `--steps` both select the five steps
+(rc 0), `--steps ci,bogus` reports `unknown step: bogus` (rc 64). Unpushed at the time of this note;
+the fix's commit message cites this section. Evidence: `evidence-00-steps-literal-all/`.
 
 `scripts/delivery-baseline.sh:26` 的用法写 `--steps LIST …（default: all）`；第 61 行的默认值是展开后的
 列表 `ci,checks,e2e,rehearsal,audit`；`wants()`（第 99 行）只匹配逗号列表里的精确成员。照用法文字写
 `--steps all` 的调用者得到**一步都不跑**、只有两条元判据（`checkout:clean`、`evidence`）、**exit 0** ——
-什么都没跑却看着是绿的。周计划原话（「跑 `delivery-baseline.sh --steps all`」）正会触发它。修法（本次
-未改代码）：在 `wants()` 里接受 `all` 关键字，或把未知 token 判为用法错误（exit 64）。证据：
-`evidence-00-steps-literal-all/`。
+什么都没跑却看着是绿的。周计划原话（「跑 `delivery-baseline.sh --steps all`」）正会触发它。本次未改代码。
+**之后已在 KeelBase 本地 main 上修好**：`ef2400f4`（以 `e0f62141` `--no-ff` 合并）把步骤选择只解析一次 ——
+`all` 展开为五步，未知名字与空选择以 64 退出并点名，`--dry-run` 只打印选择、不取读数。修复会话在契约子模块
+检出于 `0d45fa19` 的树上验过：`scripts/*.test.mjs` **431/431**（5 条新增 `delivery-baseline-steps` 全过）、
+`--steps all` 与不传 `--steps` 都选中五步（rc 0）、`--steps ci,bogus` 报 `unknown step: bogus`（rc 64）。
+写本件时尚未推送；该修复的提交信息引用了本节。证据：`evidence-00-steps-literal-all/`。
 
 ### 6.2 Locally installed 0.1.22 shadows the published bytes / 本地装的 0.1.22 遮住发布字节
 
@@ -289,11 +305,13 @@ GITHUB_TOKEN=$(gh auth token) bash scripts/delivery-baseline.sh \
   --steps ci,checks,e2e,rehearsal,audit --wait-ci 600
 ```
 
-The audit half alone is `--steps audit`. §6.2 is fixed on this host (`*.shadowed` in place, run E
-resolved published bytes). The clones must be re-detached at any newer main tip, and `node_modules`
-re-copied if the lockfiles moved. Offline, the e2e step records "unverified" per N7 and the CI step
-records the reading it could not take — neither prints as green.
+The audit half alone is `--steps audit`. On a checkout at `e0f62141` or later, `--steps all` selects
+the five steps (§6.1 fix); on older checkouts pass the explicit list above. §6.2 is fixed on this
+host (`*.shadowed` in place, run E resolved published bytes). The clones must be re-detached at any
+newer main tip, and `node_modules` re-copied if the lockfiles moved. Offline, the e2e step records
+"unverified" per N7 and the CI step records the reading it could not take — neither prints as green.
 
-只跑审计半用 `--steps audit`。§6.2 已在本机修好（三个 `*.shadowed` 就位，E 轮已解析到发布字节）。
+只跑审计半用 `--steps audit`。在 `e0f62141` 及之后的检出上，`--steps all` 会选中五步（§6.1 修复）；
+更早的检出须用上面的展开列表。§6.2 已在本机修好（三个 `*.shadowed` 就位，E 轮已解析到发布字节）。
 main tip 再前移时须把克隆重新 detach，lockfile 若变动须重拷 `node_modules`。离线时 e2e 按 N7 记
 「未核验」、CI 记「取不到数」，两者都不打印成绿。
