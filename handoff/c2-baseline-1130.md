@@ -310,6 +310,32 @@ B 轮 pin（Vue-Pro `2765106118`、core 0.1.21）构建的宿主内嵌 `keelbase
 仍开着**；在 `8756367cc0` 及之后 pin 抬到 0.1.22，其发布清单写 `v1.24.0` —— E 轮解析并运行了那份发布副本，
 故该缺陷**在 E 轮、当前 tip 上关闭**（本地遮蔽的前提见 §6.2，已修）。
 
+### 6.4 A bare clone lets `prereqs` rewrite the lock, and the Docker rehearsal then fails / 裸克隆让 prereqs 改写锁文件，随后 Docker 彩排失败
+
+On a clean checkout with no `node_modules`, the driver runs `npm run prereqs` before `check:all`;
+`scripts/prereqs.mjs` installs dependencies with `npm install` (not `npm ci`). Under the host's
+npm 11 that rewrites `Server-NestJS/package-lock.json` and prunes the nested `chokidar@4.0.3` /
+`readdirp@4.1.2` under `@nestjs/schematics`; the Docker rehearsal then runs `npm ci --include=dev`
+under npm 10.9.9 (the pinned `node:22-alpine` image) and is refused. The committed lock is correct:
+`npm ci` passes under npm 10.9.9 inside that image, and under the host's npm 11 / 10.9.4 with the
+lock untouched. This session's runs never hit it — `node_modules` were pre-seeded by copy, so
+`prereqs` read "nothing to do" and never touched the lock. The counting session's first run hit it
+and is preserved at
+`D:/Rain6fish/.delivery-baseline/c2-1201b/evidence-run1-lock-mutated-by-prereqs/` (its
+`release-rehearsal` FAILs at `npm ci`; the other six criteria pass). Fix direction (not applied):
+`prereqs` should use `npm ci`, or restore the lock after installing, so a run cannot change what the
+rehearsal builds.
+
+裸克隆（没有 `node_modules`）上，驱动在 `check:all` 前先跑 `npm run prereqs`；`scripts/prereqs.mjs` 用
+`npm install`（不是 `npm ci`）装依赖。在本机 npm 11 下它会改写 `Server-NestJS/package-lock.json`，剪掉
+`@nestjs/schematics` 下嵌套的 `chokidar@4.0.3` / `readdirp@4.1.2`；随后 Docker 彩排在 npm 10.9.9
+（钉住的 `node:22-alpine` 镜像）里跑 `npm ci --include=dev` 被拒。提交的锁本身是对的：在该镜像里 npm 10.9.9
+下 `npm ci` 通过，本机 npm 11 / 10.9.4 在锁未被改动时也通过。本会话各轮没踩到它 —— `node_modules` 是复制
+预置的，`prereqs` 读作「无需动作」、没碰锁。计数会话的第一次计数轮踩到了，证据保留在
+`D:/Rain6fish/.delivery-baseline/c2-1201b/evidence-run1-lock-mutated-by-prereqs/`（`release-rehearsal`
+在 `npm ci` 处 FAIL，其余六项通过）。修法方向（未实施）：`prereqs` 改用 `npm ci`，或装完把锁复原，使一次
+运行不能改变彩排所构建的内容。
+
 ## 7. What was not done / 未做
 
 - No source, CI or workflow change; no tag, no release, no push, no PR; no contract-repository
