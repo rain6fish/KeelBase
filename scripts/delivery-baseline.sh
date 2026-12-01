@@ -23,7 +23,8 @@
 #   --keelbase DIR        the clean KeelBase checkout (default: this script's repository)
 #   --java DIR            the clean KeelBase4J checkout (default: ../KeelBase4J)
 #   --vuepro DIR          the clean KeelBase-Vue-Pro checkout (default: ../KeelBase-Vue-Pro)
-#   --steps LIST          comma list of ci,checks,e2e,rehearsal,audit (default: all)
+#   --steps LIST          comma list of ci,checks,e2e,rehearsal,audit, or all (default: all)
+#   --dry-run             print the selected steps and exit without taking any reading
 #   --wait-ci SECONDS     wait up to this long for an in-progress CI run at the pinned commit
 #   --keep-stack          leave the audit-reader Postgres/Redis/host running afterwards
 #   --allow-dirty         take readings even when a checkout has uncommitted changes (recorded)
@@ -48,22 +49,27 @@
 #
 # 退出码：0 = 选中的判据全过；1 = 至少一条不成立；2 = 没有不成立，但至少一项取不到数（未核验）。
 # 未核验绝不打印成绿。
+#
+# `--steps` 取 `ci`/`checks`/`e2e`/`rehearsal`/`audit` 的逗号列表，或 `all`（与默认五步同义）；
+# 未知步骤名按用法错误退出（64），不会静默选中零步；`--dry-run` 只打印选中的步骤、不取任何读数。
 
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SELF_DIR/.." && pwd)"
 
+ALL_STEPS="ci,checks,e2e,rehearsal,audit"
 EVIDENCE=""
 KEELBASE="$ROOT"
 JAVA="$(dirname "$ROOT")/KeelBase4J"
 VUEPRO="$(dirname "$ROOT")/KeelBase-Vue-Pro"
-STEP_LIST="ci,checks,e2e,rehearsal,audit"
+STEP_LIST="$ALL_STEPS"
 WAIT_CI_SECONDS=0
 KEEP_STACK=0
 ALLOW_DIRTY=0
+DRY_RUN=0
 
-usage() { sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 64; }
+usage() { sed -n '2,/^set -uo pipefail/{/^set -uo pipefail/!p}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 64; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -72,6 +78,7 @@ while [ $# -gt 0 ]; do
     --java) JAVA="${2:-}"; shift 2 ;;
     --vuepro) VUEPRO="${2:-}"; shift 2 ;;
     --steps) STEP_LIST="${2:-}"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
     --wait-ci) WAIT_CI_SECONDS="${2:-0}"; shift 2 ;;
     --keep-stack) KEEP_STACK=1; shift ;;
     --allow-dirty) ALLOW_DIRTY=1; shift ;;
@@ -79,6 +86,34 @@ while [ $# -gt 0 ]; do
     *) echo "unknown argument: $1" >&2; usage ;;
   esac
 done
+
+# The selection is resolved once, here: `all` means the same five steps as the default, and a name that
+# matches nothing stops the run instead of leaving every wants() false — a run that looks green only
+# because it selected no step is the false green `--steps all` used to produce.
+# 步骤选择在这里解析一次：`all` 与默认五步同义；匹配不到任何一步的名字会停下整次运行，而不是让每个
+# wants() 都为假 —— 一次「只因为没选中任何步骤而看起来全绿」的运行，正是 `--steps all` 曾经造成的假绿。
+resolve_steps() {
+  local tok out=""
+  for tok in ${STEP_LIST//,/ }; do
+    case "$tok" in
+      all) out="$ALL_STEPS" ;;
+      ci|checks|e2e|rehearsal|audit) out="${out:+$out,}$tok" ;;
+      *) echo "unknown step: $tok (expected ci,checks,e2e,rehearsal,audit or all)" >&2; return 1 ;;
+    esac
+  done
+  if [ -z "$out" ]; then
+    echo "--steps selected no step (expected ci,checks,e2e,rehearsal,audit or all)" >&2
+    return 1
+  fi
+  printf '%s\n' "$out"
+}
+
+STEP_LIST="$(resolve_steps)" || usage
+
+if [ "$DRY_RUN" = 1 ]; then
+  echo "steps: $STEP_LIST"
+  exit 0
+fi
 
 [ -n "$EVIDENCE" ] || { echo "--evidence <dir> is required" >&2; exit 64; }
 mkdir -p "$EVIDENCE/logs"
