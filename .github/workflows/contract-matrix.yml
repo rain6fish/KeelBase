@@ -1,0 +1,43 @@
+# The compatibility matrix names a contract version per runtime. The TypeScript row is checked against
+# the submodule pin; the Java rows are generated from the 4J release tags' own pins. Both are checked
+# here so a release that lands without its matrix row is red before a reader sees the table.
+#
+# 兼容矩阵为每个 runtime 写一个契约版本。TypeScript 行对 submodule pin 校验；Java 行由 4J 发布 tag
+# 自身的 pin 生成。两者都在这里校验，于是「发了版、矩阵没跟上」在读者看到表之前就是红。
+name: Contract matrix
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    name: Compatibility matrix matches the pins
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The TypeScript check resolves the contract submodule's own tag.
+          # TypeScript 那半边要解析契约 submodule 自己的 tag。
+          submodules: recursive
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v5
+        with:
+          # The Java rows are read from the 4J release tags, so tags and history are required.
+          # Java 行从 4J 的发布 tag 读，故需要 tag 与历史。
+          repository: rain6fish/KeelBase4J
+          path: KeelBase4J
+          fetch-depth: 0
+      - name: The TypeScript main row matches its pin
+        run: node scripts/check-contract-matrix.mjs
+      - name: The generator agrees with itself here
+        run: node --test scripts/sync-4j-matrix.test.mjs
+      - name: The Java rows match the 4J release pins
+        run: node scripts/sync-4j-matrix.mjs --check --4j KeelBase4J
