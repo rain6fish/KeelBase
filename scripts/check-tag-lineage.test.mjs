@@ -11,6 +11,7 @@
  *
  * Covered:
  *   1  the tag's commit is not on main                         → exit 1, names the tag and "not on main"
+ *   1  on main, but a package.json version differs             → exit 1, names the manifest; gh is not asked
  *   2  on main, but no completed successful run                → exit 1, names "no completed successful"
  *   2b on main, but the run concluded failure / is in progress → exit 1
  *   0  on main with a green run                                → exit 0 (the positive control)
@@ -39,7 +40,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -79,7 +80,10 @@ before(() => {
   git(['init', '-q', '-b', 'main', repo]);
 
   writeFileSync(join(repo, 'a.txt'), 'a\n', 'utf8');
-  git(['-C', repo, 'add', '--', 'a.txt']);
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ version: '1.2.3' }) + '\n', 'utf8');
+  mkdirSync(join(repo, 'Server-NestJS'));
+  writeFileSync(join(repo, 'Server-NestJS/package.json'), JSON.stringify({ version: '1.2.3' }) + '\n', 'utf8');
+  git(['-C', repo, 'add', '--', 'a.txt', 'package.json', 'Server-NestJS/package.json']);
   git(['-C', repo, 'commit', '-q', '-m', 'on main']);
   shaOnMain = git(['-C', repo, 'rev-parse', 'HEAD']);
   git(['-C', repo, 'tag', 'v1.2.3']);
@@ -158,6 +162,28 @@ test('on main with only a failed or unfinished run is red — 在 main 上但只
     const r = runGate(onMainArgs(), { FAKE_GH_RUNS: runs });
     assert.equal(r.status, 1, `${runs}\n${r.stdout}\n${r.stderr}`);
     assert.match(r.stderr, /no completed successful CI run/, runs);
+  }
+});
+
+test('a tag that does not match either package.json is red before gh is consulted — tag 与任一 package.json 不一致时先判红，且不问 gh', () => {
+  for (const rel of ['package.json', 'Server-NestJS/package.json']) {
+    const file = join(repo, rel);
+    const before = readFileSync(file, 'utf8');
+    writeFileSync(file, JSON.stringify({ version: '1.2.4' }) + '\n', 'utf8');
+    try {
+      const r = runGate(onMainArgs(), {
+        FAKE_GH_RUNS: '[{"status":"completed","conclusion":"success"}]',
+      });
+      assert.equal(r.status, 1, `${rel}\n${r.stdout}\n${r.stderr}`);
+      assert.match(r.stderr, /FAIL /);
+      assert.ok(
+        r.stderr.includes(`tag v1.2.3 does not match ${rel} version 1.2.4`),
+        `${rel}: ${r.stderr}`,
+      );
+      assert.equal(r.ghLog, '', `${rel}: the manifest mismatch must be decided before gh is consulted`);
+    } finally {
+      writeFileSync(file, before, 'utf8');
+    }
   }
 });
 

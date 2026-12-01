@@ -10,6 +10,23 @@ This file records all notable changes to KeelBase. The format follows [Keep a Ch
 > version and date when that release is cut.
 > 为下一版开段：条目随落地陆续补入，发版时定下版本号并补日期。
 
+### Changed
+
+- **The release tag is checked against both `package.json` files.** `check-tag-lineage` now fails a
+  tag whose version does not match the root and server manifests; the development line opens at
+  **1.5.2** after v1.5.1, and `docs/versioning.md` / `SECURITY.md` name 1.5.x as the current line.
+- **The Java rows of the compatibility matrix are generated from the 4J release pins.** A dedicated
+  workflow checks both the TypeScript row and the generated Java rows, so a release that lands
+  without its row is red.
+
+### 变更
+
+- **发布 tag 与两个 `package.json` 核对。** `check-tag-lineage` 现在会在 tag 版本与根清单或服务端清单
+  不一致时判红；开发线在 v1.5.1 之后开于 **1.5.2**，`docs/versioning.md` 与 `SECURITY.md` 把 1.5.x
+  写作当前线。
+- **兼容矩阵的 Java 行由 4J 发布 pin 生成。** 专用工作流同时校验 TypeScript 行与生成的 Java 行，
+  发布而矩阵未跟上即红。
+
 ## [1.5.1] - 2026-11-29
 
 **v1.5.1 — Every release decision says which reading it rests on, and the signed package carries them / 每次释放决定都说出依据哪次读数，入签的证据包把它们带走**

@@ -51,6 +51,9 @@ const PRODUCT_VERSION = readPackageVersion();
  * 只保留**当前仍在服务**的版本；更早的要点由 `CHANGELOG.md` 承载（权威历史），此处不留不可达的旧数据。
  */
 const RELEASE_NOTES: Record<string, readonly string[]> = {
+  // 1.5.2 opens after v1.5.1; the visible change is that the version the app reports matches its tag.
+  // 1.5.2 在 v1.5.1 之后开线；用户可见的变化是应用内报告的产品版本与发布 tag 一致。
+  '1.5.2': ['版本标识修正：应用内显示的产品版本与发布 tag 一致'],
   // 1.5.0 records what a lookup's answer was based on, states what a claim could not have seen, and
   // gives a release its own decision.
   // 1.5.0 记下查询答案基于什么、写明占位看不到什么，并让释放留下自己的决定。

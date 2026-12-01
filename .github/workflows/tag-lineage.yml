@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   lineage:
-    name: The tag is on main and its commit ran CI
+    name: The tag is on main, matches the manifests, and its commit ran CI
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -34,7 +34,7 @@ jobs:
           node-version: '22'
       - name: Fetch main
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-      - name: Check the tag's lineage
+      - name: Check the tag's lineage and manifest versions
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-tag-lineage.mjs --tag "${GITHUB_REF_NAME}" --main origin/main --workflow CI
