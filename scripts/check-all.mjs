@@ -96,7 +96,7 @@ if (!fs.existsSync(serverNodeModules)) {
   prerequisites.push({
     zh: 'Server-NestJS/node_modules 缺失（check:app-wiring 会因此报「找不到 jest」）',
     en: 'Server-NestJS/node_modules is missing (check:app-wiring will report "cannot find jest")',
-    fix: 'cd Server-NestJS && npm install',
+    fix: 'cd Server-NestJS && npm ci',
   });
 }
 if (prerequisites.length > 0) {

@@ -86,8 +86,21 @@ function runGit(args, cwd) {
   return spawnSync('git', args, { cwd, stdio: 'inherit' }).status === 0;
 }
 
+// `npm ci` whenever the directory commits a lockfile: it installs exactly that tree and never writes
+// the lock. `npm install` is kept only for a directory without one, where there is nothing to be
+// faithful to. The difference is not cosmetic — `npm install` under npm 11 pruned entries a committed
+// lock needed by the image's npm 10, so a clean-checkout baseline failed its own rehearsal on a lock
+// the same run had just rewritten (2026-12-01, `evidence-run1-lock-mutated-by-prereqs`).
+// 目录里提交了锁文件时一律用 `npm ci`：它按锁安装、从不改写锁。只有没有锁的目录才退回 `npm install`，
+// 那里本就没有要忠于的东西。这个差别不是措辞问题——npm 11 的 `npm install` 会剪掉已提交的锁里、镜像的
+// npm 10 需要的条目，于是干净检出上的基线败在自己刚改写过的锁上（2026-12-01，
+// `evidence-run1-lock-mutated-by-prereqs`）。
+const LOCKFILES = ['package-lock.json', 'npm-shrinkwrap.json'];
+
 function runNpm(cwd) {
-  return spawnSync('npm install', { cwd, stdio: 'inherit', shell: true }).status === 0;
+  const hasLock = LOCKFILES.some((name) => exists(path.join(cwd, name)));
+  const command = hasLock ? 'npm ci' : 'npm install';
+  return spawnSync(command, { cwd, stdio: 'inherit', shell: true }).status === 0;
 }
 
 function git(cwd, args) {
@@ -159,8 +172,8 @@ const STEPS = [
       return runNpm(rel('Server-NestJS'));
     },
     after: {
-      en: 'If this failed: `npm install` printed the reason — a registry/auth/network problem, or an engine mismatch (`Server-NestJS/package.json` → engines). Nothing else here can fix that.',
-      zh: '若失败：`npm install` 已经把原因打出来了 —— 多半是 registry / 认证 / 网络，或 engines 不匹配（见 `Server-NestJS/package.json`）。本脚本修不了这一类。',
+      en: 'If this failed: the install command (`npm ci` when the directory commits a lockfile, `npm install` otherwise) printed the reason — a registry/auth/network problem, or an engine mismatch (`Server-NestJS/package.json` → engines). Nothing else here can fix that.',
+      zh: '若失败：安装命令（目录有锁文件时是 `npm ci`，没有时是 `npm install`）已经把原因打出来了 —— 多半是 registry / 认证 / 网络，或 engines 不匹配（见 `Server-NestJS/package.json`）。本脚本修不了这一类。',
     },
   },
   {
