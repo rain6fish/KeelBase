@@ -16,6 +16,11 @@
 # environment. The run is marked non-human: evidence ceiling E3, no E4. A criterion that needs a real
 # person or a new contract field is not met here — it is reported, not worked around.
 #
+# The audit step writes the console's two CSVs itself, with the console's own export functions
+# (`csvText`/`checkCsvText` from the UI overlay the Export buttons call), then hands them and the
+# evidence hash to the acceptance reading — so one `--steps all` run reads R1–R8, not R1–R4 and R7 with
+# R5/R6/R8 left as SKIP. The export is headless: the module is the console's, the browser click is not.
+#
 # Usage:
 #   scripts/delivery-baseline.sh --evidence <dir> [options]
 #
@@ -46,6 +51,10 @@
 #
 # 每项读数连同命令、退出码、日志路径、HEAD 与环境落进同一个证据目录。该运行明标「非真人」：
 # 证据上限 E3、无 E4。需要真人或新契约字段的判据不在这里凑 —— 记下来、不绕过。
+#
+# 审计步骤自己写出控制台的两份 CSV（用控制台自己的导出函数 `csvText`/`checkCsvText`，即导出按钮
+# 调用的那一套），再连同证据哈希交给验收读数 —— 于是 `--steps all` 一次读 R1–R8，而不是 R1–R4 与
+# R7 通过、R5/R6/R8 留作 SKIP。导出是无头的：模块是控制台的，浏览器里的那次点击不是。
 #
 # 退出码：0 = 选中的判据全过；1 = 至少一条不成立；2 = 没有不成立，但至少一项取不到数（未核验）。
 # 未核验绝不打印成绿。
@@ -441,17 +450,48 @@ audit_step() {
   fi
 
   # The acceptance reading takes the criteria the two-cases gate does not: /audit/verify (R3) and the
-  # second entry's object/time/who alignment (R4), as the audit reader, on the update execution.
+  # second entry's object/time/who alignment (R4), as the audit reader, on the update execution. The
+  # two CSVs (R5/R6) and the evidence hashes (R8) used to need a separate live stack and a human
+  # clicking Export; the reading now writes both CSVs first with the console's own export functions
+  # (`csvText`/`checkCsvText` — the module the Export buttons call) and then judges them against a
+  # fresh read of the selection. Recorded as what it is: a headless export through the console's code,
+  # not a browser click.
+  #
+  # 验收读数取两档门给不了的三项：`/audit/verify`（R3）与第二入口的对象/时间/谁（R4），以审计读者
+  # 身份落在更新档那次执行上。六列与核对两份 CSV（R5/R6）与证据哈希（R8）过去要另起活栈、由人在
+  # 控制台点「导出」；现在读数先用控制台自己的导出函数（`csvText`/`checkCsvText`，即导出按钮调用的
+  # 同一模块）写出两份 CSV，再按选区的新一次读取逐格判。如实记下它是什么：走控制台代码的无头导出，
+  # 不是浏览器里的一次点击。
+  local r568_ok=0
   if [ -n "$exec_id" ] && [ -n "$audit_tok" ]; then
-    ( cd "$VUEPRO" && node scripts/n5-acceptance-reading.mjs --execution "$exec_id" --host "$host_url" --token "$audit_tok" ) \
+    local export_dir="$EVIDENCE/console-export" export_rc=1 six_csv="" check_csv=""
+    mkdir -p "$export_dir"
+    ( cd "$VUEPRO" && node scripts/n5-acceptance-reading.mjs --execution "$exec_id" --host "$host_url" \
+        --token "$audit_tok" --out "$export_dir" ) > "$LOGS/audit-export.log" 2>&1
+    export_rc=$?
+    six_csv="$(ls -1t "$export_dir"/audit-six-*.csv 2>/dev/null | head -1)"
+    check_csv="$(ls -1t "$export_dir"/audit-check-*.csv 2>/dev/null | head -1)"
+    printf 'audit-csv-export-exit: %s\naudit-csv-six: %s\naudit-csv-check: %s\n' \
+      "$export_rc" "${six_csv:-none}" "${check_csv:-none}" >> "$EVIDENCE/readings.txt"
+    log "csv export exit=$export_rc six=${six_csv:-none} check=${check_csv:-none} (logs/audit-export.log)"
+    local reading_args=(--execution "$exec_id" --host "$host_url" --token "$audit_tok")
+    if [ -n "$six_csv" ] && [ -n "$check_csv" ]; then
+      reading_args+=(--csv "$six_csv" --check-csv "$check_csv" --sha256 "$export_dir" \
+        --json "$EVIDENCE/acceptance-reading.json")
+      r568_ok=1
+    else
+      log "the CSVs were not written — R5/R6/R8 stay unread (see logs/audit-export.log)"
+    fi
+    ( cd "$VUEPRO" && node scripts/n5-acceptance-reading.mjs "${reading_args[@]}" ) \
       > "$LOGS/audit-acceptance-reading.log" 2>&1
     reading_rc=$?
     tail -n 45 "$LOGS/audit-acceptance-reading.log" | sed 's/^/  /' | tee -a "$RUN_LOG"
     log "acceptance reading exit=$reading_rc (logs/audit-acceptance-reading.log)"
+    grep -E '^R[568] ' "$LOGS/audit-acceptance-reading.log" >> "$EVIDENCE/readings.txt" || true
   else
     log "update case did not produce an execution — the acceptance reading was not taken"
   fi
-  printf 'audit-acceptance-reading-exit: %s\n' "$reading_rc" >> "$EVIDENCE/readings.txt"
+  printf 'audit-acceptance-reading-exit: %s\naudit-r568-supplied: %s\n' "$reading_rc" "$r568_ok" >> "$EVIDENCE/readings.txt"
 
   # The fourth question has three possible sources, and this script records which one was met:
   #   · the gate's own rows — since U-1 was fixed on 2026-11-29 the approve and decision rows carry a
@@ -493,12 +533,14 @@ audit_step() {
     crit "audit-reader" UNVERIFIED "acceptance reading not taken (no execution id / reader token)"
   elif [ "$reading_rc" != 0 ]; then
     crit "audit-reader" FAIL "acceptance reading exited $reading_rc (logs/audit-acceptance-reading.log)"
+  elif [ "$r568_ok" != 1 ]; then
+    crit "audit-reader" UNVERIFIED "the console CSV export was not produced, so R5/R6/R8 were not read (logs/audit-export.log)"
   elif [ "$verify_ok" != 1 ] || [ "$second_ok" != 1 ]; then
     crit "audit-reader" FAIL "/audit/verify or the second entry did not pass in the acceptance reading"
   elif [ "$gate_change_ok" = 1 ]; then
-    crit "audit-reader" PASS "met inside the twelve — the gate's own approve and decision rows carry a recorded field in the fourth cell, and the blocked row reads the product-approved boundary sentence; twelve cells 6/6; /audit/verify valid; second entry aligned (see readings.txt)"
+    crit "audit-reader" PASS "met inside the twelve — the gate's own approve and decision rows carry a recorded field in the fourth cell, and the blocked row reads the product-approved boundary sentence; twelve cells 6/6; /audit/verify valid; second entry aligned; R1–R8 read in this run (R5/R6/R8 from the console's own export, headless) (see readings.txt)"
   elif [ "$update_change_ok" = 1 ]; then
-    crit "audit-reader" PASS "met via the update case — twelve cells 6/6; the update case's fourth question carries Before/After; the gate's own change cells carry no field, where a product-approved boundary sentence or a gate extension is still needed; /audit/verify valid; second entry aligned (see readings.txt)"
+    crit "audit-reader" PASS "met via the update case — twelve cells 6/6; the update case's fourth question carries Before/After; the gate's own change cells carry no field, where a product-approved boundary sentence or a gate extension is still needed; /audit/verify valid; second entry aligned; R1–R8 read in this run (R5/R6/R8 from the console's own export, headless) (see readings.txt)"
   else
     crit "audit-reader" FAIL "the twelve cells are answered, but the fourth question carries no field before/after; a product-approved boundary sentence is a human decision (stop condition)"
   fi
