@@ -21,6 +21,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -68,4 +69,29 @@ test('an empty selection is a usage error, not a silent empty run', () => {
   assert.equal(r.status, 64);
   assert.match(r.stderr, /selected no step/);
   assert.equal(selected(r), null);
+});
+
+// The audit step must export the console's two CSVs and hand them, plus the evidence hash, to the
+// acceptance reading; without that, R5/R6/R8 stay SKIP and a one-command run reads only R1–R4 and R7.
+// Source-level because running the step needs the whole stack; the shape checked is the invocation's.
+//
+// 审计步骤必须导出控制台的两份 CSV，并连同证据哈希交给验收读数；缺了它，R5/R6/R8 留作 SKIP，一条
+// 命令只读 R1–R4 与 R7。这里做源码级检查：真跑这一步要整套栈，检查的是调用的形状。
+test('the audit step exports both CSVs and passes them, plus the evidence hash, to the acceptance reading', () => {
+  const src = readFileSync(SCRIPT, 'utf8');
+  assert.match(src, /--out "\$export_dir"/, 'the export pass must write into the evidence directory');
+  assert.match(
+    src,
+    /--csv "\$six_csv" --check-csv "\$check_csv" --sha256 "\$export_dir"/,
+    'the graded reading must receive R5/R6/R8 inputs',
+  );
+});
+
+test('a missing export is unverified, never a pass', () => {
+  const src = readFileSync(SCRIPT, 'utf8');
+  assert.match(
+    src,
+    /elif \[ "\$r568_ok" != 1 \]; then\s*\n\s*crit "audit-reader" UNVERIFIED/,
+    'the missing-export branch must be UNVERIFIED',
+  );
 });
