@@ -271,15 +271,19 @@ describe('AuditAnswersService', () => {
 
     const matrix = await service.export({ limit: 500 }, undefined, reader);
 
+    // F-147: the decision instant rides in the same cell, so "newest" cannot be read as "now".
+    // F-147：裁决时刻在同一格内，于是「最新」不会被读成「现在」。
     expect(matrix.rows[0][2]).toBe(
-      'Result unknown — the newest reading is a current-state reading',
+      'Result unknown — the newest reading at the decision (2026-11-05 10:00:00 UTC) is a current-state reading',
     );
-    expect(matrix.rows[1][2]).toBe('Result unknown — the newest reading is a receipt reading');
+    expect(matrix.rows[1][2]).toBe(
+      'Result unknown — the newest reading at the decision (2026-11-05 10:00:00 UTC) is a receipt reading',
+    );
     // The two readings are distinguishable inside the export itself, not by parsing prose.
     // 两种读数在导出文件内部即可区分，不必解析散文。
     expect(matrix.rows[0][2]).not.toBe(matrix.rows[1][2]);
     expect(matrix.rows[2][2]).toBe(
-      "Result unknown — the newest reading's kind was not recorded",
+      'Result unknown — the newest reading at the decision (2026-11-05 10:00:00 UTC): kind was not recorded',
     );
     expect(matrix.rows[3][2]).toBe(
       'Result unknown — the target answered; the reading for this ask was not recorded',
@@ -287,8 +291,8 @@ describe('AuditAnswersService', () => {
     // R-6b residual: the copied item is an earlier ask, so it must not stand in for this one.
     // R-6b 残留：拷贝条目是更早的问次，不得顶替这一次。
     expect(matrix.rows[4][2]).toBe(
-      'Result unknown — the newest recorded reading is a receipt reading; ' +
-        'the reading for this ask was not recorded',
+      'Result unknown — the newest recorded reading at the decision (2026-11-05 10:00:00 UTC) ' +
+        'is a receipt reading; the reading for this ask was not recorded',
     );
     // A manual release with no reading keeps the plain state word.
     // 没有读数的人工释放保持纯状态词。

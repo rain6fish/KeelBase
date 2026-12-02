@@ -274,10 +274,14 @@ export class AuditAnswersService {
     const reading =
       row.action === 'claim_release' ? parseReadingKinds(row.releaseLookups) : null;
 
+    // F-147: the same instant as the Time cell, repeated inside the Result cell so a copied cell
+    // cannot have "newest" read as "now".
+    // F-147：与 Time 列同一时刻，在结果格内重复一次，使被单独复制的那一格不会把「最新」读成「现在」。
+    const decidedAt = formatUtc(row.createdAt);
     return [
-      formatUtc(row.createdAt),
+      decidedAt,
       productActionLabel(row.tool, row.action),
-      productResultCell(state, reading),
+      productResultCell(state, reading, reading ? decidedAt : undefined),
       productObjectCell(effect ? { resultType: effect.resultType, resultId: effect.resultId } : null),
       productAuthorizationLabel({
         confirmation: confirmation

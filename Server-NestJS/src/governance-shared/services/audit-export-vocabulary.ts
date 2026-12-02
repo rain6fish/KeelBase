@@ -199,13 +199,24 @@ export interface ReadingKindFacts {
  * 结果列。状态词在前、原样不动；释放行的证据带读数时，在其后补上种类，于是两条仅「基于什么」不同的
  * 答案**在导出文件内部**即可区分 ——「现在不在」与「从未被接受」，无需解析散文。它仍是一列：种类是
  * 结果**证据**的性质，不是第七个问题。这一次询问的读数缺失时，那一格如实说出来，不让更早的读数顶替。
+ *
+ * <p>F-147: with the decision instant supplied, the cell reads "the newest reading **at the decision**
+ * (…) is …" — a cell lifted out of the file can no longer have "newest" read as "now". The instant is
+ * the row's own time, the same value the Time column shows; it is repeated here because the cell is
+ * the unit people quote.
+ *
+ * <p>F-147：给了裁决时刻时，该格读作「the newest reading **at the decision**（…）is …」—— 从文件里
+ * 单独拎出这一格，也不会把「最新」读成「现在」。时刻就是该行自己的时间（Time 列同一取值）；在这里重复
+ * 一次，因为被引用的是这一格。
  */
 export function productResultCell(
   state: ExplanationState,
   reading?: ReadingKindFacts | null,
+  decidedAt?: string | null,
 ): string {
   const word = productResultLabel(state);
   if (!reading) return word;
+  const decided = decidedAt ? ` (${decidedAt})` : '';
   const askMissing = reading.askUnrecorded ? '; the reading for this ask was not recorded' : '';
   if (reading.latest === null) {
     return reading.askUnrecorded
@@ -220,12 +231,12 @@ export function productResultCell(
         : null;
   if (kind === null) {
     return reading.askUnrecorded
-      ? `${word} — the newest recorded reading's kind was not recorded${askMissing}`
-      : `${word} — the newest reading's kind was not recorded`;
+      ? `${word} — the newest recorded reading at the decision${decided}: kind was not recorded${askMissing}`
+      : `${word} — the newest reading at the decision${decided}: kind was not recorded`;
   }
   return reading.askUnrecorded
-    ? `${word} — the newest recorded reading is ${kind}${askMissing}`
-    : `${word} — the newest reading is ${kind}`;
+    ? `${word} — the newest recorded reading at the decision${decided} is ${kind}${askMissing}`
+    : `${word} — the newest reading at the decision${decided} is ${kind}`;
 }
 
 /**

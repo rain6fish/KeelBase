@@ -104,6 +104,19 @@ describe('audit export vocabulary', () => {
     ).toEqual([]);
   });
 
+  it('F-147: the decision instant rides in the cell, so "newest" cannot read as "now"', () => {
+    const reading = { latest: 'receipt' as const, askUnrecorded: false };
+    const dated = productResultCell('result_unknown', reading, '2026-12-02 09:15:00 UTC');
+    // The phrase and the instant are in the same cell; a copied cell keeps both.
+    // 措辞与时刻在同一格内；被复制走的那一格两者都在。
+    expect(dated).toContain('at the decision');
+    expect(dated).toContain('2026-12-02 09:15:00 UTC');
+    // No instant supplied ⇒ no empty parentheses pretending one was recorded.
+    // 未给时刻 ⇒ 不留一对空括号假装记下了。
+    expect(productResultCell('result_unknown', reading)).not.toContain('()');
+    expect(productResultCell('executed', null, '2026-12-02 09:15:00 UTC')).toBe('Executed');
+  });
+
   it('authorization: names the second person when known, and never invents a name', () => {
     expect(
       productAuthorizationLabel({
