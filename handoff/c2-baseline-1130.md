@@ -338,12 +338,15 @@ rehearsal builds.
 
 - No source, CI or workflow change; no tag, no release, no push, no PR; no contract-repository
   change. The evidence directories are outside the repository, unchanged from what the script wrote.
+  (Update 2026-12-02: this note's own branch was then pushed to both remotes — documentation only;
+  no source, CI, tag or contract change was pushed.)
 - This session did not run the counting round; it is §9, owned by the scheduled-push session. §6.2
   is resolved on this host now (run E).
 - R5/R6/R8 of the acceptance reading were SKIP because no CSVs were supplied (`--csv`, `--check-csv`,
   `--sha256`); that is the gate's documented behaviour when callers give no CSV.
 
-- 未改源码、CI 或工作流；未打 tag、未发版、未推送、未开 PR；未改契约仓。证据目录在仓外，与脚本写下的
+- 未改源码、CI 或工作流；未打 tag、未发版、未推送、未开 PR；未改契约仓。（2026-12-02 补记：本件所在的
+  分支随后已推送到两个远端 —— 只推文档；源码、CI、tag 与契约均未推送。）证据目录在仓外，与脚本写下的
   内容一致。
 - 本会话未跑计数轮；它见 §9，归定时推送会话。§6.2 已在本机解掉（E 轮）。
 - 验收读数的 R5/R6/R8 因未提供 CSV（`--csv`、`--check-csv`、`--sha256`）而 SKIP；这是该门在没有 CSV
