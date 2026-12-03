@@ -45,6 +45,11 @@ import { parseArgs, keysFromFlags, langFromFlags } from './lib/cli-args.mjs';
 import { canonicalJSON } from './lib/canonical-json.mjs';
 import { evidencePackageCanonical } from './lib/evidence-package-canonical.mjs';
 import { crossCheckEvidenceRoot } from './lib/evidence-crosscheck.mjs';
+import {
+  deriveEvidenceRootEvents,
+  deriveReleaseEntryEvents,
+  describeEvents,
+} from './lib/event-provenance.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -500,6 +505,35 @@ else {
   }
 }
 
+// ── R-12：由**入签**读数离线推出事件三元组 ──
+//
+// accepted / applied come straight out of the signed readings (`/6` targetStatusReadings or `/5`
+// releaseReadings) — the signature has just proven those bytes, so the derivation is checkable by
+// anyone holding the package. `reversed` is the one event these formats cannot prove offline: the
+// effect section carries no revoke state, and the derivation says `revoke-status-not-carried` instead
+// of claiming "we never revoked it". This is reported, never folded into PASS/FAIL: there is no
+// second source in the package to contradict.
+//
+// R-12：accepted / applied 直接出自**入签**读数（`/6` 的 targetStatusReadings 或 `/5` 的
+// releaseReadings）—— 签名刚证明了那几个字节，故这份推导任何持包的人都能复核。`reversed` 是这两个
+// 格式离线证不了的那个事件：副作用段不携带撤销态，推导说 `revoke-status-not-carried`，而不是声称
+//「我方从未撤销」。它只被陈述，不并入 PASS/FAIL：包里没有第二个来源可供对照。
+let eventProvenance = null;
+if (ev.format === 'keelbase-audit-evidence/6') {
+  const triple = deriveEvidenceRootEvents(ev);
+  eventProvenance = { evidenceRoot: triple };
+  console.log('\n═══ R-12 事件三元组（由入签 targetStatusReadings 离线推出）═══');
+  console.log(`  ${describeEvents(triple)}`);
+} else if (ev.format === 'keelbase-audit-evidence/5' && Array.isArray(ev.releaseReadings)) {
+  const entries = ev.releaseReadings.map((entry) => ({
+    auditRowId: entry.auditRowId,
+    ...deriveReleaseEntryEvents(entry),
+  }));
+  eventProvenance = { releaseReadings: entries };
+  console.log('\n═══ R-12 事件三元组（由入签 releaseReadings 离线推出）═══');
+  for (const e of entries) console.log(`  #${e.auditRowId}: ${describeEvents(e)}`);
+}
+
 // 结论
 const passCount = cases.filter((c) => c.pass).length;
 const signatureOk = keys.length === 0 || ev.signature == null || cases.some((c) => c.name.includes('签名') && c.pass);
@@ -535,6 +569,9 @@ const report = {
   recomputed,
   exportedAt: ev.exportedAt,
   cases,
+  // R-12: the triple derived from the signed readings (null for formats that carry neither section).
+  // R-12：由入签读数推出的事件三元组（两段都不带的格式为 null）。
+  eventProvenance,
   elapsedSec: Math.round(elapsed / 1000),
 };
 mkdirSync(resolve(__dirname, '../docs/benchmark'), { recursive: true });
@@ -545,6 +582,18 @@ const md = [
   `- **${verdict}** ｜ ${rowsCount} 条链 ｜ 模式：${report.mode} ｜ 导出时间 ${ev.exportedAt}`, '',
   '| # | 断言 | 结果 | 详情 |', '|---|------|------|------|',
   ...cases.map((c, i) => `| ${i + 1} | ${c.name} | ${c.pass ? '✅' : '❌'} | ${c.detail} |`), '',
+  ...(eventProvenance
+    ? [
+        '## R-12 事件三元组（由入签读数离线推出）',
+        '',
+        ...(eventProvenance.evidenceRoot
+          ? [`- evidence root: ${describeEvents(eventProvenance.evidenceRoot)}`]
+          : eventProvenance.releaseReadings.map(
+              (e) => `- release #${e.auditRowId}: ${describeEvents(e)}`,
+            )),
+        '',
+      ]
+    : []),
 ].join('\n');
 writeFileSync(`${base}.md`, md);
 console.log(`报告：docs/benchmark/evidence-verify-${ts}.md`);
