@@ -249,6 +249,38 @@ describe('audit export vocabulary', () => {
     ).toBe('alice (through the AI assistant)');
   });
 
+  /**
+   * R-8's third instance (F-146): the governance console submits an approved action through a service
+   * callback. That channel is not «automated» — a person asked for the action and another person
+   * approved it; only the submission was mechanical. The cell must keep naming the person whose
+   * action it is, and must never read the channel or an id as «who executed it».
+   *
+   * R-8 的第三个实例（F-146）：治理台经服务回调提交一次已批准的动作。那个频道不是「自动」—— 一个人
+   * 要求了这个动作、另一个人批准了它，只有提交是机械的。该格必须继续点名那个「动作属于他」的人，且绝不
+   * 把频道或某个 id 读成「谁执行的」。
+   */
+  it('initiator: a service-callback channel keeps the person, it is not «Automated»', () => {
+    expect(
+      productInitiatorLabel({
+        username: 'operator-li',
+        userId: '1',
+        action: 'tool_call',
+        source: 'governance-callback',
+      }),
+    ).toBe('operator-li (through the AI assistant)');
+    // The approver's own decision row names them — as the decider, from their id and snapshot — and
+    // the channel changes neither.
+    // 批准人自己那条裁决行点名的是他 —— 作为裁决者，来自他的 id 与快照 —— 频道两边都不改。
+    expect(
+      productInitiatorLabel({
+        username: 'approver-zhao',
+        userId: '9',
+        action: 'tool_confirmation',
+        source: 'governance-callback',
+      }),
+    ).toBe('approver-zhao (through the AI assistant)');
+  });
+
   it('the picker and the CSV name the same object the same way', () => {
     const options = objectTypeOptions();
     expect(options).toContainEqual({ value: 'crm_customer', label: 'Customer' });

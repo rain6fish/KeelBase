@@ -172,6 +172,73 @@ describe('AuditAnswersService', () => {
     expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
 
+  /**
+   * R-8's third instance (F-146): a governance console submits an approved action through the service
+   * callback. The two rows that result must answer two different questions — the decision row says who
+   * approved, the execution row says whose action ran — and neither may be read as the executor.
+   * `userId` and `approverId` are already taken; the callback's own channel is not «automated» either,
+   * because a person did ask for this.
+   *
+   * R-8 的第三个实例（F-146）：治理台经服务回调提交一次已批准的动作。由此产生的两行要回答两个不同问题
+   * —— 裁决行说谁批的，执行行说谁的动作 —— 两行都不得被读成「执行方」。`userId` 与 `approverId` 都已
+   * 名花有主；回调自己的频道也不是「自动」，因为这件事确是一个人要求的。
+   */
+  it('a governance-callback execution names whose action and who approved, never who executed', async () => {
+    const { service } = build(
+      [
+        {
+          id: 61,
+          action: 'tool_confirmation',
+          outcome: 'approved',
+          isError: false,
+          tool: 'create_event',
+          username: 'approver-zhao',
+          userId: '9',
+          conversationId: 'conv-1',
+          source: 'governance-callback',
+        },
+        {
+          id: 62,
+          action: 'tool_call',
+          outcome: 'executed',
+          isError: false,
+          tool: 'create_event',
+          username: 'operator-li',
+          userId: '1',
+          conversationId: 'conv-1',
+          source: 'governance-callback',
+        },
+      ],
+      {
+        claims: [{ auditRowId: 62, effectId: 7, authorizationRef: 'tok-r4' }],
+        effects: [{ id: 7, resultType: 'event', resultId: 55, revokeStatus: null }],
+        confirmations: [{ token: 'tok-r4', status: 'approved', approverId: '9' }],
+        approverRows: [{ conversationId: 'conv-1', userId: '9', username: 'approver-zhao' }],
+      },
+    );
+
+    const matrix = await service.export({ limit: 500 }, undefined, reader);
+    const decision = matrix.rows[0];
+    const execution = matrix.rows[1];
+
+    // The decision row records who approved — the approver, and never the operator.
+    // 裁决行记谁批的 —— 是批准人，绝不是 operator。
+    expect(decision[5]).toContain('approver-zhao');
+    expect(decision[5]).not.toContain('operator-li');
+    // The execution row records whose action ran and who approved it — and nothing about an executor.
+    // 执行行记谁的动作、谁批准的 —— 关于执行方一个字都没有。
+    expect(execution[5]).toBe('operator-li (through the AI assistant)');
+    expect(execution[4]).toBe('Approved by approver-zhao');
+    expect(execution[5]).not.toContain('approver-zhao');
+    // The callback's channel is a fact about the door, not «automated»: a person asked for this.
+    // 回调频道说明的是入口，不是「自动」：这件事是一个人要求的。
+    for (const cell of [...decision, ...execution]) {
+      expect(cell).not.toBe('Automated');
+      expect(cell).not.toMatch(/executed by/i);
+    }
+    expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
+  });
+
   it('an expiry row reads “Not executed”, while a real failure still reads “Failed”', async () => {
     // R-8 follow-up: the hourly sweep writes `tool_confirmation` + `timeout` for a window that
     // closed with nobody deciding. That is the `not_executed` shape — one fact per cell — and it
