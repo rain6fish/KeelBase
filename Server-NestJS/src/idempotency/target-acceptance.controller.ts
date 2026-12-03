@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Controller, ForbiddenException, Get, Param, Req, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Param, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/guards/public.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { Raw } from '../common/decorators/raw.decorator';
 import { TARGET_STATUS, TARGET_STATUS_BASIS } from '../governance-core/target-status';
 import { WriteAcceptanceService, type AcceptanceRecord } from './write-acceptance.service';
-import {
-  DelegationTargetGuard,
-  type AcceptanceReaderRequest,
-} from './delegation-target.guard';
+import { DelegationTargetGuard } from './delegation-target.guard';
 
 /**
  * R-11: the **target-side status route** — the one a B-path tool's `statusPath` points at when KeelBase is
@@ -48,14 +47,14 @@ export class TargetAcceptanceController {
   @UseGuards(DelegationTargetGuard)
   @Get(':key')
   @ApiOperation({ summary: '目标侧读受理记录（探针用，委托身份）' })
-  async read(@Param('key') key: string, @Req() req: AcceptanceReaderRequest) {
+  async read(@Param('key') key: string, @CurrentUser() user: JwtPayload) {
     const record = await this.acceptances.read(key);
     const owner = record.events[0]?.actorUserId;
     // A key belongs to the actor who spent it. Saying `not_executed` about someone else's key would be a
     // false reading; the probe asked as the writer, so this only fires for a misdirected caller.
     // 键属于花掉它的主体。对别人的键说 `not_executed` 是假读数；探针是按写入者身份问的，故这里只会在
     // 调错身份的调用者身上触发。
-    if (owner && owner !== req.acceptanceReader?.userId) {
+    if (owner && owner !== String(user.sub)) {
       throw new ForbiddenException('This key belongs to another actor / 该键属于另一个主体');
     }
     return this.answer(key, record);

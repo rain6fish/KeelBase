@@ -39,6 +39,8 @@ import { createTestApp, registerUser, loginAs, authHeader } from './helpers';
 import { ToolRegistry } from '../src/ai/tools/tool-registry';
 import { SettingsService } from '../src/settings/settings.service';
 import { ProxyTargetStatusProbe } from '../src/ai/proxy/target-status';
+import type { ProxyTool } from '../src/ai/proxy/proxy-tool';
+import { outboundIdempotencyKey } from '../src/ai/proxy/outbound-idempotency';
 
 describe('R-11 first-party target: the write endpoint accepts a key, the record answers it', () => {
   let app: INestApplication;
@@ -157,7 +159,10 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
             name: TOOL,
             description: '建待办（目标是 KeelBase 自己）',
             method: 'POST',
-            path: '/api/v1/todos',
+            // The write goes to the self-target channel, which authenticates the delegation identity
+            // this tool already sends. The public route stays session-only.
+            // 写走自目标通道 —— 它认证的正是本工具携带的委托身份；公开路由仍然只认会话身份。
+            path: '/api/v1/target/todos',
             parameters: [],
             riskLevel: 'R3',
             statusPath: 'GET /api/v1/target/write-acceptances/{key}',
@@ -291,6 +296,74 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
       conclusion: 'executed',
       basis: 'receipt',
     });
+  });
+
+  /**
+   * The whole B-path write, exercised end to end: the production `ProxyTool` sends the request over real
+   * HTTP with the writer's delegation token and the ledger's key (taken from the outbound scope), the
+   * self-target channel accepts it, and the acceptance record — not a seeded fixture — is what the probe
+   * and the auditor read afterwards. A retry inside the same scope gets the stored first response.
+   *
+   * 整条 B 路径写端到端跑一遍：生产 `ProxyTool` 用写入者的委托 token 与账本的键（取自出站作用域）走真实
+   * HTTP 发出请求，自目标通道受理它，随后探针与审计者读到的受理记录 —— 而不是预置夹具 —— 就是这次写留下的。
+   * 同一作用域内的重试拿到存下的首次响应。
+   */
+  it('代理工具经自目标通道写入：键被受理、探针读到 executed/receipt、同键重试回放', async () => {
+    const tool = app.get(ToolRegistry).getTool(TOOL) as unknown as ProxyTool;
+    const key = newKey();
+    const title = `r11 via proxy ${key}`;
+
+    const first = await outboundIdempotencyKey.run(key, () =>
+      tool.execute({ title }, String(writer.id)),
+    );
+    expect(first.success).toBe(true);
+    const created = (first.data as { data: { id: number; title: string } }).data;
+    expect(created.title).toBe(title);
+
+    const record = await request(app.getHttpServer())
+      .get(`/api/v1/write-acceptances/${key}`)
+      .set(authHeader(writer.token))
+      .expect(200);
+    expect(record.body.data).toMatchObject({ state: 'executed' });
+    expect((record.body.data.events as Array<Record<string, unknown>>)[0]).toMatchObject({
+      event: 'accepted',
+      endpoint: 'POST /api/v1/target/todos',
+      actorUserId: String(writer.id),
+    });
+    expect((record.body.data.events as Array<Record<string, unknown>>)[1]).toMatchObject({
+      event: 'completed',
+      resultType: 'todo',
+      resultId: String(created.id),
+    });
+
+    // The machine write is audited under the real actor, not anonymously — the guard's `request.user`.
+    // 这次机器写以真实操作人入审计，而不是匿名 —— 来自守卫设置的 `request.user`。
+    const auditRows = (await ds.getRepository('operation_audit_logs').find({
+      where: { userId: writer.id },
+    })) as unknown as Array<{ path: string }>;
+    expect(auditRows.some((row) => row.path.includes('/api/v1/target/todos'))).toBe(true);
+
+    // Same key inside the same scope: the stored first response, not a second todo.
+    // 同一作用域、同一个键：拿回存下的首次响应，而不是第二条待办。
+    const replay = await outboundIdempotencyKey.run(key, () =>
+      tool.execute({ title }, String(writer.id)),
+    );
+    expect(replay.success).toBe(true);
+    expect((replay.data as { data: { id: number } }).data.id).toBe(created.id);
+
+    const todos = await request(app.getHttpServer())
+      .get('/api/v1/todos')
+      .set(authHeader(writer.token))
+      .expect(200);
+    expect((todos.body.data as Array<{ title: string }>).filter((t) => t.title === title)).toHaveLength(
+      1,
+    );
+
+    // The probe asks as the same writer and reads the same record.
+    // 探针按同一个写入者身份询问，读的是同一份记录。
+    const probe = app.get(ProxyTargetStatusProbe);
+    const reading = await probe.lookup(TOOL, key, String(writer.id));
+    expect(reading).toMatchObject({ conclusion: 'executed', basis: 'receipt', reason: null });
   });
 
   /**

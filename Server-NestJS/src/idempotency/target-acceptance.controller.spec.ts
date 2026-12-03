@@ -12,15 +12,15 @@ describe('R-11 目标侧状态路由：由受理记录作答', () => {
     return {
       service,
       controller: new TargetAcceptanceController(service as unknown as WriteAcceptanceService),
-      request: { acceptanceReader: { userId: owner } },
+      reader: { sub: Number(owner) },
     };
   }
 
   const accepted = { event: 'accepted', actorUserId: '7', at };
 
   it('未受理：not_executed + receipt（唯一能说「可以再发一次」的读数）', async () => {
-    const { controller: c, request } = controller('not_accepted', []);
-    await expect(c.read('k', request as never)).resolves.toEqual({
+    const { controller: c, reader } = controller('not_accepted', []);
+    await expect(c.read('k', reader as never)).resolves.toEqual({
       status: 'not_executed',
       key: 'k',
       basis: 'receipt',
@@ -28,11 +28,11 @@ describe('R-11 目标侧状态路由：由受理记录作答', () => {
   });
 
   it('已执行：executed + receipt，带引用', async () => {
-    const { controller: c, request } = controller('executed', [
+    const { controller: c, reader } = controller('executed', [
       accepted,
       { event: 'completed', resultType: 'todo', resultId: '9', at },
     ]);
-    await expect(c.read('k', request as never)).resolves.toEqual({
+    await expect(c.read('k', reader as never)).resolves.toEqual({
       status: 'executed',
       key: 'k',
       basis: 'receipt',
@@ -53,13 +53,13 @@ describe('R-11 目标侧状态路由：由受理记录作答', () => {
    */
   it('在途 / 已失败：如实作答，不拼成判决', async () => {
     const pending = controller('pending', [accepted]);
-    await expect(pending.controller.read('k', pending.request as never)).resolves.toMatchObject({
+    await expect(pending.controller.read('k', pending.reader as never)).resolves.toMatchObject({
       status: 'pending',
       basis: 'receipt',
     });
 
     const failed = controller('failed', [accepted, { event: 'failed', detail: 'boom', at }]);
-    await expect(failed.controller.read('k', failed.request as never)).resolves.toMatchObject({
+    await expect(failed.controller.read('k', failed.reader as never)).resolves.toMatchObject({
       status: 'failed',
       basis: 'receipt',
       detail: 'boom',
@@ -68,7 +68,7 @@ describe('R-11 目标侧状态路由：由受理记录作答', () => {
 
   it('别人的键：403，而不是替它答 not_executed', async () => {
     const { controller: c } = controller('executed', [accepted], '8');
-    await expect(c.read('k', { acceptanceReader: { userId: '8' } } as never)).rejects.toBeInstanceOf(
+    await expect(c.read('k', { sub: 8 } as never)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
   });

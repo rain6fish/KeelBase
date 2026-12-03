@@ -3,6 +3,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
+import { User } from '../common/entities/user.entity';
 import { WriteAcceptanceRow } from './entities/write-acceptance.entity';
 import { WriteAcceptanceService } from './write-acceptance.service';
 import { IdempotencyInterceptor } from './idempotency.interceptor';
@@ -23,9 +24,9 @@ import { WriteAcceptanceReadController } from './write-acceptance-read.controlle
  * 导出本模块，写端点即可通过 import 并挂 `IdempotencyInterceptor` 接入 —— 今日是 `POST /api/v1/todos`。
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([WriteAcceptanceRow]), AuthModule],
+  imports: [TypeOrmModule.forFeature([WriteAcceptanceRow, User]), AuthModule],
   controllers: [TargetAcceptanceController, WriteAcceptanceReadController],
   providers: [WriteAcceptanceService, IdempotencyInterceptor, DelegationTargetGuard],
-  exports: [WriteAcceptanceService, IdempotencyInterceptor],
+  exports: [WriteAcceptanceService, IdempotencyInterceptor, DelegationTargetGuard],
 })
 export class IdempotencyModule {}
