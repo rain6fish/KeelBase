@@ -46,6 +46,7 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
   let base: string;
   let admin: { token: string; id: number };
   let writer: { token: string; id: number };
+  let intruderToken: string;
 
   const password = 'ReceiptFirstParty123';
   const TOOL = 'proxy_keelbase_self_create';
@@ -116,6 +117,16 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
       .set(authHeader(writerReg.accessToken))
       .expect(200);
     writer = { token: writerReg.accessToken, id: (writerMe.body.data as { id: number }).id };
+
+    const intruderName = `r11_intruder_${Date.now()}`;
+    intruderToken = (
+      await registerUser(app, {
+        username: intruderName,
+        email: `${intruderName}@test.com`,
+        password,
+        nickname: 'R11Intruder',
+      })
+    ).accessToken;
 
     const adminName = `r11_admin_${Date.now()}`;
     const adminReg = await registerUser(app, {
@@ -189,6 +200,14 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
     // 同键、不同的请求：不是同一次操作的重试 —— 拒绝，且仍不执行。
     const different = await createTodo(key, { title: `${body.title} (edited)` });
     expect(different.status).toBe(409);
+
+    // Another user's identical-looking request under the same key gets 409, not the writer's response:
+    // the key space is global, so a collision must not hand one user another user's object.
+    // 另一个用户用同一个键发一个看起来相同的请求，得到 409 而不是写入者的响应 —— 键空间是全局的，
+    // 撞键不能把一个人的对象交给另一个人。
+    const hijack = await createTodo(key, body, intruderToken);
+    expect(hijack.status).toBe(409);
+    expect(hijack.body.data ?? null).toBeNull();
     const after = await request(app.getHttpServer())
       .get('/api/v1/todos')
       .set(authHeader(writer.token))

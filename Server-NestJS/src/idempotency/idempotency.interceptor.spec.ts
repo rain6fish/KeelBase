@@ -102,7 +102,7 @@ describe('R-11 入站幂等拦截器', () => {
     service.read.mockResolvedValue({
       state: 'executed',
       events: [
-        { event: 'accepted', requestHash: realHash },
+        { event: 'accepted', actorUserId: '7', requestHash: realHash },
         { event: 'completed', responseJson: '{"id":7,"title":"buy milk"}' },
       ],
     });
@@ -133,7 +133,7 @@ describe('R-11 入站幂等拦截器', () => {
       service.read.mockResolvedValue({
         state: c.state,
         events: [
-          { event: 'accepted', requestHash: c.hashMismatch ? 'different' : realHash },
+          { event: 'accepted', actorUserId: '7', requestHash: c.hashMismatch ? 'different' : realHash },
           ...(c.state === 'executed'
             ? [{ event: 'completed', responseJson: '{"id":1}' }]
             : c.state === 'failed'
@@ -147,6 +147,28 @@ describe('R-11 入站幂等拦截器', () => {
       );
       expect(handler.handle).not.toHaveBeenCalled();
     }
+  });
+
+  it('撞上别人的键：请求内容相同也不回放别人的响应，409', async () => {
+    const { interceptor, context, service, handler } = setup({ key: KEY });
+    const probe = setup({ key: KEY });
+    probe.service.claim.mockResolvedValue(true);
+    await probe.interceptor.intercept(probe.context, probe.handler as never);
+    const realHash = claimedHash(probe.service);
+
+    service.claim.mockResolvedValue(false);
+    service.read.mockResolvedValue({
+      state: 'executed',
+      events: [
+        { event: 'accepted', actorUserId: '8', requestHash: realHash },
+        { event: 'completed', responseJson: '{"id":999}' },
+      ],
+    });
+
+    await expect(interceptor.intercept(context, handler as never)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(handler.handle).not.toHaveBeenCalled();
   });
 
   it('处理器失败：记 failed 并原样抛出', async () => {

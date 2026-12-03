@@ -137,6 +137,16 @@ export class IdempotencyInterceptor implements NestInterceptor {
   ): Promise<unknown> {
     const record = await this.acceptances.read(key);
     const accepted = record.events.find((e) => e.event === 'accepted');
+    // The keys form one global space, so a colliding key can be *someone else's*. Replaying that
+    // request's response to this caller would hand over another user's business object; a mismatch is
+    // refused exactly like a different request.
+    // 键空间是全局的，故撞上的键可能是**别人的**。把那次请求的响应回放给本调用者，等于交出另一个用户的
+    // 业务对象；主体不符与「不同请求」同样拒绝。
+    if (accepted && accepted.actorUserId !== claim.actorUserId) {
+      throw new ConflictException(
+        'This Idempotency-Key was already used by another actor / 该 Idempotency-Key 已被另一个主体使用',
+      );
+    }
     if (accepted && accepted.requestHash !== claim.requestHash) {
       throw new ConflictException(
         'This Idempotency-Key was already used for a different request / 该 Idempotency-Key 已用于另一个请求',
