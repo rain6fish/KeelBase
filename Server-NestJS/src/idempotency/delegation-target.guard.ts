@@ -102,18 +102,18 @@ export class DelegationTargetGuard implements CanActivate {
    * performs: `providerId` is stored AES-encrypted, and `providerHash = HMAC(plaintext providerId)` is
    * the queryable index.
    *
-   * `DelegationTokenService.sign` copies the user row's `providerId` into the token verbatim, and that
-   * column holds the **ciphertext** — so today's tokens carry the encrypted subject. A token carrying
-   * the plaintext subject (the shape the claims comment describes) must also resolve. Both candidates
-   * are hashed and matched in one query; a value that is neither decrypts and finds nothing, and the
-   * caller gets 401 rather than a guessed identity.
+   * `DelegationTokenService.sign` now emits the plaintext subject, but it used to copy the row's
+   * `providerId` verbatim — the ciphertext — and tokens minted by an instance still running that
+   * version keep that shape until they expire (TTL ≤ 1h), which matters during a rolling deploy. Both
+   * candidates are hashed and matched in one query; a value that is neither decrypts and finds nothing,
+   * and the caller gets 401 rather than a guessed identity.
    *
    * 把非本地主体解析到本地用户，用的是 OAuth 登录同一套 `providerHash` 查询：`providerId` 以 AES 加密
    * 存储，`providerHash = HMAC(明文 providerId)` 是可查询的索引。
    *
-   * `DelegationTokenService.sign` 原样把用户行的 `providerId` 抄进 token，而该列存的是**密文** —— 故今天
-   * 的 token 携带的是加密后的主体。携带明文主体的 token（claims 注释所描述的形状）也必须能解析。两个候选
-   * 一起哈希、一条查询匹配；两者都不中的值解不出、查不到，调用方得到 401，而不是一个猜来的身份。
+   * `DelegationTokenService.sign` 现在发的是明文主体；但它此前原样抄用户行的 `providerId` —— 即**密文**
+   * —— 仍跑旧版本的实例签出的 token 会保持那个形状直到过期（TTL ≤ 1h），滚动发布期间这一点很重要。两个
+   * 候选一起哈希、一条查询匹配；两者都不中的值解不出、查不到，调用方得到 401，而不是一个猜来的身份。
    */
   private async findByOidcSubject(payload: DelegationPayload): Promise<User | null> {
     const candidate = payload.oidcSub ?? payload.sub;
