@@ -17,7 +17,12 @@ import {
 // may not import `src/ai` at runtime (the import gate's strong criterion).
 // R-9：去重声明由 governance-core 的纯助手解析 —— governance-shared 在运行时不得 import `src/ai`
 //（import 门禁的强口径）。
-import { declaredDedup, type DedupDeclaration } from '../../governance-core/tool-dedup';
+import {
+  resolveDedupDeclaration,
+  type DedupDeclarationInput,
+  type ResolvedDedupDeclaration,
+} from '../../governance-core/tool-dedup';
+import { resolveToolDestination } from '../../governance-core/tool-destination';
 import type { ExternalRevoker } from '../../ai/proxy/proxy-revoker.service';
 import { SIDE_EFFECT_REVOKER } from '../../governance-shared/services/side-effect-revoker';
 import type { SideEffectRevoker } from '../../governance-shared/services/side-effect-revoker';
@@ -431,10 +436,12 @@ export class AiToolEffectsService {
    * was never accepted, so re-sending cannot duplicate an effect that never happened. A
    * **current-state** sample — or one with no declared basis — says only "not there now"; a record can
    * be reversed or deleted later, so it cannot show that a non-idempotent effect never ran. Such a
-   * reading releases only when the tool declares `dedup: yes` (the target drops a repeated
-   * idempotency key); `no`, `unknown` and an absent declaration all read as "no guarantee", because
-   * silence cannot license a retry. Note `dedup` is about the **target honouring the key**, not about
-   * the effect being idempotent — no declaration says the latter, so it is never inferred. When the
+   * reading releases only when the tool declares a `dedup` guarantee that names **this target** and
+   * still covers the time since the write attempt (F-146/F-148); a bare `yes`, an unknown window, an
+   * expired one and a guarantee about another target all read as `unknown`. `no`, `unknown` and an
+   * absent declaration read as "no guarantee" too, because silence cannot license a retry. Note
+   * `dedup` is about the **target honouring the key**, not about the effect being idempotent — no
+   * declaration says the latter, so it is never inferred. When the
    * reading cannot release, the ledger stays `claimed`, a `claim_release` row opening
    * `release refused (weak_reading)` names the reading (who asked, by what query, its conclusion and
    * basis) and the history before it, and the result is `not_released`.
@@ -461,7 +468,8 @@ export class AiToolEffectsService {
    * **只有强到足以授权重试的读数才释放占位（R-9）。** **收据**上的 `not_executed` 回答了释放要问的
    * 问题：目标自己的受理记录说这个键从未被接受，故重发不可能重复一个从未发生的效果。**当前状态**
    * 采样 —— 或没有声明种类的读数 —— 只说了「现在不在」；记录之后可能被撤销或删除，故它证明不了非幂等
-   * 效果从未落地。这种读数只有在工具声明 `dedup: yes`（目标会丢掉重复的幂等键）时才放行；`no`、
+   * 效果从未落地。这种读数只有在工具声明了**关于这个目标**、且仍覆盖自写尝试起已过时长的 `dedup`
+   * 保证（F-146/F-148）时才放行；裸 `yes`、未知窗口、已过期、关于另一个目标，一律按 `unknown`。`no`、
    * `unknown` 与缺席声明一律读作「没有保证」，因为沉默不能授权重试。注意 `dedup` 说的是**目标遵守该
    * 键**，不是效果幂等 —— 没有任何声明说后者，故绝不推断。读数不能放行时，账保持 `claimed`，一条以
    * `release refused (weak_reading)` 开头的 `claim_release` 行点名那份读数（谁问的、按什么查的、结论
@@ -540,10 +548,12 @@ export class AiToolEffectsService {
     // R-9: a `not_executed` releases only when the reading can license a retry. A receipt is about
     // "was this key ever accepted", which is the release question itself, so it releases any effect.
     // A current-state sample (or a reading with no declared basis) only says "not there now"; it
-    // releases only when the target has declared it honours the idempotency key (`dedup: yes`), which
-    // is the one guarantee that makes re-sending the same key safe. `no` / `unknown` / no declaration
-    // all read as "no guarantee" — silence cannot license a retry — and no declaration anywhere says
-    // an effect is idempotent, so that is never inferred.
+    // releases only when the tool declares a dedup guarantee about **this target** that still covers
+    // the time since the write attempt — the one guarantee that makes re-sending the same key safe.
+    // A bare `yes`, an unknown window, an expired one and a guarantee about another target all
+    // resolve to `unknown`; `no` / `unknown` / no declaration read as "no guarantee" — silence cannot
+    // license a retry — and no declaration anywhere says an effect is idempotent, so that is never
+    // inferred.
     //
     // The hold is **not** moved here: `status` stays `claimed`, so `claimWrite` keeps refusing the
     // same key and nothing is silently retried. The refusal is still a decision, so it is recorded on
@@ -551,16 +561,17 @@ export class AiToolEffectsService {
     //
     // R-9：`not_executed` 只有在读数足以授权重试时才释放。收据回答的正是「这个键是否曾被接受」，
     // 也就是释放本身要问的问题，故它对任何效果都放行。当前状态采样（或没有声明种类的读数）只说了
-    // 「现在不在」；只有目标声明遵守幂等键（`dedup: yes`）时才放行 —— 那是让重发同一个键安全的唯一
-    // 保证。`no` / `unknown` / 无声明一律读作「没有保证」—— 沉默不能授权重试 —— 而本仓没有任何声明
-    // 说某个效果幂等，故绝不推断。
+    // 「现在不在」；只有工具声明了**关于这个目标**、且仍覆盖自写尝试起已过时长的去重保证时才放行 ——
+    // 那是让重发同一个键安全的唯一保证。裸 `yes`、未知窗口、已过期、关于另一个目标一律解析为
+    // `unknown`；`no` / `unknown` / 无声明一律读作「没有保证」—— 沉默不能授权重试 —— 而本仓没有任何
+    // 声明说某个效果幂等，故绝不推断。
     //
     // 这里**不**移动占位：`status` 仍是 `claimed`，故 `claimWrite` 继续拒绝同一个键，不会有任何静默
     // 重试。但这份拒绝仍是一次决定，故与释放同一动作、同一条链记下来，`detail` 以
     // `release refused (weak_reading)` 开头。
     if (evidence.conclusion === TARGET_STATUS.NOT_EXECUTED) {
-      const dedup = this._dedupDeclaration(claim.toolName);
-      if (!notExecutedReleasesHold(evidence.basis, dedup)) {
+      const dedup = this._resolveDedup(claim.toolName, claim.claimedAt);
+      if (!notExecutedReleasesHold(evidence.basis, dedup.effective)) {
         await this.writeClaimDecision?.recordWeakReadingRefusal(
           claim,
           {
@@ -900,25 +911,35 @@ export class AiToolEffectsService {
   }
 
   /**
-   * R-9: the tool's `dedup` declaration, resolved to the shared three values. Absent tool registry
-   * (hand-built assembly, governance process) or an unregistered name answers `unknown` — the same
-   * reading as an undeclared tool, and the one that cannot license a retry.
+   * R-9 follow-up (F-146/F-148): the tool's `dedup` declaration, resolved against **this** tool's
+   * target and the age of **this** write attempt. The window is measured from `claimedAt` — the
+   * attempt that last sent the key — not from the original claim, because a re-claim resets that
+   * timestamp and the target can only dedup against a key it still remembers.
    *
-   * `yes` = the target honours the `Idempotency-Key` it receives, so a repeat of the same logical
-   * call would be dropped. `no` = it does not. `unknown` / absent = nobody told us.
+   * A bare `yes`, an unknown window, an expired one and a guarantee about another target all
+   * resolve to `unknown`; only a `{ target, windowSeconds }` declaration that matches and still
+   * covers the elapsed time keeps `effective = yes`. Absent tool registry (hand-built assembly,
+   * governance process) or an unregistered name is `undeclared` — the same reading as an undeclared
+   * tool, and the one that cannot license a retry.
    *
-   * R-9：工具的 `dedup` 声明，解析成共享的三个取值。工具注册表缺席（手工装配、治理进程）或名字未注册
-   * 都答 `unknown` —— 与未声明同一个读数，也是不能授权重试的那一个。
+   * R-9 后续（F-146/F-148）：工具的 `dedup` 声明，对着**这个**工具的目标与**这一次**写尝试的年龄解析。
+   * 窗口从 `claimedAt` 起算 —— 最后一次发出该键的尝试 —— 而不是最初的占位，因为重占位会重置这个时间戳，
+   * 而目标只能对它还记得的键去重。
    *
-   * `yes` = 目标遵守收到的 `Idempotency-Key`，同一逻辑调用的重复会被丢掉。`no` = 不遵守。
-   * `unknown` / 缺席 = 没人告诉过我们。
+   * 裸 `yes`、未知窗口、已过期、以及关于另一个目标的保证，一律解析为 `unknown`；只有
+   * `{ target, windowSeconds }` 声明目标一致、且仍覆盖已过时长时，`effective` 才保持 `yes`。工具注册表
+   * 缺席（手工装配、治理进程）或名字未注册都是 `undeclared` —— 与未声明同一个读数，也是不能授权重试的
+   * 那一个。
    */
-  private _dedupDeclaration(toolName: string): DedupDeclaration {
+  private _resolveDedup(toolName: string, writtenAt: Date): ResolvedDedupDeclaration {
+    let tool: { audience?: string; capabilities?: { dedup?: DedupDeclarationInput } } | undefined;
     try {
-      return declaredDedup(this.toolRegistry?.getTool(toolName));
+      tool = this.toolRegistry?.getTool(toolName);
     } catch {
-      return 'unknown';
+      tool = undefined;
     }
+    const actualTarget = tool ? resolveToolDestination(toolName, tool) : 'local';
+    return resolveDedupDeclaration(tool, actualTarget, writtenAt, new Date());
   }
 
   /**

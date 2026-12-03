@@ -16,6 +16,10 @@ import { AuditService } from './audit.service';
 import { WriteClaimStore } from './write-claim.store';
 import { WriteClaimDecisionService } from './write-claim-decision.service';
 import type { TargetStatusLookup } from '../../governance-core/target-status';
+import type { DedupDeclarationInput } from '../../governance-core/tool-dedup';
+
+/** R-9 follow-up: the fake tool is an `AiTool` only in the fields the dedup resolver reads. */
+type ToolFake = { audience?: string; capabilities?: { dedup?: DedupDeclarationInput } };
 
 /**
  * AW-17: reconciling a stuck write claim against the target's status query.
@@ -85,7 +89,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
     // fake declares nothing, so `dedup` resolves to `unknown` — the fail-closed reading.
     // R-9：工具的能力声明决定弱读数能否释放。默认替身什么都不声明，故 `dedup` 解析为 `unknown` ——
     // 失败关闭的读法。
-    tool: { capabilities?: Record<string, string> } = { capabilities: {} },
+    tool: ToolFake = { capabilities: {} },
   ): void => {
     probe = { available: jest.fn(() => true), canAsk: jest.fn(() => true), lookup: jest.fn() };
     // R-3: the release row's one builder is the decision service's — the reconcile path calls it, and
@@ -278,8 +282,14 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       expect(release.detail).toContain('→ released');
     });
 
-    it('判据①对照：current_state + 目标声明 dedup: yes ⇒ 仍释放（重发同一键对目标安全）', async () => {
-      build(true, lookups(), { capabilities: { dedup: 'yes' } });
+    it('判据①对照：current_state + 声明在本目标、窗口内的 dedup ⇒ 仍释放（重发同一键对目标安全）', async () => {
+      // R-9 follow-up (F-146/F-148): a `yes` licenses a release only with the target and a window it
+      // covers. The claim is 90 minutes old, so a 24-hour guarantee still covers it.
+      // R-9 后续（F-146/F-148）：`yes` 只有在写明目标与覆盖窗口时才授权释放。该占位已 90 分钟，
+      // 24 小时的保证仍覆盖它。
+      build(true, lookups(), {
+        capabilities: { dedup: { target: 'local', windowSeconds: 24 * 3600 } },
+      });
       const row = await seed();
       probe.lookup.mockResolvedValue(
         lookup({ conclusion: 'not_executed', reason: null, basis: 'current_state' }),
@@ -339,6 +349,111 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       // 两次询问之间，那次失败的释放没有动过账。
       expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
         WRITE_CLAIM_STATUS.CLAIMED,
+      );
+    });
+  });
+
+  /**
+   * R-9 follow-up (F-146/F-148): the `dedup` declaration must name the target it is about and the
+   * window it covers; outside that window, or with no window, or about another target, it is read
+   * exactly like an unknown declaration — never as a soft `yes`.
+   *
+   * The window is measured from the write attempt (`ai_write_claims.claimed_at`, which a re-claim
+   * resets to the latest attempt). A receipt never consults `dedup`, so it still releases any effect.
+   *
+   * R-9 后续（F-146/F-148）：`dedup` 声明必须写明它关于哪个目标、覆盖多长的窗口；窗口之外、没有
+   * 窗口、或关于另一个目标，都与未声明同读 —— 绝不当作软性的 `yes`。
+   *
+   * 窗口从写尝试起算（`ai_write_claims.claimed_at`，重占位会把它重置为最近一次尝试）。收据从不查
+   * `dedup`，故对任何效果仍释放。
+   */
+  describe('R-9 后续：声明带目标与保留窗口', () => {
+    const weak = (): TargetStatusLookup =>
+      lookup({ conclusion: 'not_executed', reason: null, basis: 'current_state' });
+
+    it('判据④：窗口内（目标一致、窗口覆盖已过时长）⇒ 释放', async () => {
+      build(true, lookups(), {
+        capabilities: { dedup: { target: 'local', windowSeconds: 2 * 3600 } },
+      });
+      const row = await seed(); // claimed 90 minutes ago; a 2-hour window still covers it
+      probe.lookup.mockResolvedValue(weak());
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+
+      expect(r.outcome).toBe('reconciled');
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.RELEASED,
+      );
+    });
+
+    it('判据②：窗口外（保留期已过）⇒ 按 unknown，不释放，决定行说窗口已过', async () => {
+      build(true, lookups(), {
+        capabilities: { dedup: { target: 'local', windowSeconds: 60 * 60 } },
+      });
+      const row = await seed(); // claimed 90 minutes ago; a 1-hour window has passed
+      probe.lookup.mockResolvedValue(weak());
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+
+      expect(r.outcome).toBe('not_released');
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.CLAIMED,
+      );
+      const [decision] = await auditRepo().find({ where: { action: 'claim_release' } });
+      expect(decision.detail).toContain('release refused (weak_reading)');
+      expect(decision.detail).toContain('window has passed');
+      expect(decision.detail).toContain('a 3600s window');
+    });
+
+    it('判据③：未知窗口（裸 yes，没有窗口）⇒ 不释放，且按「无窗口」说，不当软性 yes', async () => {
+      build(true, lookups(), { capabilities: { dedup: 'yes' } });
+      const row = await seed();
+      probe.lookup.mockResolvedValue(weak());
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+
+      expect(r.outcome).toBe('not_released');
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.CLAIMED,
+      );
+      const [decision] = await auditRepo().find({ where: { action: 'claim_release' } });
+      expect(decision.detail).toContain('without a retention window');
+    });
+
+    it('判据③b：声明目标与实际目标不符 ⇒ 按 unknown，不释放，决定行点名两个目标', async () => {
+      build(true, lookups(), {
+        audience: 'contracts-api',
+        capabilities: { dedup: { target: 'legacy-erp', windowSeconds: 24 * 3600 } },
+      });
+      const row = await seed();
+      probe.lookup.mockResolvedValue(weak());
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+
+      expect(r.outcome).toBe('not_released');
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.CLAIMED,
+      );
+      const [decision] = await auditRepo().find({ where: { action: 'claim_release' } });
+      expect(decision.detail).toContain('for target legacy-erp');
+      expect(decision.detail).toContain('contracts-api');
+    });
+
+    it('判据⑤：收据在窗口外/目标不符时仍释放 —— 收据路径不查 dedup', async () => {
+      build(true, lookups(), {
+        audience: 'contracts-api',
+        capabilities: { dedup: { target: 'legacy-erp', windowSeconds: 1 } },
+      });
+      const row = await seed();
+      probe.lookup.mockResolvedValue(
+        lookup({ conclusion: 'not_executed', reason: null, basis: 'receipt' }),
+      );
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+
+      expect(r.outcome).toBe('reconciled');
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.RELEASED,
       );
     });
   });

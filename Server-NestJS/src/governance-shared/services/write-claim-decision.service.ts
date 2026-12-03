@@ -12,7 +12,7 @@ import {
 import { staleThresholdMinutes } from '../../governance-core/revoke-staleness';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
 import type { TargetStatusBasis } from '../../governance-core/target-status';
-import type { DedupDeclaration } from '../../governance-core/tool-dedup';
+import type { ResolvedDedupDeclaration } from '../../governance-core/tool-dedup';
 import { AuditService } from './audit.service';
 import { TARGET_STATUS_PROBE } from './tool-effects.types';
 import type { TargetStatusProbe } from './tool-effects.types';
@@ -732,12 +732,42 @@ export class WriteClaimDecisionService {
     return (
       `release refused (weak_reading): write claim #${claim.id} (${claim.toolName}, as user ${claim.userId}) was not released — ` +
       `the target answered not_executed from ${this._basisLabel(trigger.basis)}; ` +
-      `that reading cannot show that a non-idempotent effect never ran, and the tool's dedup declaration is ${trigger.dedup} ` +
-      `(only yes would make a re-send safe by key); ` +
+      `that reading cannot show that a non-idempotent effect never ran, and ${this._dedupPhrase(trigger.dedup)} ` +
+      `(only a yes about this target, inside its window, would make a re-send safe by key); ` +
       `the hold stays claimed and its key stays occupied; ` +
       `origin: target answered ${trigger.conclusion} (${trigger.queryMethod} ${trigger.queryPath} at ${trigger.queriedAt}); ` +
       `initiated by: ${initiator}; ${this._readingsPhrase(evidence)}`
     );
+  }
+
+  /**
+   * R-9 follow-up: the refusal's words for the dedup declaration. A `yes` that could not license the
+   * release says **why** — no window, an expired one, or another target — so the row never reads as
+   * if the tool had promised nothing, nor as a soft yes. An undeclared tool keeps the original
+   * wording ("the tool's dedup declaration is unknown").
+   *
+   * R-9 后续：拒绝行对 `dedup` 声明的说法。未能授权释放的 `yes` 要说清**为什么** —— 没有窗口、
+   * 已过期、或关于另一个目标 —— 于是这一行既不会被读成「工具什么都没承诺」，也不会被读成软性 yes。
+   * 未声明的工具沿用原话（「the tool's dedup declaration is unknown」）。
+   */
+  private _dedupPhrase(dedup: ResolvedDedupDeclaration): string {
+    switch (dedup.state) {
+      case 'window-expired':
+        return (
+          `the tool's dedup declaration is yes for target ${dedup.target} over a ${dedup.windowSeconds}s window, ` +
+          `but that window has passed (an expired window is read as no guarantee)`
+        );
+      case 'window-missing':
+        return `the tool declares dedup yes without a retention window (an unknown window is read as no guarantee)`;
+      case 'target-mismatch':
+        return `the tool's dedup declaration is yes for target ${dedup.target}, not for this claim's target ${dedup.actualTarget}`;
+      case 'declared-no':
+        return `the tool declares dedup no`;
+      case 'guarantee':
+        return `the tool's dedup declaration is yes for target ${dedup.target} over a ${dedup.windowSeconds}s window`;
+      default:
+        return `the tool's dedup declaration is unknown`;
+    }
   }
 
   /** The refusal's own words for a basis — `null` is said, not guessed at. / 拒绝行对种类的说法 —— `null` 也说出来，不猜。 */
@@ -918,13 +948,16 @@ export interface TargetWeakReadingTrigger extends TargetReleaseTrigger {
   /** `current_state`, `null` (undeclared), or `receipt` — only the last two never reach here. / 种类。 */
   basis: TargetStatusBasis | null;
   /**
-   * The tool's `dedup` declaration, resolved (`unknown` when absent). Only `yes` could have licensed
-   * the retry, so this is `no` or `unknown` on every row this method writes.
+   * The tool's `dedup` declaration resolved against this write's target and age. Only
+   * `effective = yes` could have licensed the retry, so every row this method writes carries an
+   * effective `no` / `unknown` — plus the reason (window missing, expired, or about another target)
+   * so the refusal does not read as if the tool had promised nothing at all.
    *
-   * 工具解析后的 `dedup` 声明（缺席为 `unknown`）。只有 `yes` 才可能授权重试，故本方法写出的行上它
-   * 只会是 `no` 或 `unknown`。
+   * 工具的 `dedup` 声明，已对着这次写的目标与年龄解析。只有 `effective = yes` 才可能授权重试，故本
+   * 方法写出的每一行都带生效值 `no` / `unknown` —— 外加原因（没有窗口、已过期、或关于另一个目标），
+   * 使拒绝不会被读成「工具什么都没承诺」。
    */
-  dedup: DedupDeclaration;
+  dedup: ResolvedDedupDeclaration;
 }
 
 /**

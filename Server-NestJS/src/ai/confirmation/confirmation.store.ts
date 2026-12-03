@@ -185,7 +185,7 @@ export class ConfirmationStore {
    * R3 确认请求落库（ai_confirmation_requests，riskLevel=R3）——持久化事实源。
    * TTL 超时后自动 resolve('timeout') 并更新库状态，避免 pending promise 泄漏。
    * @param ttlMs 覆盖默认 TTL（HS-6：经 Settings 可配，如 confirmation_ttl_seconds）
-   * @param audience 该 artifact 被批准**写往哪个目的地**（AUTHZ-1，单源解析见 `tools/tool-destination.ts`）。
+   * @param audience 该 artifact 被批准**写往哪个目的地**（AUTHZ-1，单源解析见 `governance-core/tool-destination.ts`）。
    *   执行点拿它与当时的目的地比对，跨目标复用即拒。
    * @param summary the presentation text **actually emitted** with this confirmation (CONF-3). When
    *   given, the row records a hash of that exact rendering; callers that omit it (older tests,

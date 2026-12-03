@@ -43,7 +43,7 @@ export interface ToolPolicyOverride {
    * 它**不是** `parameters` 里的 enum——那些是给 LLM 读的提示，不做授权判定，也不覆盖 destination。
    */
   writableFields?: string[];
-  /** destination 白名单（AUTHZ-2）：本工具**允许写到哪些目的地**（值域同委托 token 的 `aud`，见 `tools/tool-destination.ts`）。非空即上限——域外目的地一律拒。 */
+  /** destination 白名单（AUTHZ-2）：本工具**允许写到哪些目的地**（值域同委托 token 的 `aud`，见 `governance-core/tool-destination.ts`）。非空即上限——域外目的地一律拒。 */
   allowedDestinations?: string[];
   /**
    * **声明界限**（CONF-1 的「有界变动」）：本工具的某些字段**允许在界限内取值变动**，而不必逐值重新确认。
