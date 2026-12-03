@@ -41,6 +41,7 @@ import { SettingsService } from '../src/settings/settings.service';
 import { ProxyTargetStatusProbe } from '../src/ai/proxy/target-status';
 import type { ProxyTool } from '../src/ai/proxy/proxy-tool';
 import { outboundIdempotencyKey } from '../src/ai/proxy/outbound-idempotency';
+import { EncryptionService } from '../src/common/utils/encryption';
 
 describe('R-11 first-party target: the write endpoint accepts a key, the record answers it', () => {
   let app: INestApplication;
@@ -363,6 +364,56 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
     // 探针按同一个写入者身份询问，读的是同一份记录。
     const probe = app.get(ProxyTargetStatusProbe);
     const reading = await probe.lookup(TOOL, key, String(writer.id));
+    expect(reading).toMatchObject({ conclusion: 'executed', basis: 'receipt', reason: null });
+  });
+
+  /**
+   * OIDC identities use the channel too. `DelegationTokenService.sign` copies the user row's
+   * `providerId`, which is stored encrypted — so the token carries the ciphertext subject. The guard
+   * decrypts it and resolves through the same `providerHash` index the OAuth login uses, which this
+   * case proves with a real proxy write: the record, the probe and the audit all name the OIDC user.
+   *
+   * OIDC 身份同样能用这条通道。`DelegationTokenService.sign` 抄的是用户行的 `providerId`，而它加密存储
+   * —— 故 token 携带密文主体。守卫解密后走 OAuth 登录同一套 `providerHash` 索引解析；本用例用一次真实的
+   * 代理写证明：记录、探针与审计都指向那个 OIDC 用户。
+   */
+  it('OIDC 委托：token 携带密文 providerId，按 providerHash 解析到用户并可写/可查', async () => {
+    const subject = `oidc|r11-${Date.now()}`;
+    const encryption = app.get(EncryptionService);
+    const oidcUser = (await ds.getRepository('users').save({
+      username: `r11_oidc_${Date.now()}`,
+      email: `r11_oidc_${Date.now()}@test.com`,
+      password: 'not-a-real-password-hash',
+      nickname: 'R11OIDC',
+      provider: 'oidc',
+      providerId: encryption.encrypt(subject),
+      providerHash: encryption.hmac(subject),
+      emailVerified: true,
+      role: 'user',
+    })) as unknown as { id: number };
+
+    const tool = app.get(ToolRegistry).getTool(TOOL) as unknown as ProxyTool;
+    const key = newKey();
+    const title = `r11 oidc ${key}`;
+    const result = await outboundIdempotencyKey.run(key, () =>
+      tool.execute({ title }, String(oidcUser.id)),
+    );
+    expect(result.success).toBe(true);
+
+    // Admin may read any key; the actor named is the OIDC user, not an anonymous write.
+    // 管理员可读任意键；记录点名的是那个 OIDC 用户，而不是一次匿名写。
+    const record = await request(app.getHttpServer())
+      .get(`/api/v1/write-acceptances/${key}`)
+      .set(authHeader(admin.token))
+      .expect(200);
+    expect((record.body.data.events as Array<Record<string, unknown>>)[0]).toMatchObject({
+      event: 'accepted',
+      endpoint: 'POST /api/v1/target/todos',
+      actorUserId: String(oidcUser.id),
+    });
+
+    const probe = app.get(ProxyTargetStatusProbe);
+    const reading = await probe.lookup(TOOL, key, String(oidcUser.id));
     expect(reading).toMatchObject({ conclusion: 'executed', basis: 'receipt', reason: null });
   });
 
