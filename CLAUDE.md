@@ -777,7 +777,9 @@ npm run migration:run
 | PUT | /api/v1/users/:id | Yes | 本人或管理员 | 更新用户 |
 | DELETE | /api/v1/users/:id | Yes | 本人或管理员 | 删除用户（不能删自己/最后一个 admin） |
 | POST | /api/v1/events | Yes | 创建者 | 创建事件 |
-| POST | /api/v1/todos | Yes | 创建者 | 创建待办（未验证邮箱 403；组织成员自动带 orgId，同组可见） |
+| POST | /api/v1/todos | Yes | 创建者 | 创建待办（未验证邮箱 403；组织成员自动带 orgId，同组可见）。可选 `Idempotency-Key` 头（R-11）：同键重试不再创建、回放首次响应并带 `Idempotency-Replayed: true`；同键不同请求 / 仍在途 / 已失败 ⇒ 409 |
+| GET | /api/v1/write-acceptances/:key | Yes | 本人或管理员 | R-11 受理记录读面（结构化字段：`state` + 每事件的 endpoint / actorUserId / requestHash / resultType / resultId / at；别人花掉的键 404） |
+| GET | /api/v1/target/write-acceptances/:key | 委托 token（audience `keelbase-self`） | — | R-11 目标侧状态路由：探针的 `statusPath` 指向它；`@Raw()` 返回 `{status, basis:"receipt"}`（executed / not_executed；pending / failed 如实作答，不读成判决） |
 | GET | /api/v1/todos | Yes | 本人或同组 | 待办列表（本人 + 同组成员，ORG-3 v2） |
 | PATCH | /api/v1/todos/:id | Yes | 本人或同组或管理员 | 更新待办 |
 | PATCH | /api/v1/todos/:id/complete | Yes | 本人或同组或管理员 | 切换待办完成状态 |

@@ -145,6 +145,9 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   // R-1：查询证据的读数种类列（实体在，pg 侧也要有，否则实体↔迁移漂移）。
   // 精确子串，不与上面的 `*AddTargetStatusLookups*` 重叠 —— 否则 sqlite 分支会漏进 pg 或反之。
   '*AddTargetStatusLookupBasis*',
+  // R-11: the inbound acceptance record (the entity exists, so postgres needs the table too).
+  // R-11：入站受理记录（实体在，pg 侧也要有这张表）。
+  '*AddInboundWriteAcceptances*',
 ];
 
 /** 有意排除于 postgres 的迁移（仅 sqlite；postgres 由 PostgresInitialSchema / PostgresIncrementalSchema 基线覆盖） */
