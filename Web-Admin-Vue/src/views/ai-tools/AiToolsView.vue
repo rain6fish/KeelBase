@@ -145,6 +145,39 @@
         </template>
         <span v-else class="text-medium-emphasis">—</span>
       </template>
+      <!-- R-13：资格 —— 行的「仍在持有」读自最近一次记录在案的继续，而不是「行还没变」；
+           越限时另说那一刻是哪份资格撑着（没有则明说没有）。缺字段 = 旧服务端载荷，渲染「—」，
+           绝不冒充「无资格记录」。 -->
+      <template #item.qualification="{ item }">
+        <span v-if="!item.qualification" class="text-medium-emphasis">—</span>
+        <template v-else>
+          <div v-if="item.qualification.latest" class="text-caption">
+            {{ t('inFlightQualificationLine', {
+              kind: item.qualification.latest.kind === 'reask-unknown'
+                ? t('inFlightQualificationKindReask')
+                : t('inFlightQualificationKindWeak'),
+              by: item.qualification.latest.by,
+              attempt: item.qualification.latest.attempt,
+              basis: item.qualification.latest.basis,
+            }) }}
+          </div>
+          <el-tag v-if="item.qualification.latest && item.qualification.fresh" size="small" type="success" effect="light">
+            {{ t('inFlightQualificationFresh', { until: formatTime(item.qualification.freshUntil ?? '') }) }}
+          </el-tag>
+          <el-tag v-else-if="item.qualification.latest" size="small" type="warning" effect="light">
+            {{ t('inFlightQualificationLapsed', { until: formatTime(item.qualification.freshUntil ?? '') }) }}
+          </el-tag>
+          <span v-else class="text-caption text-medium-emphasis">{{ t('inFlightQualificationNone') }}</span>
+          <div v-if="item.qualification.escalation.restedOn" class="text-caption">
+            {{ item.qualification.escalation.restedOn.fresh
+              ? t('inFlightEscalationBasisFresh', { id: item.qualification.escalation.restedOn.lookupId })
+              : t('inFlightEscalationBasisLapsed', { id: item.qualification.escalation.restedOn.lookupId }) }}
+          </div>
+          <div v-else-if="item.qualification.escalation.at" class="text-caption text-error">
+            {{ t('inFlightEscalationBasisNone') }}
+          </div>
+        </template>
+      </template>
       <!-- AW-16 F-64：治理处置 —— 「待裁」不是失败，「已关闭」也不是成功：两者都还是未知 -->
       <template #item.decisionState="{ item }">
         <el-tag v-if="item.decisionState === 'awaiting_decision'" size="small" type="warning" effect="dark">
@@ -530,6 +563,7 @@ const claimHeaders = computed(() => [
   { key: 'policyRevision', title: t('inFlightPolicyRevision') },
   { key: 'targetStatus', title: t('targetStatusCol') },
   { key: 'clocks', title: t('inFlightClocks') },
+  { key: 'qualification', title: t('inFlightQualification') },
   { key: 'actions', title: t('actionCol') },
 ])
 

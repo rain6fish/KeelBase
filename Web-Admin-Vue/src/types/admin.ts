@@ -491,6 +491,45 @@ export interface InFlightClaim {
   decisionOverdue: boolean
   /** R-5: where the row is being pushed — `reask` / `person` / `null`. Never a release. / R-5：这行正被推向哪边。 */
   escalation: 'reask' | 'person' | null
+  /**
+   * R-13: the hold's qualification, derived server-side from the recorded asks — what backs "still
+   * open", with its basis. Optional in the client type because a rolling deploy can meet an older
+   * server payload; absent is rendered as "unknown", never as "no qualification on record".
+   *
+   * R-13：这份持有的资格，由服务端从已记录在案的询问推出 —— 行的「仍在持有」凭什么叫它继续，以及依据。
+   * 客户端类型里可选：滚动发布时可能遇到旧服务端载荷；缺席渲染成「未知」，绝不渲染成「无资格记录」。
+   */
+  qualification?: ClaimQualification
+}
+
+/** R-13: one recorded continuation of a hold. / R-13：一次记录在案的「继续持有」。 */
+export interface ClaimQualificationEvent {
+  kind: 'reask-unknown' | 'weak-reading'
+  lookupId: number
+  at: string
+  /** Who asked — a person's id, or the sweep's `system:` principal. / 谁问的。 */
+  by: string
+  automatic: boolean
+  /** 1-based position among every reading of this attempt. / 本次尝试中的第几次。 */
+  attempt: number
+  conclusion: 'executed' | 'not_executed' | 'unknown'
+  basis: 'current_state' | 'receipt' | 'unknown'
+  reason: string | null
+}
+
+/** R-13: the derived qualification report the in-flight row carries. / R-13：在途行携带的资格报告。 */
+export interface ClaimQualification {
+  latest: ClaimQualificationEvent | null
+  /** The latest qualification still stands at read time. / 最新资格此刻是否仍成立。 */
+  fresh: boolean
+  /** When it stops standing; `null` when there is no qualification. / 何时失效。 */
+  freshUntil: string | null
+  escalation: {
+    /** When the decision bound was crossed; `null` when the row has not escalated. / 越限时刻。 */
+    at: string | null
+    /** The qualification that stood at that instant; `null` when none did. / 那一刻撑着它的资格。 */
+    restedOn: { lookupId: number; at: string; fresh: boolean } | null
+  }
 }
 
 /** AW-16 F-63：释放滞留占位的裁决结果（按种类报，不压成一句「失败」） */

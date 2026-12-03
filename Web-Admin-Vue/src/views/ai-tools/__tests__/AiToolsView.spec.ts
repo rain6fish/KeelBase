@@ -79,6 +79,8 @@ const AppTableStub = defineComponent({
     '<div class="cell-target-status"><slot name="item.targetStatus" :item="item" /></div>' +
     // R-5 两只时钟（决策年龄 / 读数新鲜度）：断言要读得到行上真正渲染的那两句话
     '<div class="cell-clocks"><slot name="item.clocks" :item="item" /></div>' +
+    // R-13：资格格（最近一次继续 + 是否仍成立 + 越限时的依据）
+    '<div class="cell-qualification"><slot name="item.qualification" :item="item" /></div>' +
     '</div>' +
     '</template></div>',
 })
@@ -329,6 +331,76 @@ describe('AiToolsView', () => {
     const readingStaleOnly = wrapper.findAll('.in-flight-claims .row-stub')
     expect(readingStaleOnly).toHaveLength(1)
     expect(readingStaleOnly[0].attributes('data-id')).toBe('22')
+  })
+
+  /**
+   * R-13 / F-149: the row's "still open" must name the latest recorded continuation and its basis,
+   * and — once the decision bound was crossed — whether a qualification stood then. "No qualification
+   * on record" and "the payload predates the field" are different readings and are rendered as such.
+   *
+   * R-13 / F-149：行的「仍在持有」必须点名最近一次记录在案的继续及依据；越过决策上限后还要说那一刻
+   * 有没有资格撑着。「无资格记录」与「旧载荷没有这个字段」是两个读数，渲染也不同。
+   */
+  it('R-13：资格格显示最近一次继续、是否仍成立、越限时的依据；缺字段渲染「—」', async () => {
+    toolsMock.mockResolvedValue([tool])
+    effectsMock.mockResolvedValue({ total: 0, page: 1, limit: 20, items: [] })
+    const base = {
+      userId: '7', toolName: 'proxy_send', argsHash: 'h', status: 'claimed',
+      claimedAt: '2026-11-04T00:00:00Z', ageMinutes: 1700, stale: true, attempts: 1,
+      agentId: null, conversationId: null, runId: null, authorizationRef: null,
+      decidedRole: 'unknown', policyRevision: 'unknown', decisionState: 'awaiting_decision',
+    }
+    inFlightMock.mockResolvedValue({
+      ...emptyClaims,
+      items: [
+        {
+          ...base, id: 31,
+          qualification: {
+            latest: { kind: 'reask-unknown', lookupId: 40, at: '2026-11-05T01:00:00Z', by: 'system:sweep', automatic: true, attempt: 1, conclusion: 'unknown', basis: 'unknown', reason: 'timeout' },
+            fresh: true,
+            freshUntil: '2026-11-05T07:00:00Z',
+            escalation: { at: null, restedOn: null },
+          },
+        },
+        {
+          ...base, id: 32,
+          qualification: {
+            latest: { kind: 'weak-reading', lookupId: 41, at: '2026-11-01T00:00:00Z', by: 'admin-1', automatic: false, attempt: 2, conclusion: 'not_executed', basis: 'current_state', reason: null },
+            fresh: false,
+            freshUntil: '2026-11-02T00:00:00Z',
+            escalation: { at: '2026-12-02T00:00:00Z', restedOn: { lookupId: 41, at: '2026-11-01T00:00:00Z', fresh: false } },
+          },
+        },
+        {
+          ...base, id: 33,
+          qualification: { latest: null, fresh: false, freshUntil: null, escalation: { at: '2026-12-02T00:00:00Z', restedOn: null } },
+        },
+        // 旧服务端载荷：没有 qualification 字段 ⇒ 「—」，不是「无资格记录」
+        { ...base, id: 34 },
+      ],
+      total: 4,
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const rows = wrapper.findAll('.in-flight-claims .row-stub')
+    // 第 1 行：自动重问的 unknown，带询问人与次数，仍成立
+    expect(rows[0].find('.cell-qualification').text()).toContain('重问答未知')
+    expect(rows[0].find('.cell-qualification').text()).toContain('system:sweep')
+    expect(rows[0].find('.cell-qualification').text()).toContain('第 1 次')
+    expect(rows[0].find('.cell-qualification').text()).toContain('仍成立至')
+    // 第 2 行：弱读数留滞、已失效，越限时那份资格也已过期
+    expect(rows[1].find('.cell-qualification').text()).toContain('弱读数留滞')
+    expect(rows[1].find('.cell-qualification').text()).toContain('admin-1')
+    expect(rows[1].find('.cell-qualification').text()).toContain('已失效')
+    expect(rows[1].find('.cell-qualification').text()).toContain('越限时读数 #41 已失效')
+    // 第 3 行：从没问过 ⇒ 无资格记录；越限时明说没有资格撑着
+    expect(rows[2].find('.cell-qualification').text()).toContain('无资格记录')
+    expect(rows[2].find('.cell-qualification').text()).toContain('越限时没有任何资格支撑')
+    // 第 4 行：旧载荷 ⇒ 「—」，不得冒充「无资格记录」
+    expect(rows[3].find('.cell-qualification').text()).toContain('—')
+    expect(rows[3].find('.cell-qualification').text()).not.toContain('无资格记录')
   })
 
   /**
