@@ -298,6 +298,16 @@ describe('R4ApprovalService（R4 双人审批域）', () => {
       const callRow = entries.find((e) => e.action === 'tool_call');
       expect(callRow).toMatchObject({ userId: '1', username: 'operator-li' });
       expect(String(callRow?.errorMessage)).toContain('approver-zhao (#9)');
+      // R-8 / F-146: «whose action» and «who approved» are the two facts. Neither row may answer
+      // «who executed»: the executor is the service callback that submitted this, and `userId` /
+      // `approverId` are not it — so `agentId` (the console's 执行方) stays empty on both, instead
+      // of being filled from either person.
+      // R-8 / F-146：「谁的动作」与「谁批的」才是这两行的事实。两行都不得回答「谁执行的」：执行方是
+      // 提交这次动作的服务回调，`userId` / `approverId` 都不是它 —— 故两行的 `agentId`（控制台里的
+      // 执行方）都留空，而不是拿这两个人中的任何一个去填。
+      expect(decisionRow?.agentId).toBeUndefined();
+      expect(callRow?.agentId).toBeUndefined();
+      expect(callRow?.userId).not.toBe('9');
     });
 
     it('第二人拒绝：同样落审计行（declined），且不执行工具', async () => {

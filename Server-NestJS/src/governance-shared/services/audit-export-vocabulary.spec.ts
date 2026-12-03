@@ -6,6 +6,7 @@ import {
   objectTypeOptions,
   productActionLabel,
   productAuthorizationLabel,
+  productConfirmationResultLabel,
   productInitiatorLabel,
   productObjectCell,
   productObjectLabel,
@@ -69,6 +70,32 @@ describe('audit export vocabulary', () => {
     expect(productActionLabel('create_event', 'claim_release')).toBe('Write-hold release');
     expect(productActionLabel('create_event', 'effect_revoke')).toBe('Undo of an AI write');
     expect(productActionLabel('create_event', 'audit_review')).toBe('Audit review receipt');
+    // R-8 / F-146: an approval is a decision about `create_event`, not that tool being run — with
+    // the tool label here, a click on «approve» exported as `Create event / Executed / <approver>`.
+    // R-8 / F-146：一次批准是关于 `create_event` 的决定，不是那个工具在跑 —— 这里印工具标签时，
+    // 一次「批准」点击会导出成 `Create event / Executed / <批准人>`。
+    expect(productActionLabel('create_event', 'tool_confirmation')).toBe('Approval decision');
+  });
+
+  it('an approval decision’s Result says how the decision ended (R-8 / F-146)', () => {
+    expect(productConfirmationResultLabel('approved')).toBe('Approved');
+    expect(productConfirmationResultLabel('declined')).toBe('Declined');
+    expect(productConfirmationResultLabel('pending')).toBe('Awaiting a decision');
+    // A retry row is not an outcome; it must not borrow a later row's word.
+    // 重试行不是结局；不得借用后面那一行的词。
+    expect(productConfirmationResultLabel('attempted')).toBe('Result unknown');
+    // `timeout` keeps the shared derivation: «Not executed» is the fact, and it is already pinned on
+    // the export side.
+    // `timeout` 沿用共享推导：「Not executed」就是那个事实，导出侧已有测试钉住。
+    expect(productConfirmationResultLabel('timeout')).toBeNull();
+    expect(productConfirmationResultLabel(null)).toBeNull();
+    expect(
+      scanForInternalNames(
+        ['approved', 'declined', 'pending', 'attempted'].map(
+          (o) => productConfirmationResultLabel(o) as string,
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('every explanation state has a product word', () => {
@@ -247,6 +274,38 @@ describe('audit export vocabulary', () => {
     expect(
       productInitiatorLabel({ username: 'alice', userId: '7', action: 'tool_confirmation' }),
     ).toBe('alice (through the AI assistant)');
+  });
+
+  /**
+   * R-8's third instance (F-146): the governance console submits an approved action through a service
+   * callback. That channel is not «automated» — a person asked for the action and another person
+   * approved it; only the submission was mechanical. The cell must keep naming the person whose
+   * action it is, and must never read the channel or an id as «who executed it».
+   *
+   * R-8 的第三个实例（F-146）：治理台经服务回调提交一次已批准的动作。那个频道不是「自动」—— 一个人
+   * 要求了这个动作、另一个人批准了它，只有提交是机械的。该格必须继续点名那个「动作属于他」的人，且绝不
+   * 把频道或某个 id 读成「谁执行的」。
+   */
+  it('initiator: a service-callback channel keeps the person, it is not «Automated»', () => {
+    expect(
+      productInitiatorLabel({
+        username: 'operator-li',
+        userId: '1',
+        action: 'tool_call',
+        source: 'governance-callback',
+      }),
+    ).toBe('operator-li (through the AI assistant)');
+    // The approver's own decision row names them — as the decider, from their id and snapshot — and
+    // the channel changes neither.
+    // 批准人自己那条裁决行点名的是他 —— 作为裁决者，来自他的 id 与快照 —— 频道两边都不改。
+    expect(
+      productInitiatorLabel({
+        username: 'approver-zhao',
+        userId: '9',
+        action: 'tool_confirmation',
+        source: 'governance-callback',
+      }),
+    ).toBe('approver-zhao (through the AI assistant)');
   });
 
   it('the picker and the CSV name the same object the same way', () => {
