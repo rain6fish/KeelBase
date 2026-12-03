@@ -6,6 +6,7 @@ import {
   objectTypeOptions,
   productActionLabel,
   productAuthorizationLabel,
+  productConfirmationResultLabel,
   productInitiatorLabel,
   productObjectCell,
   productObjectLabel,
@@ -69,6 +70,32 @@ describe('audit export vocabulary', () => {
     expect(productActionLabel('create_event', 'claim_release')).toBe('Write-hold release');
     expect(productActionLabel('create_event', 'effect_revoke')).toBe('Undo of an AI write');
     expect(productActionLabel('create_event', 'audit_review')).toBe('Audit review receipt');
+    // R-8 / F-146: an approval is a decision about `create_event`, not that tool being run — with
+    // the tool label here, a click on «approve» exported as `Create event / Executed / <approver>`.
+    // R-8 / F-146：一次批准是关于 `create_event` 的决定，不是那个工具在跑 —— 这里印工具标签时，
+    // 一次「批准」点击会导出成 `Create event / Executed / <批准人>`。
+    expect(productActionLabel('create_event', 'tool_confirmation')).toBe('Approval decision');
+  });
+
+  it('an approval decision’s Result says how the decision ended (R-8 / F-146)', () => {
+    expect(productConfirmationResultLabel('approved')).toBe('Approved');
+    expect(productConfirmationResultLabel('declined')).toBe('Declined');
+    expect(productConfirmationResultLabel('pending')).toBe('Awaiting a decision');
+    // A retry row is not an outcome; it must not borrow a later row's word.
+    // 重试行不是结局；不得借用后面那一行的词。
+    expect(productConfirmationResultLabel('attempted')).toBe('Result unknown');
+    // `timeout` keeps the shared derivation: «Not executed» is the fact, and it is already pinned on
+    // the export side.
+    // `timeout` 沿用共享推导：「Not executed」就是那个事实，导出侧已有测试钉住。
+    expect(productConfirmationResultLabel('timeout')).toBeNull();
+    expect(productConfirmationResultLabel(null)).toBeNull();
+    expect(
+      scanForInternalNames(
+        ['approved', 'declined', 'pending', 'attempted'].map(
+          (o) => productConfirmationResultLabel(o) as string,
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('every explanation state has a product word', () => {

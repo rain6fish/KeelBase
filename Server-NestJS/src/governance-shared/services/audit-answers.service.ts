@@ -19,6 +19,7 @@ import {
   ANSWER_HEADERS,
   productActionLabel,
   productAuthorizationLabel,
+  productConfirmationResultLabel,
   productInitiatorLabel,
   productObjectCell,
   productObjectLabel,
@@ -278,10 +279,19 @@ export class AuditAnswersService {
     // cannot have "newest" read as "now".
     // F-147：与 Time 列同一时刻，在结果格内重复一次，使被单独复制的那一格不会把「最新」读成「现在」。
     const decidedAt = formatUtc(row.createdAt);
+    // A confirmation row is a decision, so its Result cell says how the decision ended. `null` keeps
+    // the shared derivation for the cases that have no decision word — an expired window answers
+    // «Not executed», which is the fact worth keeping.
+    // 确认行是一次决定，故结果格说决定是怎么收场的。`null` 沿用共享推导，覆盖没有决定词的那些情形
+    // —— 窗口到期答「Not executed」，那个事实要留着。
+    const confirmationResult =
+      row.action === 'tool_confirmation'
+        ? productConfirmationResultLabel(row.outcome)
+        : null;
     return [
       decidedAt,
       productActionLabel(row.tool, row.action),
-      productResultCell(state, reading, reading ? decidedAt : undefined),
+      confirmationResult ?? productResultCell(state, reading, reading ? decidedAt : undefined),
       productObjectCell(effect ? { resultType: effect.resultType, resultId: effect.resultId } : null),
       productAuthorizationLabel({
         confirmation: confirmation

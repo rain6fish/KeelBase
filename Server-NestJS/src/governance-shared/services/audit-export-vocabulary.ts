@@ -119,16 +119,25 @@ const GENERIC_ACTION = 'AI action';
 /**
  * Actions whose row carries a `tool` **for filtering**, but whose Action cell is the action itself:
  * the row records a decision or an undo, not a call of that tool. `claim_release` says a hold was
- * released (or that the release was refused); `effect_revoke` says an effect was undone. Printing
- * the tool's label there answered "which tool" to a reader asking "what happened" — a refused
- * release exported as `Create event / Executed` (R-4 note §1.7).
+ * released (or that the release was refused); `effect_revoke` says an effect was undone;
+ * `tool_confirmation` says a decision was made about the tool. Printing the tool's label there
+ * answered "which tool" to a reader asking "what happened" — a refused release exported as
+ * `Create event / Executed` (R-4 note §1.7), and an approver's click exported as `Create event /
+ * Executed / <approver>` (R-8 / F-146), which reads as that person having run the business action.
  *
  * 这些动作的行会带 `tool` 供筛选，但动作列回答的是**动作本身**：行记录的是决定或撤销，不是对该
  * 工具的一次调用。`claim_release` 说的是占位被释放（或释放被拒）；`effect_revoke` 说的是副作用
- * 被撤销。此处显示工具标签，等于对问「发生了什么」的读者回答「哪个工具」—— 一次被拒的释放因此
- * 被导出成 `Create event / Executed`（R-4 注记 §1.7）。
+ * 被撤销；`tool_confirmation` 说的是对那个工具做了一次裁决。此处显示工具标签，等于对问「发生了
+ * 什么」的读者回答「哪个工具」—— 一次被拒的释放因此被导出成 `Create event / Executed`（R-4 注记
+ * §1.7），一次批准点击则被导出成 `Create event / Executed / <批准人>`（R-8 / F-146），读起来像
+ * 那个人跑了这笔业务动作。
  */
-const ACTION_FIRST = new Set(['claim_release', 'effect_revoke', 'audit_review']);
+const ACTION_FIRST = new Set([
+  'claim_release',
+  'effect_revoke',
+  'audit_review',
+  'tool_confirmation',
+]);
 
 /**
  * The Action cell: the tool's business label when there is one and the action is a tool call, else
@@ -170,6 +179,37 @@ const RESULT_LABELS: Readonly<Record<ExplanationState, string>> = {
 
 export function productResultLabel(state: ExplanationState): string {
   return RESULT_LABELS[state] ?? 'Result unknown';
+}
+
+/**
+ * The Result cell for an approval decision. A `tool_confirmation` row records how a decision ended,
+ * not how a call of the tool named on it ended — the tool name is there for filtering only (the same
+ * split `ACTION_FIRST` makes for the Action cell). With the tool's label gone from the Action cell,
+ * the generic result words would still misread two cases: `Executed` on an approved decision ("the
+ * approval ran"?) and `Rejected` on a declined one ("the decision was rejected"). So the decision's
+ * own outcomes get their own words. `null` means «keep the shared derivation» — the expired window
+ * is that case, and it already answers «Not executed» (nothing ran), which is the fact a reader needs.
+ *
+ * 审批决定的「结果」格。`tool_confirmation` 行记录的是决定怎么收场，不是对它点名的那个工具的调用
+ * 怎么收场 —— 工具名只为筛选而带（与 `ACTION_FIRST` 对动作格做的同一切分）。动作格不再印工具标签
+ * 之后，通用结果词仍会误读两处：批准的决定读成 `Executed`（「这次批准执行了」？），拒绝的决定读成
+ * `Rejected`（「这次决定被拒了」）。故决定自己的结局用自己的一套词。`null` 表示「沿用共享推导」——
+ * 窗口到期即此例，那边已经答「Not executed」（什么都没跑），正是读者要的事实。
+ */
+const CONFIRMATION_RESULT_LABELS: Readonly<Record<string, string>> = {
+  approved: 'Approved',
+  declined: 'Declined',
+  pending: 'Awaiting a decision',
+  // A retry was requested and this row is not its outcome; saying «Executed» would name a later row's
+  // fact, and the later row may not exist yet.
+  // 一次重试被请求，而这一行不是它的结局；说「Executed」等于借用后面那一行的事实，而那一行此刻可能
+  // 还不存在。
+  attempted: 'Result unknown',
+};
+
+/** The decision's result word, or `null` when the shared derivation should answer (e.g. `timeout`). */
+export function productConfirmationResultLabel(outcome: string | null | undefined): string | null {
+  return outcome ? (CONFIRMATION_RESULT_LABELS[outcome] ?? null) : null;
 }
 
 /**

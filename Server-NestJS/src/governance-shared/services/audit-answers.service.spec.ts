@@ -221,10 +221,19 @@ describe('AuditAnswersService', () => {
     const decision = matrix.rows[0];
     const execution = matrix.rows[1];
 
+    // The decision row says it is a decision, and how it ended — not that the tool ran, and not
+    // that the approver ran it.
+    // 裁决行说的是「一次决定」以及它怎么收场 —— 不是工具跑了，也不是批准人跑了它。
+    expect(decision[1]).toBe('Approval decision');
+    expect(decision[2]).toBe('Approved');
     // The decision row records who approved — the approver, and never the operator.
     // 裁决行记谁批的 —— 是批准人，绝不是 operator。
     expect(decision[5]).toContain('approver-zhao');
     expect(decision[5]).not.toContain('operator-li');
+    // The execution row is still the tool call, by the operator.
+    // 执行行仍是那次工具调用，由 operator 发起。
+    expect(execution[1]).toBe('Create event');
+    expect(execution[2]).toBe('Executed');
     // The execution row records whose action ran and who approved it — and nothing about an executor.
     // 执行行记谁的动作、谁批准的 —— 关于执行方一个字都没有。
     expect(execution[5]).toBe('operator-li (through the AI assistant)');
@@ -270,7 +279,9 @@ describe('AuditAnswersService', () => {
 
     const matrix = await service.export({ limit: 500 }, undefined, reader);
 
+    expect(matrix.rows[0][1]).toBe('Approval decision');
     expect(matrix.rows[0][2]).toBe('Not executed');
+    expect(matrix.rows[1][1]).toBe('Create event');
     expect(matrix.rows[1][2]).toBe('Failed');
     expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
