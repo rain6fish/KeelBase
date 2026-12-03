@@ -10,7 +10,9 @@
  * server — and nothing in the artifact contradicted it.
  *
  * This module answers the missing question in one place, so the mint side (which records the
- * destination on the artifact) and the execution side (which verifies it) cannot drift.
+ * destination on the artifact) and the execution side (which verifies it) cannot drift. It lives in
+ * `governance-core` because the R-9 follow-up needs the same answer when it checks that a `dedup`
+ * declaration is about **this** target, and `governance-shared` may not import `src/ai` at runtime.
  *
  * 工具目的地 —— 「这个工具到底写到哪个系统」的单一源。
  *
@@ -20,8 +22,9 @@
  * 没有任何东西与它矛盾。
  *
  * 本模块在一处回答这个缺失的问题，使签发侧（把目的地记上 artifact）与执行侧（校验它）不会漂移。
+ * 它住在 `governance-core`，因为 R-9 后续在核对 `dedup` 声明是否关于**这个**目标时要用同一个答案，
+ * 而 `governance-shared` 在运行时不得 import `src/ai`。
  */
-import { AiTool } from '../interfaces/tool.interface';
 
 /** 外部 MCP 工具键前缀（形状 `mcp_<server>_<tool>`，见 `external-tool-provider.interface.ts`）。 */
 export const MCP_TOOL_PREFIX = 'mcp_';
@@ -53,7 +56,7 @@ export function mcpToolKey(server: string, tool: string): string {
  */
 export function resolveToolDestination(
   name: string,
-  tool?: Pick<AiTool, 'audience'>,
+  tool?: { audience?: string },
 ): string {
   const key = parseMcpToolKey(name);
   if (key) return `mcp:${key.server}`;

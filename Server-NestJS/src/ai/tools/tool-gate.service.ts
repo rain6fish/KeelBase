@@ -23,7 +23,7 @@ import {
   AuthorizationDeniedError,
   ToolRiskLevel,
 } from '../interfaces/tool.interface';
-import { resolveToolDestination } from './tool-destination';
+import { resolveToolDestination } from '../../governance-core/tool-destination';
 import { BusinessException } from '../../common/errors/business.exception';
 import type { DenialCause } from '../../common/errors/denial-guidance';
 import { MetricsService } from '../../metrics/metrics.service';

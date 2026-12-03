@@ -103,7 +103,7 @@ L5 Side-effect Governance ─ Confirmation / Idempotency / Revoke / Audit
   - 外部 MCP 工具按 readOnly 自动声明风险级（A2：readOnly→R1，非只读→R3）
 - **工具权限元数据（permissions）**：`featureFlag`（特性开关）、`adminOnly`（仅管理员）、`requiresConfirmation`。
 - **治理策略（GovernancePolicy）**：工具开关 + 角色白名单 + **可写字段域 / destination 白名单**（§7.2），**每次工具调用实时查库取角色**（角色降权立即生效）。
-- **工具目的地（destination）**：写落到哪个系统——外部 MCP 工具是其 server 名、B 路径代理工具是其声明 audience、其余为本地运行时。单一源解析（`src/ai/tools/tool-destination.ts`），签发与执行两侧共用，供 AUTHZ-1 的目的地绑定与 destination 白名单使用。
+- **工具目的地（destination）**：写落到哪个系统——外部 MCP 工具是其 server 名、B 路径代理工具是其声明 audience、其余为本地运行时。单一源解析（`src/governance-core/tool-destination.ts`），签发与执行两侧共用，供 AUTHZ-1 的目的地绑定与 destination 白名单使用。
 - **数据范围（user_scoped）**：每个工具调用携带认证用户，只能读/写本人（或同组织）的数据。
 - **拒绝检查清单（AuthorizationDeniedError.reasons）**：`risk_policy`（R5 阻断）/ `tool_enabled`（治理禁用）/ `role_allowed`（角色白名单）/ `feature_flag`（开关关闭）/ `admin_only` / `user_scoped` / `field_domain`（越出可写字段域）/ `field_bound`（超出声明界限，CONF-1）/ `destination_allowed`（目的地不在白名单）/ `destination_binding`（确认 artifact 绑定的目的地与当前不一致）——结构化失败原因进入决策轨迹与审计，前端可渲染「为何阻止」。
 

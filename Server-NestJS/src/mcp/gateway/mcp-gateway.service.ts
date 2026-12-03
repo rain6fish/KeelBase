@@ -10,7 +10,7 @@ import { AuditService } from '../../governance-shared/services/audit.service';
 import { ToolExposureService } from '../../ai/tools/tool-exposure.service';
 import { ExternalToolProvider, ExternalToolDef, ExternalToolCall } from '../../ai/external-tool-provider.interface';
 import { ToolRiskLevel, RISK_STRATEGY } from '../../ai/interfaces/tool.interface';
-import { MCP_TOOL_PREFIX, mcpToolKey, parseMcpToolKey } from '../../ai/tools/tool-destination';
+import { MCP_TOOL_PREFIX, mcpToolKey, parseMcpToolKey } from '../../governance-core/tool-destination';
 
 export interface McpServerConfig {
   name: string;
@@ -134,7 +134,7 @@ export class McpGatewayService implements ExternalToolProvider, OnModuleInit {
   }
 
   private _parseKey(name: string): { server: string; tool: string } | null {
-    // 键形状单一源在 ai 侧（`tool-destination.ts`）——目的地解析（AUTHZ-1）用的是同一份解析，
+    // 键形状单一源在 `governance-core/tool-destination.ts` ——目的地解析（AUTHZ-1）用的是同一份解析，
     // 两处各自写一个正则就会漂移成「同一个键、两种目的地」。
     return parseMcpToolKey(name);
   }

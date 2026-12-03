@@ -106,13 +106,17 @@ export function targetStatusBasisView(raw: unknown): TargetStatusLookupBasisView
  * A reading with no declared basis (`null`) is not stronger than a weak one — silence is not a
  * receipt either.
  *
- * The one thing that still licenses a retry on a weak reading is the target's **dedup guarantee**
- * (`dedup = yes` on the tool's capability declaration): an outbound write carries the ledger's
- * idempotency key, and a target that honours that key drops a repeat of the same logical call. `dedup`
- * is **not** a statement that the effect is idempotent — it is the target promising to drop duplicates
- * by key. `no` says it does not honour the key; `unknown` (and an absent declaration, which resolves to
- * `unknown`) says nobody told us, and is read exactly like `no`: silence cannot license a retry. No
- * tool declaration says an effect is idempotent, so that cannot be consulted or inferred.
+ * The one thing that still licenses a retry on a weak reading is the target's **dedup guarantee**:
+ * an outbound write carries the ledger's idempotency key, and a target that honours that key drops a
+ * repeat of the same logical call. Since R-9's follow-up (F-146/F-148) the guarantee must name the
+ * target it is about and a retention window that still covers the time since the write attempt; the
+ * caller passes the **effective** value from `resolveDedupDeclaration`, which resolves a bare `yes`,
+ * an unknown window, an expired one and a guarantee about another target all to `unknown`. `dedup`
+ * is **not** a statement that the effect is idempotent — it is the target promising to drop
+ * duplicates by key. `no` says it does not honour the key; `unknown` (and an absent declaration,
+ * which resolves to `unknown`) says nobody told us, and is read exactly like `no`: silence cannot
+ * license a retry. No tool declaration says an effect is idempotent, so that cannot be consulted or
+ * inferred.
  *
  * R-9：`not_executed` 的答案能否释放占位，让同一个键再执行一次？
  *
@@ -122,11 +126,13 @@ export function targetStatusBasisView(raw: unknown): TargetStatusLookupBasisView
  * **当前状态**读数回答的是另一个问题：「这个键现在不在」。记录之后可能被撤销或删除，故这份读数证明
  * 不了非幂等效果从未落地。没有声明种类的读数（`null`）也不比弱读数更强 —— 沉默不是一张收据。
  *
- * 弱读数下仍能授权重试的只有目标的**去重保证**（工具能力声明里的 `dedup = yes`）：出站写携带账本的
- * 幂等键，而遵守该键的目标会丢掉同一逻辑调用的重复。`dedup` **不是**「效果幂等」的声明 —— 它是目标
- * 承诺按键去重。`no` 表示目标不遵守该键；`unknown`（以及缺席声明解析出的 `unknown`）表示没人告诉过
- * 我们，按 `no` 一样读：沉默不能授权重试。没有任何工具声明说某个效果是幂等的，故那件事无从查询、
- * 也不得推断。
+ * 弱读数下仍能授权重试的只有目标的**去重保证**：出站写携带账本的幂等键，而遵守该键的目标会丢掉同一
+ * 逻辑调用的重复。自 R-9 后续（F-146/F-148）起，保证必须写明它关于哪个目标、并给出仍覆盖「自写尝试
+ * 起已过时长」的保留窗口；调用方传入的是 `resolveDedupDeclaration` 解析出的**生效**取值 —— 裸 `yes`、
+ * 未知窗口、已过期、以及关于另一个目标的保证，一律解析为 `unknown`。`dedup` **不是**「效果幂等」的
+ * 声明 —— 它是目标承诺按键去重。`no` 表示目标不遵守该键；`unknown`（以及缺席声明解析出的 `unknown`）
+ * 表示没人告诉过我们，按 `no` 一样读：沉默不能授权重试。没有任何工具声明说某个效果是幂等的，故那件事
+ * 无从查询、也不得推断。
  */
 export function notExecutedReleasesHold(
   basis: TargetStatusBasis | null,

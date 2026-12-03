@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { notExecutedReleasesHold } from './target-status';
-import { declaredDedup } from './tool-dedup';
+import { declaredDedup, resolveDedupDeclaration } from './tool-dedup';
 
 /**
  * R-9: the three `dedup` values, and what each licenses. This file pins the vocabulary itself; the
@@ -28,6 +28,79 @@ describe('R-9 dedup declaration', () => {
     expect(declaredDedup({ capabilities: {} })).toBe('unknown');
     expect(declaredDedup({ capabilities: { dedup: 'yes' } })).toBe('yes');
     expect(declaredDedup({ capabilities: { dedup: 'no' } })).toBe('no');
+    // A windowed declaration's verdict is `yes`; whether it licenses anything is a second question.
+    // 带窗口声明的判定词是 `yes`；它是否授权任何事是另一个问题。
+    expect(
+      declaredDedup({
+        capabilities: { dedup: { target: 'local', windowSeconds: 3600 } },
+      }),
+    ).toBe('yes');
+  });
+
+  /**
+   * F-146/F-148: the declaration says **what it is about** and **how long it lasts**. A `yes` outside
+   * its window, without a window, or about another target reads exactly like an unknown declaration.
+   *
+   * F-146/F-148：声明写明**它关于什么**与**它持续多久**。窗口之外、没有窗口、或关于另一个目标的
+   * `yes`，与未声明同读。
+   */
+  describe('resolveDedupDeclaration（目标 + 窗口）', () => {
+    const now = new Date('2026-12-03T12:00:00.000Z');
+    const written = (minutesAgo: number): Date =>
+      new Date(now.getTime() - minutesAgo * 60_000);
+    const tool = (dedup?: unknown, audience?: string) => ({
+      ...(audience ? { audience } : {}),
+      capabilities: dedup === undefined ? {} : { dedup },
+    });
+    const resolve = (dedup: unknown, minutesAgo: number, actual = 'local', audience?: string) =>
+      resolveDedupDeclaration(
+        tool(dedup, audience) as never,
+        actual,
+        written(minutesAgo),
+        now,
+      );
+
+    it('窗口内、目标一致 ⇒ effective yes', () => {
+      const r = resolve({ target: 'local', windowSeconds: 3600 }, 30);
+      expect(r.state).toBe('guarantee');
+      expect(r.effective).toBe('yes');
+      expect(r.declared).toBe('yes');
+      expect(r.target).toBe('local');
+      expect(r.windowSeconds).toBe(3600);
+    });
+
+    it('窗口外 ⇒ effective unknown（过期与未知同读）', () => {
+      const r = resolve({ target: 'local', windowSeconds: 3600 }, 61);
+      expect(r.state).toBe('window-expired');
+      expect(r.effective).toBe('unknown');
+    });
+
+    it('裸 yes（没有窗口）⇒ effective unknown', () => {
+      const r = resolve('yes', 1);
+      expect(r.state).toBe('window-missing');
+      expect(r.effective).toBe('unknown');
+    });
+
+    it('窗口值不可用（缺失 / 负数 / 非有限）⇒ effective unknown', () => {
+      for (const windowSeconds of [undefined, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+        const r = resolve({ target: 'local', windowSeconds }, 1);
+        expect(r.state).toBe('window-missing');
+        expect(r.effective).toBe('unknown');
+      }
+    });
+
+    it('声明目标与实际目标不符 ⇒ effective unknown', () => {
+      const r = resolve({ target: 'legacy-erp', windowSeconds: 86400 }, 1, 'contracts-api', 'contracts-api');
+      expect(r.state).toBe('target-mismatch');
+      expect(r.effective).toBe('unknown');
+    });
+
+    it('no / unknown / 缺席各自保留，且都不是 yes', () => {
+      expect(resolve('no', 1)).toMatchObject({ declared: 'no', effective: 'no', state: 'declared-no' });
+      expect(resolve('unknown', 1)).toMatchObject({ declared: 'unknown', effective: 'unknown' });
+      const absent = resolveDedupDeclaration(undefined, 'local', written(1), now);
+      expect(absent).toMatchObject({ declared: 'unknown', effective: 'unknown', state: 'undeclared' });
+    });
   });
 
   it('receipt 对任何声明都释放；弱读数只有 dedup=yes 才释放', () => {

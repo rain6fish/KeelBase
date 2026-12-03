@@ -13,7 +13,7 @@ import type { DenialCause } from '../../common/errors/denial-guidance';
 // governance reconcile path reads the same declaration and must not import this module at runtime.
 // R-9：解析规则（缺席 ⇒ `unknown`）单源在 governance-core，因为治理对账路径读同一份声明，且在运行时
 // 不得 import 本模块。
-import { declaredDedup } from '../../governance-core/tool-dedup';
+import { declaredDedup, type DedupDeclarationInput } from '../../governance-core/tool-dedup';
 
 /**
  * One human-readable line about a tool call, addressed to whichever renderer will show it.
@@ -252,8 +252,10 @@ export type ToolDeclaration = ToolAbortability;
  *   Nothing consumes this yet: the target-side cancel endpoint is not part of the proxy config, so a
  *   `yes` here licenses nothing until that channel exists.
  * - `dedup` — the target honours the `Idempotency-Key` it is sent, so re-sending the same logical
- *   call could be safe. Nothing consumes this yet either: the executor has no retry path for an
- *   unknown external outcome (the claim stays occupied), so a `yes` does not license a retry today.
+ *   call could be safe. A bare `yes` is a promise with no horizon and licenses nothing: since
+ *   R-9's follow-up (F-146/F-148) the release check needs `{ target, windowSeconds }` — the target
+ *   the guarantee is about and how long it retains keys — and an unknown or expired window reads
+ *   like `unknown`.
  *
  * 工具对其**目标**的声明（AW-19）。缺席的字段读作 `unknown`。
  *
@@ -261,13 +263,14 @@ export type ToolDeclaration = ToolAbortability;
  *   对账去问；`no` 与 `unknown` 都不问。
  * - `cancellation` —— 存在取消通道，在途调用因此可以**被要求**停下。目前无消费方：代理配置里没有
  *   目标侧的取消端点，通道存在之前 `yes` 不授权任何事。
- * - `dedup` —— 目标遵守收到的 `Idempotency-Key`，故重发同一逻辑调用可能安全。同样无消费方：执行器对
- *   结局未知的外部调用**没有重试路径**（占位保持占用），故今天 `yes` 也不授权重试。
+ * - `dedup` —— 目标遵守收到的 `Idempotency-Key`，故重发同一逻辑调用可能安全。裸 `yes` 是没有期限的
+ *   承诺，不授权任何事：自 R-9 后续（F-146/F-148）起，释放判定需要 `{ target, windowSeconds }` ——
+ *   保证关于哪个目标、保留多久 —— 而未知或已过期的窗口与 `unknown` 同读。
  */
 export interface ToolCapabilityDeclarations {
   statusLookup?: ToolDeclaration;
   cancellation?: ToolDeclaration;
-  dedup?: ToolDeclaration;
+  dedup?: DedupDeclarationInput;
 }
 
 /** The same three declarations, resolved — every field present, undeclared ones as `unknown`. */
@@ -333,7 +336,7 @@ export interface AiTool {
    * 工具的目的地标识（授权时的约束面，AUTHZ-1）：写落到哪个系统。缺省 = 本地运行时（`local`）。
    * B 路径 ProxyTool 声明目标系统 audience（取自 Settings `ai_proxy_tools.audience`）；
    * 外部 MCP 工具的目的地由工具名键 `mcp_<server>_<tool>` 承载，不需在此声明。
-   * 确认 artifact 在签发时记下它、在执行时拿它与当前目的地比对 → 跨目标复用被拒（见 `tools/tool-destination.ts`）。
+   * 确认 artifact 在签发时记下它、在执行时拿它与当前目的地比对 → 跨目标复用被拒（见 `governance-core/tool-destination.ts`）。
    * 仅服务端关切，不暴露给 LLM。
    */
   readonly audience?: string;

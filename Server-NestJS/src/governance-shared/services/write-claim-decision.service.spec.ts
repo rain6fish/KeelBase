@@ -1004,7 +1004,14 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
         queryPath: '/actions/status',
         queriedAt: '2026-11-27T02:00:00.000Z',
         basis: 'current_state',
-        dedup: 'unknown',
+        dedup: {
+          declared: 'unknown',
+          effective: 'unknown',
+          state: 'undeclared',
+          actualTarget: 'local',
+          target: null,
+          windowSeconds: null,
+        },
       },
       true,
     );

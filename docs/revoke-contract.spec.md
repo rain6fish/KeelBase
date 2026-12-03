@@ -580,12 +580,15 @@ ARC-6 对「缺失集合已变」的处理同一条规则。**不回填**：引�
 action key was never accepted — so it releases the hold on **any** effect. A **current-state** reading
 (`basis=current_state`) says only "not there now"; a record can be reversed or deleted later, so it
 cannot show that a non-idempotent effect never ran. A reading whose basis was not declared is not
-stronger: silence is not a receipt. Those weak readings release only when the tool declares
-`dedup: yes` — the target honours the `Idempotency-Key` the outbound write carries, so a repeat of the
-same logical call would be dropped. `dedup: no`, `dedup: unknown` and an absent declaration all read
-as "no guarantee", because silence cannot license a retry; `dedup` describes the **target dropping a
-repeated key**, not the effect being idempotent, and no declaration says the latter, so it is never
-inferred. When a weak reading cannot release, the hold stays `claimed` (its key stays occupied and the
+stronger: silence is not a receipt. Those weak readings release only when the tool declares a
+`dedup` guarantee that is **about this target** and **still inside its retention window** — the
+target honours the `Idempotency-Key` the outbound write carries, so a repeat of the same logical call
+would be dropped. Since F-146/F-148 the declaration must say `{ target, windowSeconds }`; a bare
+`yes`, an unknown window, an expired one, and a guarantee about another target all read as
+`unknown`, never as a soft yes. `dedup: no`, `dedup: unknown` and an absent declaration read as
+"no guarantee" too, because silence cannot license a retry; `dedup` describes the **target dropping
+a repeated key**, not the effect being idempotent, and no declaration says the latter, so it is
+never inferred. When a weak reading cannot release, the hold stays `claimed` (its key stays occupied and the
 same call is not retried) and the decision is still recorded: one `claim_release` row opening
 `release refused (weak_reading)`, naming the reading that could not release it — who asked, by which
 query, when it was recorded, its conclusion and its basis — together with the earlier readings on
@@ -751,8 +754,10 @@ reading and never moves the row — while freshness only filters and badges.
 **`not_executed` 只有在读数足以授权重试时才释放（R-9）。** **收据**（`basis=receipt`）回答的正是
 释放本身要问的问题 —— 目标自己的受理记录说这个 action key 从未被接受 —— 故它对**任何**效果都释放
 占位。**当前状态**读数（`basis=current_state`）只说了「现在不在」；记录之后可能被撤销或删除，故它
-证明不了非幂等效果从未落地。未声明种类的读数也不更强：沉默不是收据。这类弱读数只有在工具声明
-`dedup: yes` 时才释放 —— 目标遵守出站写携带的 `Idempotency-Key`，同一逻辑调用的重复会被丢掉。
+证明不了非幂等效果从未落地。未声明种类的读数也不更强：沉默不是收据。这类弱读数只有在工具声明了
+**关于这个目标**、且**仍在保留窗口内**的 `dedup` 保证时才释放 —— 目标遵守出站写携带的
+`Idempotency-Key`，同一逻辑调用的重复会被丢掉。自 F-146/F-148 起声明须写 `{ target, windowSeconds }`；
+裸 `yes`、未知窗口、已过期、以及关于另一个目标的保证，一律读作 `unknown`，绝不当作软性 yes。
 `dedup: no`、`dedup: unknown` 与缺席声明一律读作「没有保证」，因为沉默不能授权重试；`dedup` 说的是
 **目标丢掉重复的键**，不是效果幂等，而没有任何声明说后者，故绝不推断。弱读数不能释放时，占位保持
 `claimed`（键仍被占住，同一次调用不会被重试），而决定照样记下：一条以
