@@ -1202,6 +1202,17 @@ const zh = {
   inFlightEscalatePerson: '该由人裁',
   inFlightEscalationAll: '全部升级',
   inFlightReadingStaleOnly: '只看读数陈旧',
+  // R-13：资格 —— 行的「仍在持有」凭什么继续，从记录在案的询问推出
+  inFlightQualification: '资格',
+  inFlightQualificationKindReask: '重问答未知',
+  inFlightQualificationKindWeak: '弱读数留滞',
+  inFlightQualificationLine: '{kind} · {by} · 第 {attempt} 次 · 依据 {basis}',
+  inFlightQualificationFresh: '仍成立至 {until}',
+  inFlightQualificationLapsed: '{until} 已失效',
+  inFlightQualificationNone: '无资格记录',
+  inFlightEscalationBasisFresh: '越限时由读数 #{id} 支撑（仍成立）',
+  inFlightEscalationBasisLapsed: '越限时读数 #{id} 已失效',
+  inFlightEscalationBasisNone: '越限时没有任何资格支撑',
   // AW-15：判定依据两列；服务端对缺失列报 unknown
   inFlightDecidedRole: '判定角色',
   inFlightPolicyRevision: '策略版本',

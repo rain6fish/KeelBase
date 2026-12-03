@@ -1202,6 +1202,17 @@ const en: ZhDict = {
   inFlightEscalatePerson: 'Needs a person',
   inFlightEscalationAll: 'Any escalation',
   inFlightReadingStaleOnly: 'Stale reading only',
+  // R-13: the hold's qualification — what backs "still open", derived from the recorded asks
+  inFlightQualification: 'Qualification',
+  inFlightQualificationKindReask: 'Re-ask answered unknown',
+  inFlightQualificationKindWeak: 'Weak reading held it',
+  inFlightQualificationLine: '{kind} · by {by} · attempt {attempt} · basis {basis}',
+  inFlightQualificationFresh: 'Stands until {until}',
+  inFlightQualificationLapsed: 'Lapsed at {until}',
+  inFlightQualificationNone: 'No qualification on record',
+  inFlightEscalationBasisFresh: 'At the bound, reading #{id} still stood',
+  inFlightEscalationBasisLapsed: 'At the bound, reading #{id} had lapsed',
+  inFlightEscalationBasisNone: 'At the bound, no qualification backed it',
   // AW-15: the decision basis; the server says unknown when the column is missing
   inFlightDecidedRole: 'Decided role',
   inFlightPolicyRevision: 'Policy revision',

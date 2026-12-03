@@ -26,6 +26,10 @@ import {
   type ClaimEscalation,
 } from '../../governance-core/claim-clocks';
 import {
+  deriveClaimQualification,
+  type ClaimQualification,
+} from '../../governance-core/claim-qualification';
+import {
   auditScopeSql,
   resolveAuditReaderScope,
   type AuditReaderContext,
@@ -315,17 +319,30 @@ export class WriteClaimQueryService {
   }
 
   /**
-   * Latest lookup and attempt count per claim key, in one round trip. `DESC` + first-wins = newest per
-   * key; the same rows give the count. The count includes manual reconciles — the automatic budget is
-   * one number, and this is the number the sweep reads.
+   * Latest lookup, every lookup, and attempt count per claim key, in one round trip. `DESC` +
+   * first-wins = newest per key; the same rows give the count and the history. The count includes
+   * manual reconciles — the automatic budget is one number, and this is the number the sweep reads.
    *
-   * 每个键的最近一次查询与询问次数，一次往返取回。`DESC` + 先到者胜 = 每键最新；同一批行顺带给出次数。
-   * 次数含人工对账 —— 自动预算只有一个数，而这就是清扫读的那个数。
+   * R-13: the history is kept (not just the newest) because a qualification is derived from the asks
+   * — in particular, **which** qualification stood at the instant the decision bound was crossed. That
+   * instant is per row and lies inside the already-fetched set, so keeping the arrays costs no second
+   * query.
+   *
+   * 每个键的最近一次查询、全部查询与次数，一次往返取回。`DESC` + 先到者胜 = 每键最新；同一批行顺带
+   * 给出次数与历史。次数含人工对账 —— 自动预算只有一个数，而这就是清扫读的那个数。
+   *
+   * R-13：历史被保留下来（不只是最新一条），因为资格是从询问推出的 —— 尤其是「越限那一刻是哪一份资格
+   * 在撑」。那个时刻逐行不同、且落在已经取回的这一批里，故保留数组不多发一次查询。
    */
   private async lookupStats(
     keys: string[],
-  ): Promise<Map<string, { count: number; latest: TargetStatusLookupRow }>> {
-    const stats = new Map<string, { count: number; latest: TargetStatusLookupRow }>();
+  ): Promise<
+    Map<string, { count: number; latest: TargetStatusLookupRow; readings: TargetStatusLookupRow[] }>
+  > {
+    const stats = new Map<
+      string,
+      { count: number; latest: TargetStatusLookupRow; readings: TargetStatusLookupRow[] }
+    >();
     const unique = [...new Set(keys)];
     if (unique.length === 0) return stats;
     const rows = await this.lookupsRepo.find({
@@ -334,8 +351,12 @@ export class WriteClaimQueryService {
     });
     for (const row of rows) {
       const entry = stats.get(row.idempotencyKey);
-      if (entry) entry.count++;
-      else stats.set(row.idempotencyKey, { count: 1, latest: row });
+      if (entry) {
+        entry.count++;
+        entry.readings.push(row);
+      } else {
+        stats.set(row.idempotencyKey, { count: 1, latest: row, readings: [row] });
+      }
     }
     return stats;
   }
@@ -361,7 +382,9 @@ export class WriteClaimQueryService {
     now: Date,
     thresholdMinutes: number,
     reconcilable: boolean,
-    lookups: { count: number; latest: TargetStatusLookupRow } | undefined,
+    lookups:
+      | { count: number; latest: TargetStatusLookupRow; readings: TargetStatusLookupRow[] }
+      | undefined,
     plan: ClaimReconcilePlan,
     decisionBoundMinutes: number,
   ): InFlightClaimRow {
@@ -399,6 +422,32 @@ export class WriteClaimQueryService {
       windowMinutes: thresholdMinutes,
       freshnessDueAt: eligible && !schedule.stopped ? schedule.nextDueAt : null,
       decisionBoundMinutes,
+      now,
+    });
+    // R-13 / F-149: what backs this hold, derived from the asks already on record. The escalation
+    // instant comes from the decision clock's own start (`decisionPendingSince`), so the module keeps
+    // no second decision clock; `escalationAt` is supplied only once the bound has been crossed —
+    // exactly when there is an escalation to explain.
+    //
+    // R-13 / F-149：支撑这份持有的是什么，从已记录在案的询问推出。升级时刻取自决策钟自己的起点
+    //（`decisionPendingSince`），故模块不养第二只决策钟；`escalationAt` 只在越限后给出 —— 那正是有
+    // 一次升级需要解释的时候。
+    const escalationAt =
+      clocks.decisionOverdue && clocks.decisionPendingSince
+        ? new Date(clocks.decisionPendingSince.getTime() + decisionBoundMinutes * 60_000)
+        : null;
+    const qualification = deriveClaimQualification({
+      claimedAt: c.claimedAt,
+      plan,
+      readings: (lookups?.readings ?? []).map((l) => ({
+        id: l.id,
+        at: l.at,
+        conclusion: l.conclusion,
+        reason: l.reason ?? null,
+        basis: l.basis ?? null,
+        lookedUpBy: l.lookedUpBy,
+      })),
+      escalationAt,
       now,
     });
     return {
@@ -447,6 +496,11 @@ export class WriteClaimQueryService {
       decisionAgeMinutes: clocks.decisionAgeMinutes,
       decisionOverdue: clocks.decisionOverdue,
       escalation: clocks.escalation,
+      // R-13: the latest recorded continuation (with who asked and on what basis), whether it still
+      // stands, and — once the bound was crossed — which qualification supported that escalation.
+      // R-13：最近一次记录在案的继续（谁问的、凭什么），它此刻是否仍成立，以及越限时是哪一份资格
+      // 撑着那次升级。
+      qualification,
     };
   }
 
@@ -592,6 +646,17 @@ export interface InFlightClaimRow {
    *（两只钟都未到期）。**没有**释放取值：未知时钟得不出任何结论。
    */
   escalation: ClaimEscalation | null;
+  /**
+   * R-13: the hold's qualification, derived from the recorded asks — the latest continuation with
+   * who asked and on what basis, whether it still stands (`fresh` / `freshUntil`), and, once the
+   * decision bound was crossed, the qualification that stood at that instant (`escalation.restedOn`,
+   * `null` when there was none). "Still open" is read from this, not from the row having not changed.
+   *
+   * R-13：这份持有的资格，从记录在案的询问推出 —— 最近一次继续（谁问的、凭什么）、它是否仍成立
+   *（`fresh` / `freshUntil`），以及越过决策上限时那一刻撑着它的资格（`escalation.restedOn`，没有则
+   *  `null`）。行的「仍在持有」读自这里，而不是读自「行还没变」。
+   */
+  qualification: ClaimQualification;
 }
 
 /** One recorded attempt to ask the target whether a write happened (AW-17). / 一次目标状态查询的读数。 */
