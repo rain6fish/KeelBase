@@ -26,7 +26,14 @@
 
 import { TOOL_METADATA } from './tool-metadata';
 import type { ExplanationState } from './audit-explanation-state';
-import type { TargetStatusLookupBasisView } from '../../governance-core/target-status';
+import type {
+  TargetStatusBasis,
+  TargetStatusLookupBasisView,
+} from '../../governance-core/target-status';
+import {
+  eventAReleaseReliedOn,
+  TARGET_EVENT,
+} from '../../governance-core/target-event-provenance';
 
 /**
  * `ai_tool_side_effects.result_type` → the business noun a reader uses. Ordered for the console's
@@ -270,13 +277,22 @@ export function productResultCell(
         ? 'a receipt reading'
         : null;
   if (kind === null) {
+    // R-12: an undeclared kind proves neither event — say so instead of leaving it to be inferred.
+    // R-12：没有声明的种类两个事件都证明不了 —— 明写出来，而不是留给读者去推。
     return reading.askUnrecorded
-      ? `${word} — the newest recorded reading at the decision${decided}: kind was not recorded${askMissing}`
-      : `${word} — the newest reading at the decision${decided}: kind was not recorded`;
+      ? `${word} — the newest recorded reading at the decision${decided}: kind was not recorded${askMissing}; no event is proven`
+      : `${word} — the newest reading at the decision${decided}: kind was not recorded; no event is proven`;
   }
+  // R-12: name the event the release rested on. Only a receipt proves acceptance; only a
+  // current-state snapshot proves application (F-146 / F-148).
+  // R-12：点名这次释放依据的是哪个事件。只有收据证明受理，只有当前状态快照证明生效。
+  const event =
+    eventAReleaseReliedOn(reading.latest as TargetStatusBasis) === TARGET_EVENT.ACCEPTED
+      ? 'the release rested on acceptance'
+      : 'the release rested on application';
   return reading.askUnrecorded
-    ? `${word} — the newest recorded reading at the decision${decided} is ${kind}${askMissing}`
-    : `${word} — the newest reading at the decision${decided} is ${kind}`;
+    ? `${word} — the newest recorded reading at the decision${decided} is ${kind}${askMissing}; ${event}`
+    : `${word} — the newest reading at the decision${decided} is ${kind}; ${event}`;
 }
 
 /**

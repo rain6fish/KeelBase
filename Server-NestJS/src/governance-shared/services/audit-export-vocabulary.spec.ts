@@ -122,9 +122,18 @@ describe('audit export vocabulary', () => {
     expect(currentState).not.toBe(receipt);
     expect(currentState).toContain('current-state reading');
     expect(receipt).toContain('receipt reading');
-    expect(
-      productResultCell('result_unknown', { latest: 'unknown', askUnrecorded: false }),
-    ).toContain('kind was not recorded');
+    // R-12: the cell names the event the release rested on, not only the reading's kind.
+    // R-12：这一格点名释放依据的事件，而不只是读数的种类。
+    expect(currentState).toContain('the release rested on application');
+    expect(receipt).toContain('the release rested on acceptance');
+    const kindless = productResultCell('result_unknown', {
+      latest: 'unknown',
+      askUnrecorded: false,
+    });
+    expect(kindless).toContain('kind was not recorded');
+    // R-12: an unrecorded kind proves neither event, and the cell says so.
+    // R-12：种类未记录 ⇒ 两个事件都证明不了，这一格如实写明。
+    expect(kindless).toContain('no event is proven');
     expect(productResultCell('executed', null)).toBe('Executed');
     expect(
       scanForInternalNames([currentState, receipt, productResultCell('executed', null)]),

@@ -625,6 +625,9 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       expect(detail).toContain('2026-11-24T02:00:00.000Z');
       expect(detail).toContain('initiated by: system:sweep (automatic sweep)');
       expect(detail).toContain('lookups: 1 asked (see releaseLookups)');
+      // R-12: the row names the event the receipt can prove — acceptance.
+      // R-12：这一行点名收据所能证明的事件 —— 受理。
+      expect(detail).toContain('rested on: acceptance');
       expect(detail).toContain('released for re-claim, effect unknown');
       // 不得读成「从未发生」：这一行记的是一次释放，不是「什么都没试过」。
       expect(detail).toContain('the write was attempted');

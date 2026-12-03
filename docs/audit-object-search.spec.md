@@ -69,7 +69,10 @@ The export appends that kind to the Result cell in product words, together with 
 instant — the row's own time, the same value the Time column shows (`… — the newest reading at the
 decision (2026-11-05 10:13:00 UTC) is a current-state reading` / `… — the newest reading at the
 decision (…) is a receipt reading`), so a cell lifted out of the file cannot read `newest` as
-`now` (F-147). It also says so when the kind was not recorded or when this ask's reading is
+`now` (F-147). The same cell names the **event** the release rested on: a receipt proves acceptance
+(`…; the release rested on acceptance`), a current-state reading proves application (`…; the release
+rested on application`), and an unrecorded kind says `no event is proven` (R-12). It also says so
+when the kind was not recorded or when this ask's reading is
 missing. The distinction therefore travels **inside
 the file**: two rows whose answers differ only in what they were based on are not the same exported
 row. It stays one column on purpose — the kind is a property of the result's evidence, not a seventh
@@ -202,8 +205,10 @@ zero-internal-names property is testable without a browser.
 —— 说明这个答案来自目标的**当前状态**还是目标的**收据**（R-1）。导出把这个种类以产品词接在结果列后
 （`… — the newest reading at the decision (2026-11-05 10:13:00 UTC) is a current-state reading` /
 `… — the newest reading at the decision (…) is a receipt reading`），裁决时刻就是该行自己的时间（与
-Time 列同一取值），一并写进同一格 —— 单独拎出这一格，也不会把「最新」读成「现在」（F-147）；种类未记录、
-或这一次询问的读数缺失时也如实说出来。
+Time 列同一取值），一并写进同一格 —— 单独拎出这一格，也不会把「最新」读成「现在」（F-147）；
+同一格还点名这次释放依据的**事件**：收据证明受理（`…; the release rested on acceptance`），
+当前状态读数证明生效（`…; the release rested on application`），种类未记录则写
+`no event is proven`（R-12）；这一次询问的读数缺失时也如实说出来。
 于是这个区分**随文件一起走**：两条仅
 「基于什么」不同的答案，导出后不是同一行。它有意仍是一列 —— 种类是结果**证据**的性质，不是第七个
 问题，也没有读入任何新的契约字段。`basis` 本身从链外列按数据读出；`detail` 仍然从不解析。
