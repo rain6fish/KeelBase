@@ -382,6 +382,68 @@ export function eventAReleaseReliedOn(basis: TargetStatusBasis | null): TargetEv
   return null;
 }
 
+/**
+ * Why an event has no source when the **store that would carry it** is absent, as opposed to the store
+ * being present and holding nothing. The two produce the same value (`unknown`) and must not produce
+ * the same sentence: "the target was never asked" is a fact about a deployment that can answer, while
+ * "this source was not carried" is a fact about a degraded assembly or a format that omits it.
+ *
+ * 那个本该携带它的**存储**缺席时，事件为何没有来源 —— 与「存储在、但里面没有」相对。两者取值相同
+ *（`unknown`），但绝不能说同一句话：「目标从未被问过」是一个能答题的部署的事实，而「这份来源没被
+ * 带上」是降级装配或格式省略的事实。
+ */
+export const TARGET_EVENT_MISSING_EVIDENCE_REASON = {
+  /** The readings were not carried (store unavailable / degraded assembly). / 读数没被带上（存储缺席 / 降级装配）。 */
+  READINGS_NOT_CARRIED: 'readings-not-carried',
+  /** The revoke state was not carried by this source (a package format that omits it). / 撤销态没被这份来源带上。 */
+  REVOKE_STATUS_NOT_CARRIED: 'revoke-status-not-carried',
+} as const;
+
+/**
+ * The same derivation over **sources that may be absent**. R-12's core derivation takes a revoke
+ * status where `null` means "no revocation ever touched it"; a signed package that does not carry the
+ * revoke state at all must not be read as `null`, or "the format omitted it" would be reported as
+ * "we never revoked it" — the exact inference AC4 forbids. Here `undefined` says "not carried" and
+ * gets its own reason; `null` keeps its meaning.
+ *
+ * 同一推导，但**来源可以缺席**。R-12 的核心推导里 `revokeStatus: null` 表示「撤销从未碰过它」；
+ * 一份根本不携带撤销态的入签包绝不能被读成 `null`，否则「格式省略了」就会被报成「我方从未撤销」——
+ * 正是 AC4 禁止的那句推断。这里 `undefined` 表示「没带上」并自带原因；`null` 保持原义。
+ */
+export interface TargetEventSourcesInput {
+  /** The target's readings, newest first; `null` when they were not carried at all. / 目标读数，最近在前；完全没带上时为 `null`。 */
+  readings: TargetEventReading[] | null;
+  /** Why `readings: null` holds; defaults to {@link TARGET_EVENT_MISSING_EVIDENCE_REASON.READINGS_NOT_CARRIED}. */
+  readingsMissingReason?: string;
+  /** `undefined` = the source carries no revoke state; `null` = carried, and no revocation touched it. */
+  revokeStatus?: RevokeStatus | null;
+  targetSoftDeleted?: boolean | null;
+  effectId?: number | null;
+}
+
+export function deriveTargetEventProvenanceFromSources(
+  input: TargetEventSourcesInput,
+): TargetEventProvenanceReport {
+  const readingsReason =
+    input.readingsMissingReason ?? TARGET_EVENT_MISSING_EVIDENCE_REASON.READINGS_NOT_CARRIED;
+  return {
+    accepted: input.readings
+      ? deriveAccepted(input.readings)
+      : unknownEvent(TARGET_EVENT.ACCEPTED, ACCEPTED_VALUE.UNKNOWN, readingsReason),
+    applied: input.readings
+      ? deriveApplied(input.readings)
+      : unknownEvent(TARGET_EVENT.APPLIED, APPLIED_VALUE.UNKNOWN, readingsReason),
+    reversed:
+      input.revokeStatus === undefined
+        ? unknownEvent(
+            TARGET_EVENT.REVERSED,
+            REVERSED_VALUE.UNKNOWN,
+            TARGET_EVENT_MISSING_EVIDENCE_REASON.REVOKE_STATUS_NOT_CARRIED,
+          )
+        : deriveReversed(input.revokeStatus, input.targetSoftDeleted, input.effectId),
+  };
+}
+
 /** A value whose proof is missing: `unknown`, no source, and the reason it has none. / 缺证明的值。 */
 function unknownEvent<K extends TargetEventName, V extends string>(
   event: K,

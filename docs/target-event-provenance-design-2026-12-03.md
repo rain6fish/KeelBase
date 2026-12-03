@@ -303,3 +303,48 @@ schema，不改契约），并在 `detail` 加一句点名事件；两者都只�
 - 本分支 `claude/r12-events-1203` 仅含设计与一个纯推导切片；**不推送、不合 main**，由父会话决定。
 - 切片无外部依赖、无迁移、无契约变更，可独立合入；读面接线另开一轮（建议由同一或后继会话承接，避免与
   R-9 的 `target-status.ts` 改动冲突）。
+
+---
+
+## 14. 第三片落地（2026-12-03）/ The third slice landed
+
+第 12 节列的下一轮切片中，**第 2 步的证据包半边与列表读面**由分支 `claude/r12-evidence-1203` 落地；
+释放行与六问结果格（第 1、2 步的另两片）由父会话同期接线，不在本节。
+
+**证据包（读侧推导，不改 schema）。** 新增
+`Server-NestJS/src/governance-core/target-event-provenance-package.ts`：把 `/6` 的
+`targetStatusReadings` 段、`/5` 的 `releaseReadings[].readings` 映射成同一份核心推导的输入，得到
+`accepted` / `applied` / `reversed` 三元组，来源与证据行 `id` 都指回**入签**段里的那一行。两种「说不出来」
+分开说：段为 `null`（查询存储缺席、无法确证）是 `readings-not-carried`，条目 `readings: null`（列在场但
+读不出）是 `readings-unreadable`，都与「问过、但没记录」（`no-receipt-reading` /
+`no-current-state-reading`）不同。离线验证脚本 `Server-NestJS/scripts/verify-evidence.mjs` 在验完签名后
+用一份独立实现（`scripts/lib/event-provenance.mjs`，只 import Node 内置）打印同一三元组，并写进 JSON /
+Markdown 报告；两份实现由同一组向量钉住（`event-provenance.test.mjs` 与
+`target-event-provenance-package.spec.ts`）。
+
+**列表读面（非契约面）。** `GET /ai/tool-effects` 的分页响应在冻结的 `item` 旁新增 `eventProvenance`
+（按 `effectId` 连回），三条事件各带 `source` 与 `evidence: {kind, id}`。`item` 与
+`side-effect-revoke` v7 保持字节兼容（`additionalProperties:false`），故这是加性的、不改契约；它与既有的
+`staleClaims` 兄弟键同一形态。读数按写键（`compensationGroup ?? idempotencyKey`）一页一次查出；查询存储
+缺席的装配读 `readings-not-carried`。
+
+**仍未离线可证的那一段。** `/1`–`/6` 的副作用段只有 `{id, toolName, before, after}`，`reversed` 只能报
+`unknown` + `revoke-status-not-carried` —— 绝不说成「我方从未撤销」。要让它入签可证，需一次 MINOR 加性
+契约版本（建议 v1.25.0：`/7` 证据根增一个入签的 `revokeState` 段，或 `side-effect-revoke` v8 给
+`item` / `traceItem` 加 `eventProvenance`）；提案原文见交接件 `handoff/r12-evidence-1203.md`，本轮不动契约。
+
+**The package half of next-slice step 2 and the list read face** land on `claude/r12-evidence-1203`; the
+release row and the six-answer result cell are the parent session's two slices, not this section.
+
+The signed sections are read, not changed: a new adapter
+(`governance-core/target-event-provenance-package.ts`) maps `/6` `targetStatusReadings` and `/5`
+`releaseReadings[].readings` into the same core derivation, with source and evidence row ids pointing
+back into the signed bytes. "Cannot establish" (`readings-not-carried` / `readings-unreadable`) stays
+distinct from "asked, nothing recorded". `verify-evidence.mjs` prints the same triple from an
+independent, Node-built-ins-only implementation and writes it into its JSON/Markdown report; both
+implementations are pinned by one vector table.
+
+The admin side-effect list gains an `eventProvenance` array **beside** its frozen `item` objects (joined
+by `effectId`), leaving `side-effect-revoke` v7 byte-compatible. `reversed` remains offline-unprovable
+until a MINOR additive contract version carries the revoke state (proposal v1.25.0 in the hand-off);
+this round does not touch the contract.

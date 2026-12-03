@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Logger } from '@nestjs/common';
-import { LessThan, Repository } from 'typeorm';
+import { In, LessThan, Repository } from 'typeorm';
 import { AiToolSideEffect } from '../../governance-shared/entities/ai-tool-side-effect.entity';
 import { AiWriteClaim } from '../entities/ai-write-claim.entity';
+import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
 import { EffectRegistration } from './effect-registration';
 import { WriteClaimStore } from './write-claim.store';
 import { EffectComparabilityStore } from './effect-comparability.store';
@@ -12,6 +13,11 @@ import type { RevokeClass } from './revoke-class';
 import type { HostHelpers } from './tool-effects.types';
 import { revokeAge, revokeWindow } from '../../governance-core/revoke-staleness';
 import { REVOKE_STATUS } from '../../governance-core/revoke-status';
+import {
+  deriveTargetEventProvenanceFromSources,
+  type TargetEventProvenanceReport,
+  type TargetEventReading,
+} from '../../governance-core/target-event-provenance';
 import { paginated } from '../../common/dto/paginated';
 
 /**
@@ -26,6 +32,17 @@ import { paginated } from '../../common/dto/paginated';
  * registration, claims, comparability and dispute — so it takes all four as dependencies, which is why
  * it moved last.
  */
+/**
+ * R-12: one effect's three events as the side-effect list exposes them — beside the frozen `item`,
+ * joined back by `effectId`. Derived at read time; never stored.
+ *
+ * R-12：副作用列表在冻结的 `item` 旁暴露的一条副作用的三事件 —— 按 `effectId` 连回。读取时现推，
+ * 从不落库。
+ */
+export interface EventProvenanceRow extends TargetEventProvenanceReport {
+  effectId: number;
+}
+
 export class EffectProjection {
   /** ⚠ 日志名沿用搬动前那一个：拆分不该让运维看到的日志前缀变样（同前四个 store）。 */
   private readonly logger = new Logger('AiToolEffectsService');
@@ -37,6 +54,17 @@ export class EffectProjection {
     private readonly dispute: EffectDisputeStore,
     private readonly registration: EffectRegistration,
     private readonly host: HostHelpers,
+    /**
+     * R-12: the target's recorded asks, for the event triple beside the list. **Optional** like the
+     * service that owns this projection: the governance process binds no lookup store, and a
+     * hand-built assembly may leave it out — then the two target events read
+     * `readings-not-carried` (cannot establish), never "asked and got nothing".
+     *
+     * R-12：目标已记录的询问，供列表旁的事件三元组使用。与拥有它的服务一样**可选**：治理进程不绑
+     * 查询存储，手工装配也可能省略 —— 那时两个目标事件读作 `readings-not-carried`（无法确证），
+     * 绝不是「问了没结果」。
+     */
+    private readonly lookups?: Repository<TargetStatusLookupRow>,
   ) {}
 
   /** KB-6/deferred④：撤销可点 = 服务端单一权威（status=executed 且档位非 none）；三端据此渲染，不各自复制判定 */
@@ -79,8 +107,17 @@ export class EffectProjection {
     // `_loadTarget`，不该再加一层按行的往返）。
     const comparabilityHistory = await this.comparability.historyFor(items.map((e) => e.id));
 
+    // R-12: the page's recorded asks, one query — the same shape and the same reason as the claims
+    // read face. `null` (no store in this assembly) is "cannot establish"; an absent key is "asked
+    // about this write key zero times", which the derivation reports with its own reasons.
+    // R-12：本页已记录的询问，一次查询 —— 与 claim 读面同形同因。`null`（本装配没有存储）是
+    // 「无法确证」；键缺席是「这个写键被问过零次」，由推导用自己的原因说。
+    const readingsByKey = await this.readingsFor(
+      items.map((e) => e.compensationGroup ?? e.idempotencyKey),
+    );
+
     // 附带目标记录当前状态（软删则标注可恢复）
-    const enriched = await Promise.all(
+    const projected = await Promise.all(
       items.map(async (effect) => {
         const target = await this.host.loadTarget(effect.resultType, effect.resultId);
         const targetSoftDeleted = target?.deletedAt != null;
@@ -90,7 +127,7 @@ export class EffectProjection {
         // REV-2 细化：同一条 `compensating` 还分两个窗口 —— 「可能根本没到达」（无确认凭据）与
         // 「确实到达了但对方没给终态」（有确认凭据）。此前两者读数相同，聚合视图因此不诚实。
         const window = revokeWindow(effect.revokeStatus, effect.revokeAcknowledgedAt);
-        return {
+        const row = {
           id: effect.id,
           toolName: effect.toolName,
           conversationId: effect.conversationId,
@@ -172,11 +209,34 @@ export class EffectProjection {
           // D2：AI 决策证据 ↔ 实际状态变化——由快照导出紧凑变更摘要（不返回全量值，控载荷）
           change: this.summarizeChange(effect.beforeSnapshot, effect.afterSnapshot),
         };
+        // R-12: the triple travels **beside** the item, not inside it — `side-effect-revoke` v7's
+        // `item` is `additionalProperties:false`, and freezing the triple into it would be a contract
+        // change (a MINOR; see the hand-off's proposal). Two sources stay separate (F-148): the two
+        // target events read only the lookup rows, `reversed` reads only the effect row.
+        // R-12：三元组走在 `item` **旁边**，不进它内部 —— v7 的 `item` 是 `additionalProperties:false`，
+        // 冻进去就是契约变更（加性 MINOR；提案见交接件）。两路来源不合并（F-148）：两个目标事件只读
+        // 查询行，`reversed` 只读副作用行。
+        return {
+          row,
+          provenance: {
+            effectId: effect.id,
+            ...deriveTargetEventProvenanceFromSources({
+              readings: readingsByKey
+                ? (readingsByKey.get(effect.compensationGroup ?? effect.idempotencyKey) ?? [])
+                : null,
+              revokeStatus: effect.revokeStatus ?? null,
+              targetSoftDeleted,
+              effectId: effect.id,
+            }),
+          },
+        };
       }),
     );
+    const enriched = projected.map((p) => p.row);
+    const eventProvenance: EventProvenanceRow[] = projected.map((p) => p.provenance);
 
     const page_ = paginated(enriched, total, page, limit);
-    if (options.stale !== true) return page_;
+    if (options.stale !== true) return { ...page_, eventProvenance };
 
     // ACT-6 第 2 片留下缺口、用户 2026-09-30 裁定接到这条车道：卡住的**占位行**此前只对代码可见 ——
     // `listStaleClaims` 的唯一调用者是它的用例，没有端点、没有管理台露出。它装两类东西，同一口径
@@ -186,7 +246,35 @@ export class EffectProjection {
     const staleClaims = (await this.claims.listStaleClaims(thresholdMinutes * 60_000)).map((c) =>
       this.projectStaleClaim(c),
     );
-    return { ...page_, staleClaims };
+    return { ...page_, staleClaims, eventProvenance };
+  }
+
+  /**
+   * R-12: every recorded ask for the page's write keys, newest first per key, in one round trip. The
+   * key is the effect row's write key (`compensationGroup ?? idempotencyKey`) — the same one the
+   * evidence root uses, so a package and this list cannot disagree about which asks belong to a write.
+   *
+   * R-12：本页各写键已记录的全部询问，每键最近在前，一次往返取回。键是副作用行的写键
+   *（`compensationGroup ?? idempotencyKey`）—— 与证据根同一个键，故包与本列表不会对「哪些询问属于这次写」
+   * 各说各的。
+   */
+  private async readingsFor(
+    keys: string[],
+  ): Promise<Map<string, TargetEventReading[]> | null> {
+    if (!this.lookups) return null;
+    const unique = [...new Set(keys)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.lookups.find({
+      where: { idempotencyKey: In(unique) },
+      order: { at: 'DESC', id: 'DESC' },
+    });
+    const map = new Map<string, TargetEventReading[]>();
+    for (const row of rows) {
+      const list = map.get(row.idempotencyKey) ?? [];
+      list.push({ id: row.id, conclusion: row.conclusion, basis: row.basis ?? null });
+      map.set(row.idempotencyKey, list);
+    }
+    return map;
   }
 
   /**
