@@ -13,6 +13,10 @@ import { staleThresholdMinutes } from '../../governance-core/revoke-staleness';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
 import type { TargetStatusBasis } from '../../governance-core/target-status';
 import type { ResolvedDedupDeclaration } from '../../governance-core/tool-dedup';
+import {
+  eventAReleaseReliedOn,
+  TARGET_EVENT,
+} from '../../governance-core/target-event-provenance';
 import { AuditService } from './audit.service';
 import { TARGET_STATUS_PROBE } from './tool-effects.types';
 import type { TargetStatusProbe } from './tool-effects.types';
@@ -676,7 +680,24 @@ export class WriteClaimDecisionService {
     evidence: ReleaseEvidence,
   ): string {
     const ref = input.evidenceRef ? `; evidence: ${input.evidenceRef}` : '';
-    return `release write claim #${claim.id} (${claim.toolName}, as user ${claim.userId}) → closed_unknown; note: ${input.note}${ref}; ${this._lookupPhrase(evidence)}`;
+    return `release write claim #${claim.id} (${claim.toolName}, as user ${claim.userId}) → closed_unknown; note: ${input.note}${ref}; ${this._lookupPhrase(evidence)}; ${this._restedOnPhrase(evidence)}`;
+  }
+
+  /**
+   * R-12: which event the release rested on, derived from the newest copied reading's kind. A
+   * release with no reading behind it, or with an unrecorded kind, names no event rather than
+   * borrowing one (F-146 / F-148).
+   *
+   * R-12：这次释放依据的是哪个事件，由最新拷贝读数的种类推出。背后没有读数、或种类未记录的释放，
+   * 明说没有事件，而不是借一个（F-146 / F-148）。
+   */
+  private _restedOnPhrase(evidence: ReleaseEvidence): string {
+    const newest = evidence.readings[0];
+    if (!newest) return 'rested on: no reading';
+    const event = eventAReleaseReliedOn(newest.basis as TargetStatusBasis);
+    if (event === TARGET_EVENT.ACCEPTED) return 'rested on: acceptance';
+    if (event === TARGET_EVENT.APPLIED) return 'rested on: application';
+    return 'rested on: no event (the reading kind was not recorded)';
   }
 
   /**
@@ -703,7 +724,7 @@ export class WriteClaimDecisionService {
     return (
       `release write claim #${claim.id} (${claim.toolName}, as user ${claim.userId}) → released; ` +
       `origin: target answered ${trigger.conclusion} (${trigger.queryMethod} ${trigger.queryPath} at ${trigger.queriedAt}); ` +
-      `initiated by: ${initiator}; ${this._lookupPhrase(evidence)}; ` +
+      `initiated by: ${initiator}; ${this._lookupPhrase(evidence)}; ${this._restedOnPhrase(evidence)}; ` +
       `released for re-claim, effect unknown — the write was attempted; this is a release of the hold, not a finding that nothing happened`
     );
   }

@@ -232,6 +232,10 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
       // 散文只留次数：读行的人先知道「问过两次」。
       expect(row.detail).toContain('lookups: 2 asked (see releaseLookups)');
       expect(row.detail).not.toContain('never queried');
+      // R-12: the newest reading's kind was not recorded, so the row names no event rather than
+      // borrowing the older receipt's.
+      // R-12：最新读数的种类未记录，故这一行不借更早那条收据，明说没有事件。
+      expect(row.detail).toContain('rested on: no event (the reading kind was not recorded)');
       // 读数本身进结构化列，最近在前 —— 不必解析 detail、也不必再联接查询表。
       const structured = JSON.parse(row.releaseLookups!) as {
         count: number;
@@ -246,6 +250,46 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
       expect(structured.items.map((i) => i.basis)).toEqual(['unknown', 'receipt']);
     });
 
+    it('R-12：释放行点名它依据的事件 —— 收据是受理，当前状态是生效', async () => {
+      const accepted = await seed();
+      const acceptedReading = await seedLookup(
+        accepted.idempotencyKey,
+        new Date('2026-11-22T10:00:00Z'),
+        { basis: 'receipt' },
+      );
+      await service.release(
+        accepted.id,
+        { userId: 'admin-1' },
+        {
+          note: '收据说明从未受理，释放占位',
+          view: viewOf(accepted, acceptedReading.id),
+        },
+      );
+
+      const applied = await seed();
+      const appliedReading = await seedLookup(
+        applied.idempotencyKey,
+        new Date('2026-11-22T11:00:00Z'),
+        { basis: 'current_state' },
+      );
+      await service.release(
+        applied.id,
+        { userId: 'admin-1' },
+        {
+          note: '当前状态快照仍可见效果，释放占位',
+          view: viewOf(applied, appliedReading.id),
+        },
+      );
+
+      const rows = await auditRepo().find({ where: { action: 'claim_release' } });
+      const acceptedRow = rows.find((r) => r.detail?.includes(`#${accepted.id} `));
+      const appliedRow = rows.find((r) => r.detail?.includes(`#${applied.id} `));
+      // The two releases differ only in the reading's kind, and each names its own event.
+      // 两次释放只在读数种类上不同，各自点名自己的事件。
+      expect(acceptedRow?.detail).toContain('rested on: acceptance');
+      expect(appliedRow?.detail).toContain('rested on: application');
+    });
+
     it('F-85b：从未问过就释放 ⇒ 审计行**明写未查询**，不留空当默认', async () => {
       const claim = await seed();
 
@@ -256,6 +300,9 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
       expect(row.detail).toContain('lookups: none (never queried)');
       // 没有查询读数，就不能出现任何结论词 —— 空历史不是答案。
       expect(row.detail).not.toMatch(/executed/);
+      // R-12: nothing backs this release, so it names no event.
+      // R-12：这次释放背后没有读数，故不点名任何事件。
+      expect(row.detail).toContain('rested on: no reading');
       // 结构化列仍写出来，但为空列表：读的人看到的是「问过 0 次」，不是「这一列没有」。
       // R-6：本装配没有探针 ⇒ 可问性未知，记 null 而不是 false —— 不臆断工具问不了。
       expect(JSON.parse(row.releaseLookups!)).toEqual({ count: 0, askable: null, items: [] });
