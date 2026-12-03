@@ -135,6 +135,7 @@ describe('AW-16 在途 claim 只读查询面', () => {
         'lastLookup',
         'lookupCount',
         'policyRevision',
+        'qualification',
         'readingStale',
         'readingStaleSince',
         'reconcilable',
@@ -147,6 +148,94 @@ describe('AW-16 在途 claim 只读查询面', () => {
     );
     // 幂等键是 userId:conv:tool:args 的 sha256，但仍不出现在这一面：本面要的是「哪个工具、哪次参数摘要」。
     expect(JSON.stringify(row)).not.toContain('idempotency');
+  });
+
+  /**
+   * R-13 / F-149: 「仍在持有」由最新资格支撑，不由「没有变化」支撑。
+   *
+   * The read face must name the latest recorded continuation and its basis — not leave the hold's
+   * persistence to be inferred from the row not having changed.
+   *
+   * R-13 / F-149：行的「仍在持有」读自最新那份资格，而不是读自「行还没变」。
+   */
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
+
+  it('R-13：自动重问得 unknown ⇒ 行上点名最近一份资格（谁问的、第几次、依据），且此刻仍成立', async () => {
+    const c = await claim({ idempotencyKey: 'q1', claimedAt: minutesAgo(120) });
+    const l = await lookup('q1', { lookedUpBy: 'system:sweep', conclusion: 'unknown', reason: 'timeout' });
+    service = build(60);
+
+    const row = (await service.list({})).items.find((r) => r.id === c.id)!;
+
+    expect(row.qualification.latest).toMatchObject({
+      kind: 'reask-unknown',
+      lookupId: l.id,
+      by: 'system:sweep',
+      automatic: true,
+      attempt: 1,
+      conclusion: 'unknown',
+      basis: 'unknown',
+      reason: 'timeout',
+    });
+    expect(row.qualification.fresh).toBe(true);
+    // 第 1 次询问买到的是 backoff[1] = 6h。
+    expect(row.qualification.freshUntil).toBe(
+      new Date(l.at.getTime() + 360 * 60_000).toISOString(),
+    );
+    // 决策未超期 ⇒ 没有升级事件可解释。
+    expect(row.qualification.escalation).toEqual({ at: null, restedOn: null });
+  });
+
+  it('R-13：越过决策上限且从没问过 ⇒ 升级事件点名「没有资格」', async () => {
+    const c = await claim({
+      idempotencyKey: 'q2',
+      claimedAt: minutesAgo(1600),
+      decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
+    });
+    service = build(60);
+
+    const row = (await service.list({})).items.find((r) => r.id === c.id)!;
+
+    expect(row.escalation).toBe('person');
+    expect(row.qualification.latest).toBeNull();
+    expect(row.qualification.escalation.at).not.toBeNull();
+    expect(row.qualification.escalation.restedOn).toBeNull();
+  });
+
+  it('R-13：越过上限时最近一份资格已过期 ⇒ restedOn 照实记 fresh=false', async () => {
+    const c = await claim({
+      idempotencyKey: 'q3',
+      claimedAt: minutesAgo(1600),
+      decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
+    });
+    const l = await lookup('q3', { lookedUpBy: 'system:sweep', conclusion: 'unknown' });
+    // 把读数挪到占位后 2 小时：第 1 次询问的资格只到它之后 6h，早于越限时刻。
+    // Move the reading to two hours after the claim: its 6h interval ends before the bound.
+    await lookups().update({ id: l.id }, { at: minutesAgo(1480) });
+    service = build(60);
+
+    const row = (await service.list({})).items.find((r) => r.id === c.id)!;
+
+    expect(row.escalation).toBe('person');
+    expect(row.qualification.escalation.restedOn).toMatchObject({ lookupId: l.id, fresh: false });
+  });
+
+  it('R-13：越过上限前刚问过 ⇒ 升级由一份新鲜资格支撑', async () => {
+    const c = await claim({
+      idempotencyKey: 'q4',
+      claimedAt: minutesAgo(1600),
+      decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
+    });
+    const l = await lookup('q4', { lookedUpBy: 'system:sweep', conclusion: 'unknown' });
+    // 越限时刻约为 100 分钟前；这份读数在 101 分钟前，其 6h 间隔仍覆盖越限时刻。
+    // The bound is ~100 min ago; this reading is 101 min ago, and its 6h interval still covers it.
+    await lookups().update({ id: l.id }, { at: minutesAgo(101) });
+    service = build(60);
+
+    const row = (await service.list({})).items.find((r) => r.id === c.id)!;
+
+    expect(row.escalation).toBe('person');
+    expect(row.qualification.escalation.restedOn).toMatchObject({ lookupId: l.id, fresh: true });
   });
 
   it('反向：落定 / 释放后从列表消失（只有仍在 `claimed` 的调用才算「在途」）', async () => {

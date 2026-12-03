@@ -749,6 +749,22 @@ to a person, and a release still needs the target's explicit `not_executed` or a
 at the deadline. Decision age is the stable key and the primary order — a re-ask refreshes the
 reading and never moves the row — while freshness only filters and badges.
 
+**A hold's persistence carries its qualification (R-13 / F-149).** Until now a hold stayed open
+"because the row had not changed": the automatic re-ask wrote a reading, but nothing said on what
+basis the hold was kept. The in-flight row now carries `qualification`, derived from the
+lookup evidence — one row per ask, and the table only ever gains rows (no new column, table or
+contract field): `latest` names the newest
+recorded continuation of this attempt — kind `reask-unknown` (the target answered `unknown`, or
+could not be asked) or `weak-reading` (a `not_executed` too weak to release, R-9) — with the lookup
+row id, who asked, the attempt number, the conclusion and its basis. `fresh` / `freshUntil` say when
+that qualification stops standing: the interval it bought, read from the same reconcile plan the
+sweep uses, and never an infinity. Once the decision bound is crossed, `escalation.restedOn` names
+the qualification that stood at that instant — `null` when none did, `fresh: false` when one existed
+but had already lapsed. So "still open" is read from the latest qualification, not from the row
+having not changed. A person keeping the hold without asking the target has no honest record today:
+the audit `action` enum is closed and no existing action means "requalified"; the proposal is in the
+hand-off (`handoff/r13-qualification-1203.md`).
+
 **对账要有收据。** 这个动词命名的是「去问」这个动作，但账只有在答案基于目标自己的受理记录（`basis=receipt`）时才算对上。对只提供当前状态的目标，读数只是一次采样 —— 所以读面上的字段叫 `lastLookup` 而不是历史，也所以每条被复制的读数都带着自己的种类。动词不按目标改称呼；区分放在数据里，因为读者据以行动的是数据（F-136）。
 
 **`not_executed` 只有在读数足以授权重试时才释放（R-9）。** **收据**（`basis=receipt`）回答的正是
@@ -869,6 +885,16 @@ id（屏幕说当时没人问过时为 `null`）—— 且写入以处置仍一�
 默认 1440）。`escalation` 取 `reask`、`person` 或 `null`，**没有释放取值**：新鲜度到期只允许再问一次，
 决策到期只把行交给人，而释放仍须目标的明确 `not_executed`，或占位到期时记录在案的裁决。决策年龄是稳定键、
 也是主序 —— 重问只刷新读数、永不移动行 —— 新鲜度只做筛选与徽标。
+
+**持有的持续要带着它的资格（R-13 / F-149）。** 此前一条持有「因为行还没变」而继续开放：自动重问写下了
+一条读数，但没有任何东西说出这次持有凭什么叫它继续。在途行现在带 `qualification`，从只追加的查询证据推出
+（不加列、不加表、不加契约字段）：`latest` 点名本次尝试最近一次记录在案的继续 —— 种类 `reask-unknown`
+（目标答 `unknown`，或问不到）或 `weak-reading`（弱到不能释放的 `not_executed`，R-9）—— 并带读数行 id、
+谁问的、第几次、结论与种类。`fresh` / `freshUntil` 说明这份资格何时不再成立：它买到的间隔，读自清扫用的
+同一份对账计划，绝不无限期。越过决策上限后，`escalation.restedOn` 点名那一刻撑着它的资格 —— 当时没有则
+`null`，有但已过期则 `fresh: false`。于是行的「仍在持有」读自最新资格，而不是读自「行还没变」。一个人
+**不问目标**就继续持有，今天没有诚实的记录载体：审计 `action` 枚举是闭合的，且没有既有动作表示「重新取得
+资格」；提案见交接件（`handoff/r13-qualification-1203.md`）。
 
 ## 7. 相关文档 / Related
 
