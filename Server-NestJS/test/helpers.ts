@@ -20,6 +20,7 @@ import { UsersModule } from '../src/users/users.module';
 import { HealthModule } from '../src/health/health.module';
 import { EventsModule } from '../src/events/events.module';
 import { TodosModule } from '../src/todos/todos.module';
+import { IdempotencyModule } from '../src/idempotency/idempotency.module';
 import { UploadModule } from '../src/upload/upload.module';
 import { AiModule } from '../src/ai/ai.module';
 import { MetricsModule } from '../src/metrics/metrics.module';
@@ -172,6 +173,7 @@ pruneStaleE2eDbs();
     HealthModule,
     EventsModule,
     TodosModule,
+    IdempotencyModule,
     UploadModule,
     AiModule,
     MetricsModule,

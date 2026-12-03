@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Controller, Get, Post, Patch, Delete, Body, Param, HttpCode, HttpStatus, ParseIntPipe } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Controller, Get, Post, Patch, Delete, Body, Param, HttpCode, HttpStatus, ParseIntPipe, UseInterceptors } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiHeader } from '@nestjs/swagger';
 import { TodosService } from './todos.service';
 import { CreateTodoDto } from './dto/create-todo.dto';
 import { UpdateTodoDto } from './dto/update-todo.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CurrentAbility } from '../common/casl/current-ability.decorator';
 import { FeatureFlag } from '../feature-flags/feature-flag.decorator';
+import { IdempotencyInterceptor } from '../idempotency/idempotency.interceptor';
+import { IdempotentWrite } from '../idempotency/idempotent-write.decorator';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import type { AppAbility } from '../common/casl/casl-ability.factory';
 
@@ -19,6 +21,9 @@ export class TodosController {
   constructor(private readonly todosService: TodosService) {}
 
   @Post()
+  @UseInterceptors(IdempotencyInterceptor)
+  @IdempotentWrite({ resultType: 'todo' })
+  @ApiHeader({ name: 'Idempotency-Key', required: false, description: '重复请求的幂等键；同键重试不再创建' })
   @ApiOperation({ summary: '创建待办' })
   async create(@Body() dto: CreateTodoDto, @CurrentUser() user: JwtPayload) {
     return this.todosService.create(dto, user.sub);
