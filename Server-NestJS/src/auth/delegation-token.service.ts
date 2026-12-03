@@ -18,6 +18,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../common/entities/user.entity';
+import { EncryptionService } from '../common/utils/encryption';
 
 export interface DelegationPayload {
   sub: string; // KeelBase userId
@@ -49,6 +50,7 @@ export class DelegationTokenService {
     private readonly configService: ConfigService,
     @InjectRepository(User)
     private readonly usersRepo: Repository<User>,
+    private readonly encryption: EncryptionService,
   ) {}
 
   private get secret(): string {
@@ -69,16 +71,33 @@ export class DelegationTokenService {
     }
     const ttl = Number.isFinite(ttlSeconds) && ttlSeconds >= 60 && ttlSeconds <= 3600 ? ttlSeconds : 300;
     const user = await this.usersRepo.findOne({ where: { id: Number(userId) } });
-    const oidcSub = user?.providerId || undefined;
+    // `providerId` is stored encrypted (AES-256-GCM), but the claims schema defines `sub`/`oidcSub` as the
+    // **OIDC subject** — the plaintext identity the target maps to a local user. Decrypting here is what
+    // makes the token say what the contract says; a value that is not ciphertext (legacy row) is used as
+    // is, so an un-encrypted providerId still yields a usable subject instead of failing the signing.
+    // `providerId` 加密存储，而 claims 契约把 `sub`/`oidcSub` 定义为 **OIDC 主体** —— 目标用来映射本地
+    // 用户的明文身份。这里解密，token 说的才是契约说的；不是密文的值（历史行）原样使用，使未加密的
+    // providerId 仍能签出可用主体，而不是让签发失败。
+    const oidcSub = this.plainOidcSubject(user?.providerId);
     const subject = oidcSub ?? `local:${userId}`;
 
-    // JWT sub 与响应 subject 一致（oidcSub 或 local:<userId>），Java 端按文档直接映射本地用户（原 sub 裸 userId 无前缀）
+    // JWT sub 与响应 subject 一致（OIDC 主体或 local:<userId>），Java 端按文档直接映射本地用户
     const jwtSub = oidcSub ?? `local:${userId}`;
     const token = this.jwtService.sign(
       { sub: jwtSub, oidcSub, aud: audience, iss: 'keelbase' },
       { secret: this.secret, expiresIn: `${ttl}s` },
     );
     return { token, subject, expiresIn: ttl, userId, audience };
+  }
+
+  /** The OIDC subject behind a stored `providerId`; the stored form is ciphertext, legacy rows are plain. */
+  private plainOidcSubject(stored?: string): string | undefined {
+    if (!stored) return undefined;
+    try {
+      return this.encryption.decrypt(stored);
+    } catch {
+      return stored;
+    }
   }
 
   /** 验证委托 JWT（Java 端用共享 DELEGATION_SECRET 验签；KeelBase 侧可经此校验）。 */
