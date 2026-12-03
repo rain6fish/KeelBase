@@ -255,6 +255,15 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
       .set(authHeader(writer.token))
       .expect(200);
     expect(unknown.body.data).toMatchObject({ state: 'not_accepted', events: [] });
+
+    // Someone else's key is not this caller's record; 404 rather than a reading (a fabricated
+    // `not_accepted` would be false, and "accepted by someone else" is not theirs to see).
+    // 别人的键不是这位调用者的记录；回 404 而不是一份读数（编一个 `not_accepted` 是假话，
+    // 「被别人受理了」也不是他该看到的）。
+    await request(app.getHttpServer())
+      .get(`/api/v1/write-acceptances/${key}`)
+      .set(authHeader(intruderToken))
+      .expect(404);
   });
 
   it('③ 探针指向本方目标：受理过的键答 executed/receipt，并据收据了结占位', async () => {
