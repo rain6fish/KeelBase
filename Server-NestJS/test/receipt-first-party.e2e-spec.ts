@@ -293,6 +293,42 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
     });
   });
 
+  /**
+   * The boundary the interceptor's header states: Nest runs pipes inside `next.handle()`, so a request
+   * rejected by validation has already spent its key. Retrying the **same operation** with a corrected
+   * body is a different request under the same key and is refused (409); the record says `failed`, and
+   * nothing was written either time.
+   *
+   * 拦截器头注写明的边界：Nest 的管道在 `next.handle()` 内部执行，故被校验拒掉的请求已经花掉键。用改正后
+   * 的请求体重试**同一次操作**，在同键下就是不同请求，被 409 拒绝；记录为 `failed`，两次都没有写入。
+   */
+  it('校验失败也花掉键：修正后的同键重试仍是 409，且两次都没写', async () => {
+    const key = newKey();
+    const bad = await createTodo(key, { description: 'no title' });
+    expect(bad.status).toBe(400);
+
+    const fixed = await createTodo(key, { title: `r11 fixed ${key}` });
+    expect(fixed.status).toBe(409);
+
+    const todos = await request(app.getHttpServer())
+      .get('/api/v1/todos')
+      .set(authHeader(writer.token))
+      .expect(200);
+    expect(
+      (todos.body.data as Array<{ title: string }>).filter((t) => t.title === `r11 fixed ${key}`),
+    ).toHaveLength(0);
+
+    const record = await request(app.getHttpServer())
+      .get(`/api/v1/write-acceptances/${key}`)
+      .set(authHeader(writer.token))
+      .expect(200);
+    expect(record.body.data.state).toBe('failed');
+    expect((record.body.data.events as Array<{ event: string }>).map((e) => e.event)).toEqual([
+      'accepted',
+      'failed',
+    ]);
+  });
+
   it('③ 未受理的键答 not_executed/receipt，收据对任何效果都放行重试', async () => {
     const key = newKey();
     const claimId = await seedStaleClaim(key);
