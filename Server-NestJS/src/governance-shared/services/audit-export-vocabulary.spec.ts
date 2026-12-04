@@ -153,6 +153,87 @@ describe('audit export vocabulary', () => {
     expect(productResultCell('executed', null, '2026-12-02 09:15:00 UTC')).toBe('Executed');
   });
 
+  it('R-15: the Result cell states what the evidence supports and the scope it holds under', () => {
+    const warrant = (releaseSupported = true) => ({
+      uses: {
+        settle: {
+          use: 'settle' as const,
+          supported: false,
+          reason: 'conclusion-not-executed' as const,
+          dedupState: null,
+        },
+        release: {
+          use: 'release' as const,
+          supported: releaseSupported,
+          reason: releaseSupported ? ('receipt-never-accepted' as const) : ('weak-reading' as const),
+          dedupState: null,
+        },
+        retry: {
+          use: 'retry' as const,
+          supported: releaseSupported,
+          reason: releaseSupported
+            ? ('release-opened-the-key' as const)
+            : ('release-not-opened' as const),
+          dedupState: null,
+        },
+      },
+    });
+    const applicability = {
+      target: {
+        toolName: 'create_followup_task',
+        destination: 'local',
+        subjectUserId: 'u-writer',
+        askedPath: '/api/v1/target/write-acceptances/k-1',
+      },
+      window: {
+        attemptStartedAt: '2026-12-03T09:00:00.000Z',
+        observedAt: '2026-12-03T10:00:00.000Z',
+      },
+      purpose: 'resolve-outcome' as const,
+    };
+
+    const stated = productResultCell('result_unknown', {
+      latest: 'receipt',
+      askUnrecorded: false,
+      warrant: warrant(),
+      applicability,
+      resolvedAt: '2026-12-03T10:00:01.000Z',
+    });
+    expect(stated).toContain('warrant: supports release and retry, not settle');
+    expect(stated).toContain(
+      'scope: observed 2026-12-03T10:00:00.000Z in the attempt begun 2026-12-03T09:00:00.000Z, ' +
+        "resolving this write's outcome",
+    );
+    // The target identifiers stay out of the cell: the export's acceptance is «zero internal names»,
+    // and they travel as data in the frozen column instead.
+    // 目标标识符不进这一格：导出的验收是「0 内部名」，它们改以数据留在冻结列里。
+    expect(stated).not.toContain('create_followup_task');
+    expect(stated).not.toContain('u-writer');
+
+    // A recorded statement that says the release was **not** supported is a conflict, and the cell
+    // reports it instead of choosing the side that flatters the row.
+    // 记录在案却说自己**不支持**这次释放的陈述是冲突，这一格如实报出，而不是挑对自己有利的一边。
+    const conflict = productResultCell('result_unknown', {
+      latest: 'receipt',
+      askUnrecorded: false,
+      warrant: warrant(false),
+      applicability,
+    });
+    expect(conflict).toContain('conflict');
+    expect(conflict).not.toContain('supports release');
+
+    // A row that predates the statement says so, so the absence is not read as «nothing to say».
+    // 早于这段陈述的行如实说「未记录」，免得把缺席读成「没什么可说」。
+    const predates = productResultCell('result_unknown', { latest: 'receipt', askUnrecorded: false });
+    expect(predates).toContain('warrant: not recorded (this row predates the statement)');
+    // A manual release with no reading has nothing to state a warrant about — the plain word stays.
+    // 没有读数的人工释放没有可陈述保证的对象 —— 只留状态词。
+    expect(productResultCell('result_unknown', { latest: null, askUnrecorded: false })).toBe(
+      'Result unknown',
+    );
+    expect(scanForInternalNames([stated, conflict, predates])).toEqual([]);
+  });
+
   it('authorization: names the second person when known, and never invents a name', () => {
     expect(
       productAuthorizationLabel({

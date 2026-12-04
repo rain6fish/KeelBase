@@ -34,6 +34,10 @@ import {
   eventAReleaseReliedOn,
   TARGET_EVENT,
 } from '../../governance-core/target-event-provenance';
+import type {
+  ReadingApplicability,
+  ReadingWarrant,
+} from '../../governance-core/reading-warrant';
 
 /**
  * `ai_tool_side_effects.result_type` → the business noun a reader uses. Ordered for the console's
@@ -233,6 +237,67 @@ export function productConfirmationResultLabel(outcome: string | null | undefine
 export interface ReadingKindFacts {
   latest: TargetStatusLookupBasisView | null;
   askUnrecorded: boolean;
+  /**
+   * R-15: what the copied decision says the deciding reading supports, and the scope it holds under.
+   * Absent (or `null`) when the column carried no statement — the release had no deciding reading, or
+   * the row predates R-15. The cell tells that apart by saying so, rather than re-deriving against a
+   * tool that may have been re-pointed since the decision.
+   *
+   * R-15：拷贝的决定说决定读数支持什么、成立在什么范围。列里没有陈述时缺席（或 `null`）—— 这次
+   * 释放没有决定读数，或该行早于 R-15。那一格如实说出来，而不是对着一个可能已被改指的工具重推。
+   */
+  warrant?: ReadingWarrant | null;
+  applicability?: ReadingApplicability | null;
+  resolvedAt?: string | null;
+}
+
+/**
+ * R-15: the warrant/scope clause appended to a release row's Result cell.
+ *
+ * Three cases, and they are not interchangeable:
+ * - a frozen statement that supports the release: list what it supports and what it does not, then
+ *   the scope it holds under;
+ * - a frozen statement that says the release was **not** supported: report the conflict and pick
+ *   neither side — a cell that quietly printed "supports release" would outvote the record it cites;
+ * - no statement at all on a row that has a reading: say it was not recorded, so the absence is not
+ *   read as "nothing to say".
+ *
+ * R-15：追加在释放行结果格后的保证/范围从句。三种情形互不替代：支持的陈述（列出支持与不支持、
+ * 再列范围）；说自己**不支持**这次释放的陈述（如实报冲突，两边都不挑）；有读数却没有陈述（说未记录，
+ * 免得把缺席读成「没什么可说」）。
+ */
+function warrantClause(reading: ReadingKindFacts): string {
+  const warrant = reading.warrant ?? null;
+  if (!warrant) return '; warrant: not recorded (this row predates the statement)';
+  if (!warrant.uses.release?.supported) {
+    return '; warrant: conflict — the recorded warrant does not support the release it backs';
+  }
+  const uses = Object.values(warrant.uses);
+  const supported = uses.filter((v) => v.supported).map((v) => v.use);
+  const unsupported = uses.filter((v) => !v.supported).map((v) => v.use);
+  let clause = `; warrant: supports ${supported.join(' and ')}`;
+  if (unsupported.length > 0) clause += `, not ${unsupported.join(' or ')}`;
+  const scope = reading.applicability ?? null;
+  if (scope) {
+    // The window and purpose are stated in words a reader can act on. The target identities (tool,
+    // destination, subject id) stay out of this cell on purpose: the export's acceptance is «zero
+    // internal names», and those are internal identifiers. They travel as data in the frozen column
+    // and in the evidence packages; the Action and Initiator columns already say who and by which
+    // tool, in product words.
+    // 窗口与用途用读者能据以行动的话说出。目标身份（工具、目的地、主体 id）刻意不进这一格：导出的
+    // 验收是「0 内部名」，而那些是内部标识符。它们作为数据留在冻结列与证据包里；Action 与 Initiator
+    // 两列已经用产品词说了「谁、用什么工具」。
+    // A purpose this module has no words for is not guessed at — the cell says it cannot name it.
+    // 本模块没有其措辞的用途不去猜 —— 这一格如实说它叫不出名字。
+    const purpose =
+      scope.purpose === 'resolve-outcome'
+        ? "resolving this write's outcome"
+        : 'a purpose this export cannot name';
+    clause +=
+      `; scope: observed ${scope.window.observedAt} in the attempt begun ${scope.window.attemptStartedAt}, ` +
+      purpose;
+  }
+  return clause;
 }
 
 /**
@@ -266,8 +331,10 @@ export function productResultCell(
   const decided = decidedAt ? ` (${decidedAt})` : '';
   const askMissing = reading.askUnrecorded ? '; the reading for this ask was not recorded' : '';
   if (reading.latest === null) {
+    // A manual release with no reading has nothing to state a warrant about; the plain word stands.
+    // 没有读数的人工释放没有可陈述保证的对象，只留状态词。
     return reading.askUnrecorded
-      ? `${word} — the target answered${askMissing}`
+      ? `${word} — the target answered${askMissing}${warrantClause(reading)}`
       : word;
   }
   const kind =
@@ -280,8 +347,8 @@ export function productResultCell(
     // R-12: an undeclared kind proves neither event — say so instead of leaving it to be inferred.
     // R-12：没有声明的种类两个事件都证明不了 —— 明写出来，而不是留给读者去推。
     return reading.askUnrecorded
-      ? `${word} — the newest recorded reading at the decision${decided}: kind was not recorded${askMissing}; no event is proven`
-      : `${word} — the newest reading at the decision${decided}: kind was not recorded; no event is proven`;
+      ? `${word} — the newest recorded reading at the decision${decided}: kind was not recorded${askMissing}; no event is proven${warrantClause(reading)}`
+      : `${word} — the newest reading at the decision${decided}: kind was not recorded; no event is proven${warrantClause(reading)}`;
   }
   // R-12: name the event the release rested on. Only a receipt proves acceptance; only a
   // current-state snapshot proves application (F-146 / F-148).
@@ -291,8 +358,8 @@ export function productResultCell(
       ? 'the release rested on acceptance'
       : 'the release rested on application';
   return reading.askUnrecorded
-    ? `${word} — the newest recorded reading at the decision${decided} is ${kind}${askMissing}; ${event}`
-    : `${word} — the newest reading at the decision${decided} is ${kind}; ${event}`;
+    ? `${word} — the newest recorded reading at the decision${decided} is ${kind}${askMissing}; ${event}${warrantClause(reading)}`
+    : `${word} — the newest reading at the decision${decided} is ${kind}; ${event}${warrantClause(reading)}`;
 }
 
 /**

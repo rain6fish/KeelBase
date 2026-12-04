@@ -379,7 +379,16 @@ function approverKey(conversationId: string, approverId: string): string {
 function parseReadingKinds(raw: string | null | undefined): ReadingKindFacts | null {
   const parsed = parseReleaseReadings(raw);
   if (!parsed) return null;
-  return { latest: parsed.latest, askUnrecorded: parsed.askUnrecorded };
+  return {
+    latest: parsed.latest,
+    askUnrecorded: parsed.askUnrecorded,
+    // R-15: the statement the decision froze beside its copy, if any. The parser drops a malformed
+    // or unknown-worded statement instead of echoing it; the cell then says «not recorded».
+    // R-15：决定随拷贝冻结的陈述（若有）。解析器丢弃畸形或不认识的陈述而不回显；那一格便说「未记录」。
+    warrant: parsed.warrant,
+    applicability: parsed.applicability,
+    resolvedAt: parsed.resolvedAt,
+  };
 }
 
 function parseAuthorizationShape(raw: string | null | undefined): 'denied' | 'allowed' | null {
