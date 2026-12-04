@@ -51,12 +51,14 @@ import { ApproveDecisionDto } from './dto/approve-decision.dto';
 import { MyConfirmationQueryDto } from './dto/my-confirmation-query.dto';
 import { InFlightClaimQueryDto } from './dto/in-flight-claim-query.dto';
 import { ReleaseClaimDto } from './dto/release-claim.dto';
+import { TakeUpClaimOwnershipDto } from './dto/take-up-claim-ownership.dto';
 import { RenameConversationDto } from './dto/rename-conversation.dto';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CurrentAbility } from '../common/casl/current-ability.decorator';
 import { CheckPolicies } from '../common/casl/check-policies.decorator';
 import { ResponseOrdering } from '../common/decorators/response-ordering.decorator';
 import {
+  CLAIM_OWNERSHIP_ORDERING,
   IN_FLIGHT_CLAIMS_ORDERING,
   TARGET_STATUS_LOOKUP_ORDERING,
 } from '../governance-shared/services/ordering';
@@ -65,6 +67,7 @@ import { FeatureFlag } from '../feature-flags/feature-flag.decorator';
 import { AiToolEffectsService } from '../governance-shared/services/ai-tool-effects.service';
 import { WriteClaimQueryService } from '../governance-shared/services/write-claim-query.service';
 import { WriteClaimDecisionService } from '../governance-shared/services/write-claim-decision.service';
+import { WriteClaimOwnershipService } from '../governance-shared/services/write-claim-ownership.service';
 import { DecisionTraceService, DecisionTrace } from './trace/decision-trace.service';
 import { GovernancePolicyService } from '../governance-shared/services/governance-policy.service';
 import type { GovernancePolicy } from '../governance-shared/services/governance-policy.service';
@@ -102,6 +105,9 @@ export class AiController {
     // AW-16 F-63/F-64：释放程序与到期策略的写侧（读侧是上面的 `writeClaimQuery`；分开是因为读侧
     // 一字不改状态，这是刻意的设计约束）
     private readonly writeClaimDecision: WriteClaimDecisionService,
+    // R-14：参与者生命周期（接手 / 放下）。第三个写面，只动归属，不动关系与限制。
+    // R-14: the participant lifecycle (take-up / put-down) — a third write surface that moves ownership only.
+    private readonly writeClaimOwnership: WriteClaimOwnershipService,
   ) {}
 
   /**
@@ -695,6 +701,90 @@ export class AiController {
     });
     if (!history) throw new NotFoundException('claim not found');
     return history;
+  }
+
+  /**
+   * R-14: **who has taken this relation up, and who stepped out** — the participant history, newest
+   * first, plus the current holder.
+   *
+   * Read-only and scoped like the lookup history: an out-of-scope hold and a missing one give the
+   * same 404. It answers the question the hold row could not: after an executor leaves, who is
+   * accountable now — or that nobody is.
+   *
+   * R-14：**谁接过了这个关系、谁退出了** —— 参与者历史，最近的在前，外加当前持有者。
+   *
+   * 只读，范围与查询历史相同：范围外与不存在给同一个 404。它回答占位行答不了的那一问：执行者退出之后，
+   * 此刻谁负责 —— 或者无人负责。
+   */
+  @Get('tool-effects/claims/:id/ownership')
+  @CheckPolicies((ability) => ability.can('read', 'AuditLog'))
+  @ResponseOrdering(CLAIM_OWNERSHIP_ORDERING)
+  @ApiOperation({
+    summary: 'R-14：某条占位的参与者历史与当前持有者（审计读者/管理员；只读）',
+  })
+  async listClaimOwnership(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    const history = await this.writeClaimQuery.ownershipFor(id, {
+      userId: user.sub,
+      role: user.role,
+    });
+    if (!history) throw new NotFoundException('claim not found');
+    return history;
+  }
+
+  /**
+   * R-14: take the relation up — record who is accountable for investigating it.
+   *
+   * This moves **nothing else**: the relation stays unresolved and the key stays occupied, so the
+   * same call is still refused. What it grants is investigation, not a redo. Refusals are by kind
+   * (`not_found` / `not_claimable` / `already_held`), and an existing holder is named rather than
+   * overwritten. The generic operation-audit row is kept (no `@SkipAudit`): the ownership event is
+   * the feature's own trail, and the operation log is the second, coarser one.
+   *
+   * R-14：接过关系 —— 记下谁负责调查它。
+   *
+   * 它**别的都不动**：关系仍未结、键仍被占，故同一次调用仍被拒。它授予的是调查权，不是重做。拒绝按
+   * 种类报（`not_found` / `not_claimable` / `already_held`），现有持有者被点名而不是被覆盖。保留
+   * 通用操作审计行（不标 `@SkipAudit`）：归属事件是本特性自己的轨迹，操作日志是第二道、更粗的那道。
+   */
+  @Post('tool-effects/claims/:id/ownership')
+  @CheckPolicies((ability) => ability.can('manage', 'all'))
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'R-14：接手一条未结占位（管理员；只授予调查权，不改状态、不腾出键）',
+  })
+  takeUpClaimOwnership(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: TakeUpClaimOwnershipDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.writeClaimOwnership.takeUp(
+      id,
+      { userId: String(user.sub), username: user.username },
+      { note: dto.note },
+    );
+  }
+
+  /**
+   * R-14: step out of the relation. The record now says **nobody holds it** — the relation stays
+   * unresolved and the key stays occupied, so vacating ownership changes no restriction.
+   *
+   * R-14：退出这个关系。记录从此写明**无人持有** —— 关系仍未结、键仍被占，故腾出归属不改任何限制。
+   */
+  @Delete('tool-effects/claims/:id/ownership')
+  @CheckPolicies((ability) => ability.can('manage', 'all'))
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'R-14：放下归属（管理员；不改状态、不腾出键）' })
+  putDownClaimOwnership(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.writeClaimOwnership.putDown(id, {
+      userId: String(user.sub),
+      username: user.username,
+    });
   }
 
   /**

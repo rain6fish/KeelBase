@@ -99,6 +99,7 @@ describe('AiController', () => {
       undefined as any, // r4Approval（第七刀）
       mockToolExposure, // 工具对外面（第九刀）
       undefined as any, // writeClaimDecision（AW-16 F-63/F-64，本文件不涉及）
+      undefined as any, // writeClaimOwnership（R-14，本文件不涉及）
     );
   });
 
@@ -122,6 +123,7 @@ describe('AiController', () => {
         { retryExecution: retry } as any,
         {} as any,
         {} as any, // writeClaimDecision（AW-16 F-63/F-64）
+        {} as any, // writeClaimOwnership（R-14）
       );
 
     it('重试成功 → 透传结果', async () => {

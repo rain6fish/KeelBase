@@ -8,6 +8,10 @@ import {
 } from '../entities/ai-write-claim.entity';
 import { AiAuditLog } from '../entities/ai-audit-log.entity';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
+import {
+  AiWriteClaimOwnership,
+  WRITE_CLAIM_OWNERSHIP_KIND,
+} from '../entities/ai-write-claim-ownership.entity';
 import { AuditChainService } from '../../common/audit-chain/audit-chain.service';
 import { AuditService } from './audit.service';
 import { buildKey } from './effect-shared';
@@ -72,7 +76,12 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
   // AW-17 合并后 `lookupsRepo` 是必选注入（缺它会把「问过」读成「没问过」）⇒ 这里给一个空历史。
   // After the AW-17 merge `lookupsRepo` is a required injection; an empty history is enough here.
   const query = () =>
-    new WriteClaimQueryService(repo(), { find: async () => [] } as never, undefined);
+    new WriteClaimQueryService(
+      repo(),
+      { find: async () => [] } as never,
+      { find: async () => [] } as never,
+      undefined,
+    );
   const STALE_AT = () => new Date(Date.now() - 90 * 60_000);
 
   const seed = async (over: Partial<AiWriteClaim> = {}): Promise<AiWriteClaim> => {
@@ -149,7 +158,7 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
     ds = new DataSource({
       type: 'better-sqlite3',
       database: ':memory:',
-      entities: [AiWriteClaim, AiAuditLog, TargetStatusLookupRow],
+      entities: [AiWriteClaim, AiAuditLog, TargetStatusLookupRow, AiWriteClaimOwnership],
       synchronize: true,
       logging: true,
       logger: recordingLogger as never,
@@ -853,7 +862,12 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
       // The frozen view comes from the list read face itself, not an id assembled here: this test is
       // about the same number on both surfaces.
       // 冻结视图取自列表读面本身，而不是测试另拼一个 id —— 这条用例要证的是两面同号。
-      const readFace = new WriteClaimQueryService(repo(), lookups(), undefined);
+      const readFace = new WriteClaimQueryService(
+        repo(),
+        lookups(),
+        { find: async () => [] } as never,
+        undefined,
+      );
       const listed = await readFace.list(
         { decisionState: 'all' },
         { userId: 1, role: UserRole.ADMIN },
@@ -1085,5 +1099,72 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
     expect(after.status).toBe(WRITE_CLAIM_STATUS.CLAIMED);
     expect(after.decisionState).toBe(WRITE_CLAIM_DECISION_STATE.OPEN);
     expect(after.releaseReason ?? null).toBeNull();
+  });
+
+  /**
+   * R-14 (F-150 / F-153 / F-154): a release must say **who is accountable** or state plainly that
+   * nobody is. Ownership is a separate fact from the restriction — releasing the handling does not
+   * take the relation away from whoever is investigating it, and it does not clear the key.
+   *
+   * R-14（F-150 / F-153 / F-154）：释放必须写明**谁负责**，或明写无人负责。归属与限制是两件事 ——
+   * 关闭处理不会把关系从调查者手里拿走，也不会腾出键。
+   */
+  describe('R-14 释放行写明归属', () => {
+    const ownership = () => ds.getRepository(AiWriteClaimOwnership);
+    const withOwnership = () =>
+      new WriteClaimDecisionService(
+        repo(),
+        lookups(),
+        audit,
+        { get: (k: string) => (k === 'REVOKE_STALE_MINUTES' ? 60 : undefined) } as never,
+        undefined,
+        ownership(),
+      );
+
+    it('无人持有时释放：行上明写 ownership: none', async () => {
+      const claim = await seed();
+
+      const res = await withOwnership().release(
+        claim.id,
+        { userId: 'admin-1', username: 'ops-admin' },
+        { note: '目标不可达，按无归属关闭', view: viewOf(claim) },
+      );
+
+      expect(res.outcome).toBe('released_unknown');
+      const row = await auditRepo().findOneByOrFail({ id: res.auditRowId! });
+      expect(row.detail).toContain('ownership: none');
+    });
+
+    it('有人持有时释放：行上点名持有者，且释放不改归属、不改限制', async () => {
+      const claim = await seed();
+      await ownership().save(
+        ownership().create({
+          claimId: claim.id,
+          kind: WRITE_CLAIM_OWNERSHIP_KIND.TAKE_UP,
+          authority: 'investigate',
+          actorUserId: 'ops-9',
+          actorUsername: 'ops-nine',
+          at: new Date(Date.now() - 30 * 60_000),
+        }),
+      );
+
+      const res = await withOwnership().release(
+        claim.id,
+        { userId: 'admin-1', username: 'ops-admin' },
+        { note: '调查者仍在跟进，先关闭处理', view: viewOf(claim) },
+      );
+
+      expect(res.outcome).toBe('released_unknown');
+      const row = await auditRepo().findOneByOrFail({ id: res.auditRowId! });
+      expect(row.detail).toContain('ownership: user ops-9');
+
+      // 关系转入已释放、限制（键占用）不变、归属不变 —— 三条各自移动或不动。
+      const after = await load(claim.id);
+      expect(after.decisionState).toBe(WRITE_CLAIM_DECISION_STATE.CLOSED_UNKNOWN);
+      expect(after.status).toBe(WRITE_CLAIM_STATUS.CLAIMED);
+      const events = await ownership().find({ where: { claimId: claim.id } });
+      expect(events).toHaveLength(1);
+      expect(events[0].kind).toBe(WRITE_CLAIM_OWNERSHIP_KIND.TAKE_UP);
+    });
   });
 });
