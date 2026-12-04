@@ -172,6 +172,10 @@ Three manual steps remain, and one is structural:
   (≈1.75 GB of clones). `evidence-four-step/` and the two `bootstrap-*.log` files are the run's record;
   decide separately whether they stay. The rehearsal also left image
   `keelbase:delivery-baseline-20261204050350` (953,017,281 B) in Docker — not a directory, not removed.
+  **Update, 2026-12-04 19:03 +08:** the work-hours window had passed and the deletion went through —
+  `ws` (86 MB), `ws-attempt1-no-checkout` (150 KB) and `workspace` (1.6 GB) were removed
+  (`ws-attempt2-empty-tree` was already absent), freeing ≈1.7 GB. `evidence-four-step/`, `bootstrap-checks.log`
+  and `bootstrap-four-step.log` were kept, and the Docker image was not touched.
 - **No container survived the run.** The audit step's own trap removes its PG/Redis; `docker ps -a` shows
   no `delivery-baseline-*` container after the four-step run (checked).
 
@@ -293,6 +297,9 @@ Maven、JDK 25 与 Flutter SDK 的机器**出发 —— 它检查这些、给出
   我建的、仍在的：`D:/Rain6fish/delivery-bootstrap-1204/{ws, ws-attempt1-no-checkout, ws-attempt2-empty-tree, workspace}`
   （约 1.75 GB 的克隆）。`evidence-four-step/` 与两个 `bootstrap-*.log` 是那一轮的记录，留不留另定。彩排还在
   Docker 里留了镜像 `keelbase:delivery-baseline-20261204050350`（953,017,281 字节）—— 不是目录，未删。
+  **更新，2026-12-04 19:03 +08：** 工作时段窗口已过，删除成功 —— `ws`（86 MB）、`ws-attempt1-no-checkout`
+  （150 KB）、`workspace`（1.6 GB）已删除（`ws-attempt2-empty-tree` 本就已不在），共释放约 1.7 GB。
+  保留了 `evidence-four-step/`、`bootstrap-checks.log` 与 `bootstrap-four-step.log`，未动 Docker 镜像。
 - **跑完没有留下容器。** 审计步骤自己的 trap 会删掉它的 PG/Redis；四步那轮之后查看过 `docker ps -a`（见
   §四之一）。
 
