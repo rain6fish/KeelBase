@@ -736,14 +736,19 @@ export function main(argv = process.argv.slice(2)) {
       warn('✗ 缺 ${failed.length} 项要求 —— 没有克隆、没有运行任何步骤。');
       return 1;
     }
+    fs.mkdirSync(dirAbs, { recursive: true });
+    for (const repo of REPOS) {
+      if (!ensureRepo(repo, opts, say)) return 1;
+      say('');
+    }
     if (steps.steps.includes('ci')) {
       // `ci` reads a workflow run at the pinned commit; a run can only exist if that commit is on a
-      // remote. Check that, and that a token is around to ask GitHub.
-      // `ci` 读的是钉住提交上已存在的 workflow run；只有该提交在远端上，run 才可能存在。查这一点，
-      // 以及有没有可问 GitHub 的令牌。
+      // remote. Check that — after the checkouts exist, or there is nothing to ask — and that a token
+      // is around to ask GitHub.
+      // `ci` 读的是钉住提交上已存在的 workflow run；只有该提交在远端上，run 才可能存在。这一步放在检出
+      // 就位之后（否则没有东西可问），再一并查有没有可问 GitHub 的令牌。
       for (const repo of REPOS) {
         const dir = path.join(dirAbs, repo.dir);
-        if (!fs.existsSync(dir)) continue;
         const remotes = gitOut(dir, ['branch', '-r', '--contains', pinOf(repo) || 'HEAD']);
         if (remotes === '' || remotes === null) {
           warn(`✗ ${repo.id}: the pinned commit is not reachable from any remote-tracking ref — \`ci\` reads a workflow run that cannot exist yet`);
@@ -754,11 +759,6 @@ export function main(argv = process.argv.slice(2)) {
       if (!process.env.GITHUB_TOKEN && !process.env.GH_TOKEN) {
         warn('! no GITHUB_TOKEN / GH_TOKEN in the environment — the CI reading will be UNVERIFIED (exit 2), not green');
       }
-    }
-    fs.mkdirSync(dirAbs, { recursive: true });
-    for (const repo of REPOS) {
-      if (!ensureRepo(repo, opts, say)) return 1;
-      say('');
     }
     say('▶ npm run prereqs (KeelBase)');
     const pre = spawnSync('npm', ['run', 'prereqs'], {
