@@ -4,6 +4,17 @@ import {
   targetStatusBasisView,
   type TargetStatusLookupBasisView,
 } from './target-status';
+import {
+  READING_PURPOSE,
+  READING_WARRANT_REASON,
+  READING_WARRANT_USE,
+  type ReadingApplicability,
+  type ReadingWarrant,
+  type ReadingWarrantReason,
+  type ReadingWarrantUse,
+  type ReadingWarrantVerdict,
+} from './reading-warrant';
+import { DEDUP_WINDOW_STATES, type DedupWindowState } from './tool-dedup';
 
 /**
  * The off-chain `releaseLookups` column, parsed as data.
@@ -69,6 +80,19 @@ export interface ReleaseReadings {
   latest: TargetStatusLookupBasisView | null;
   /** The copied readings, newest first (the column's own order). / 拷贝读数，最近在前。 */
   readings: ReleaseReading[];
+  /**
+   * R-15: what the deciding reading supports, frozen at decision time. `null` when the copy carries
+   * none — the release had no reading, or the row predates the statement. The read face tells the two
+   * apart by `latest`; a malformed statement is dropped rather than echoed.
+   *
+   * R-15：决定所依据的读数支持什么，在决定时冻结。拷贝里没有时为 `null` —— 这次释放没有读数，或
+   * 该行早于这份陈述。读面用 `latest` 区分二者；畸形的陈述被丢弃，不回显。
+   */
+  warrant: ReadingWarrant | null;
+  /** R-15: the scope the deciding reading holds under, frozen beside the warrant. / 决定读数的适用范围。 */
+  applicability: ReadingApplicability | null;
+  /** R-15: when the frozen destination was resolved (ISO 8601). / 冻结的目的地解析时刻。 */
+  resolvedAt: string | null;
 }
 
 /**
@@ -123,5 +147,68 @@ export function parseReleaseReadings(
     askUnrecorded: column.recorded === false,
     latest,
     readings,
+    // R-15: the frozen statement, validated against the closed vocabularies — a word this module
+    // does not know drops the whole statement rather than being echoed as if it meant something.
+    // R-15：冻结的陈述，按闭集词表校验 —— 本模块不认识的词会丢掉整份陈述，而不是当作有意义的东西回显。
+    warrant: parseWarrant(column.warrant),
+    applicability: parseApplicability(column.applicability),
+    resolvedAt: typeof column.resolvedAt === 'string' ? column.resolvedAt : null,
+  };
+}
+
+const WARRANT_USE_VALUES: readonly string[] = Object.values(READING_WARRANT_USE);
+const WARRANT_REASON_VALUES: readonly string[] = Object.values(READING_WARRANT_REASON);
+const DEDUP_STATE_VALUES: readonly string[] = DEDUP_WINDOW_STATES;
+const PURPOSE_VALUES: readonly string[] = Object.values(READING_PURPOSE);
+
+function parseWarrant(value: unknown): ReadingWarrant | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const uses = (value as { uses?: unknown }).uses;
+  if (!uses || typeof uses !== 'object' || Array.isArray(uses)) return null;
+  const verdicts = {} as Record<ReadingWarrantUse, ReadingWarrantVerdict>;
+  for (const use of WARRANT_USE_VALUES as ReadingWarrantUse[]) {
+    const raw = (uses as Record<string, unknown>)[use];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const v = raw as Record<string, unknown>;
+    if (v.use !== use) return null;
+    if (typeof v.supported !== 'boolean') return null;
+    if (typeof v.reason !== 'string' || !WARRANT_REASON_VALUES.includes(v.reason)) return null;
+    const dedupState = v.dedupState ?? null;
+    if (dedupState !== null) {
+      if (typeof dedupState !== 'string' || !DEDUP_STATE_VALUES.includes(dedupState)) return null;
+    }
+    verdicts[use] = {
+      use,
+      supported: v.supported,
+      reason: v.reason as ReadingWarrantReason,
+      dedupState: dedupState as DedupWindowState | null,
+    };
+  }
+  return { uses: verdicts };
+}
+
+function parseApplicability(value: unknown): ReadingApplicability | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  const target = v.target;
+  const window = v.window;
+  if (!target || typeof target !== 'object' || Array.isArray(target)) return null;
+  if (!window || typeof window !== 'object' || Array.isArray(window)) return null;
+  const t = target as Record<string, unknown>;
+  const w = window as Record<string, unknown>;
+  if (typeof t.toolName !== 'string' || typeof t.subjectUserId !== 'string') return null;
+  if (typeof t.askedPath !== 'string') return null;
+  if (!(t.destination === null || typeof t.destination === 'string')) return null;
+  if (typeof w.attemptStartedAt !== 'string' || typeof w.observedAt !== 'string') return null;
+  if (typeof v.purpose !== 'string' || !PURPOSE_VALUES.includes(v.purpose)) return null;
+  return {
+    target: {
+      toolName: t.toolName,
+      destination: t.destination as string | null,
+      subjectUserId: t.subjectUserId,
+      askedPath: t.askedPath,
+    },
+    window: { attemptStartedAt: w.attemptStartedAt, observedAt: w.observedAt },
+    purpose: v.purpose as ReadingApplicability['purpose'],
   };
 }

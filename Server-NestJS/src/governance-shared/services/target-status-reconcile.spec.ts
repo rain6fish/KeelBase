@@ -61,8 +61,21 @@ const staleClaim = (overrides: Partial<AiWriteClaim> = {}): Partial<AiWriteClaim
   ...overrides,
 });
 
+/**
+ * R-15: a probe's `queriedAt` is the moment the query was sent, and a stale hold was claimed at
+ * least the staleness threshold earlier — so in every real assembly the observation falls **after**
+ * the attempt began. These cases used to carry a fixed instant from weeks before `Date.now()`, which
+ * the applicability window now refuses (correctly); the default is a recent instant, and the R-15
+ * block below passes an older one on purpose.
+ *
+ * R-15：探针的 `queriedAt` 是查询发出的时刻，而陈旧占位至少比陈旧阈值更早被占 —— 故任何真实装配里
+ * 观测都落在尝试开始**之后**。这些用例原先带着一个早于 `Date.now()` 数周的固定时刻，适用性窗口现在
+ * 会（正确地）拒绝它；默认改为最近的时刻，R-15 那一组会刻意传一个更早的。
+ */
+const observedAt = (): string => new Date(Date.now() - 5 * 60_000).toISOString();
+
 const lookup = (overrides: Partial<TargetStatusLookup> = {}): TargetStatusLookup => ({
-  queriedAt: '2026-11-05T00:00:00.000Z',
+  queriedAt: observedAt(),
   queryMethod: 'GET',
   queryPath: '/contracts/status/' + KEY,
   conclusion: 'unknown',
@@ -212,12 +225,13 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
   describe('R-9 弱读数不释放占位', () => {
     it('判据①：current_state 的 not_executed + 无去重声明 ⇒ 不释放，决定行点名读数', async () => {
       const row = await seed();
+      const observed = observedAt();
       probe.lookup.mockResolvedValue(
         lookup({
           conclusion: 'not_executed',
           reason: null,
           basis: 'current_state',
-          queriedAt: '2026-11-27T01:00:00.000Z',
+          queriedAt: observed,
         }),
       );
 
@@ -256,7 +270,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       // 点名读数：谁问的、按什么查的、何时、结论与种类。
       expect(detail).toContain(`#${evidence.id} by admin-1`);
       expect(detail).toContain(`GET /contracts/status/${KEY}`);
-      expect(detail).toContain('2026-11-27T01:00:00.000Z');
+      expect(detail).toContain(observed);
       expect(detail).toContain('→ not_executed, basis=current_state');
     });
 
@@ -311,7 +325,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
           conclusion: 'not_executed',
           reason: null,
           basis: 'current_state',
-          queriedAt: '2026-11-27T01:00:00.000Z',
+          queriedAt: observedAt(),
         }),
       );
       await effects.reconcileClaim(row.id, 'admin-1');
@@ -320,7 +334,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
           conclusion: 'not_executed',
           reason: null,
           basis: 'current_state',
-          queriedAt: '2026-11-27T02:00:00.000Z',
+          queriedAt: observedAt(),
         }),
       );
 
@@ -594,12 +608,13 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
 
     it('目标答 not_executed ⇒ 链上一行：读得出谁发起、目标答了什么、已释放可重占位、效果未知', async () => {
       const row = await seed();
+      const observed = observedAt();
       probe.lookup.mockResolvedValue(
         lookup({
           conclusion: 'not_executed',
           reason: null,
           basis: 'receipt',
-          queriedAt: '2026-11-24T02:00:00.000Z',
+          queriedAt: observed,
         }),
       );
 
@@ -622,7 +637,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       expect(detail).toContain('→ released');
       expect(detail).toContain('origin: target answered not_executed');
       // 目标被问的时刻在行里（读数的时间也另存于 releaseLookups 的 at）
-      expect(detail).toContain('2026-11-24T02:00:00.000Z');
+      expect(detail).toContain(observed);
       expect(detail).toContain('initiated by: system:sweep (automatic sweep)');
       expect(detail).toContain('lookups: 1 asked (see releaseLookups)');
       // R-12: the row names the event the receipt can prove — acceptance.
@@ -731,7 +746,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
           conclusion: 'not_executed',
           reason: null,
           basis: 'receipt',
-          queriedAt: '2026-11-25T01:00:00.000Z',
+          queriedAt: observedAt(),
         }),
       );
 
@@ -743,12 +758,18 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       expect(decision.detail).toContain('lookup record missing');
       expect(decision.detail).toContain('the target was asked, the lookup row was not recorded');
       expect(decision.detail).not.toContain('never queried');
-      expect(JSON.parse(decision.releaseLookups!)).toEqual({
-        count: 0,
-        askable: null,
-        recorded: false,
-        items: [],
-      });
+      // R-6b's facts are unchanged; R-15 adds the decision's own statement beside them — and it is
+      // present even though this ask's lookup row never landed, because the statement is about the
+      // reading the decider held, not about what the table kept.
+      // R-6b 的事实不变；R-15 在旁加上决定自己的陈述 —— 即使这次询问的读数行没落库，陈述仍在，因为
+      // 它是关于裁决者手上那条读数的，不是关于表里留下什么的。
+      const copy = JSON.parse(decision.releaseLookups!) as Record<string, unknown> & {
+        warrant: { uses: { release: { supported: boolean } } };
+        applicability: { window: { observedAt: string } };
+      };
+      expect(copy).toMatchObject({ count: 0, askable: null, recorded: false, items: [] });
+      expect(copy.warrant.uses.release.supported).toBe(true);
+      expect(typeof copy.applicability.window.observedAt).toBe('string');
     });
 
     /**
@@ -796,7 +817,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
           conclusion: 'not_executed',
           reason: null,
           basis: 'receipt',
-          queriedAt: '2026-11-25T02:00:00.000Z',
+          queriedAt: observedAt(),
         }),
       );
 
@@ -844,7 +865,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
           conclusion: 'not_executed',
           reason: null,
           basis: 'receipt',
-          queriedAt: '2026-11-25T03:00:00.000Z',
+          queriedAt: observedAt(),
         }),
       );
 
@@ -1206,4 +1227,198 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       expect(probe.lookup).not.toHaveBeenCalled();
     });
   });
+  /**
+   * R-15 AC3: the use point checks a reading's applicability before acting on it.
+   *
+   * The reading is taken for this very attempt, so the two ways it can still be about the wrong
+   * thing are (a) the observation predates the attempt — it answers about an earlier one — and
+   * (b) the tool's destination cannot be established. Both must refuse: the ledger stays `claimed`,
+   * the release refusal names `not_applicable` and the segment, and the same key is not retried. The
+   * positive case freezes the warrant and scope beside the copied readings, so a later reader audits
+   * the decision against its own scope instead of re-deriving against a tool that may have moved.
+   *
+   * R-15 AC3：使用点在依据读数行动之前核对适用性。读数是给本次尝试取得的，故它仍可能「关于错的
+   * 东西」的方式只有两种：观测早于本次尝试（回答的是更早一次），或工具目的地定不下来。两者都必须
+   * 拒绝：账保持 `claimed`，释放拒绝点名 `not_applicable` 与不符的段，同一个键不会被重试。正向用例
+   * 断言保证与范围冻结在读数拷贝旁，使后来的读者按决定自己的范围审计，而不必对着可能已移动的工具重推。
+   */
+  describe('R-15 使用点检查适用性（释放 / 落定）', () => {
+    const releaseRows = () => auditRepo().find({ where: { action: 'claim_release' } });
+
+    it('正向：适用范围一致 ⇒ 释放，并把 warrant 与三段范围冻进拷贝（不放进条目）', async () => {
+      const row = await seed();
+      const observed = observedAt();
+      probe.lookup.mockResolvedValue(
+        lookup({ conclusion: 'not_executed', reason: null, basis: 'receipt', queriedAt: observed }),
+      );
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+      expect(r.outcome).toBe('reconciled');
+
+      const [decision] = await releaseRows();
+      const copy = JSON.parse(decision.releaseLookups!) as {
+        warrant: {
+          uses: Record<string, { supported: boolean; reason: string; dedupState: string | null }>;
+        };
+        applicability: {
+          target: {
+            toolName: string;
+            destination: string | null;
+            subjectUserId: string;
+            askedPath: string;
+          };
+          window: { attemptStartedAt: string; observedAt: string };
+          purpose: string;
+        };
+        resolvedAt: string;
+        items: Array<Record<string, unknown>>;
+      };
+      expect(copy.warrant.uses.release.supported).toBe(true);
+      expect(copy.warrant.uses.release.reason).toBe('receipt-never-accepted');
+      expect(copy.warrant.uses.settle.supported).toBe(false);
+      expect(copy.warrant.uses.retry.supported).toBe(true);
+      expect(copy.applicability.target).toEqual({
+        toolName: TOOL,
+        destination: 'local',
+        subjectUserId: 'u-alice',
+        askedPath: `/contracts/status/${KEY}`,
+      });
+      expect(copy.applicability.window.observedAt).toBe(observed);
+      expect(copy.applicability.window.attemptStartedAt).toBe(row.claimedAt.toISOString());
+      expect(copy.applicability.purpose).toBe('resolve-outcome');
+      expect(Number.isNaN(Date.parse(copy.resolvedAt))).toBe(false);
+      // F-125 still holds: copied items carry observed fields only — the statement sits beside them.
+      // F-125 仍然成立：拷贝条目只装观测字段 —— 陈述在条目旁边。
+      expect(Object.keys(copy.items[0]).sort()).toEqual([
+        'at',
+        'basis',
+        'conclusion',
+        'id',
+        'lookedUpBy',
+        'reason',
+      ]);
+    });
+
+    it('反向（窗口）：读数早于本次尝试 ⇒ not_applicable，账不动，拒绝行点名 window', async () => {
+      const row = await seed();
+      const beforeAttempt = new Date(row.claimedAt.getTime() - 60 * 60_000).toISOString();
+      probe.lookup.mockResolvedValue(
+        lookup({
+          conclusion: 'not_executed',
+          reason: null,
+          basis: 'receipt',
+          queriedAt: beforeAttempt,
+        }),
+      );
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+
+      expect(r.outcome).toBe('not_applicable');
+      expect(r.claimStatus).toBe(WRITE_CLAIM_STATUS.CLAIMED);
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.CLAIMED,
+      );
+      const rows = await releaseRows();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].detail?.startsWith('release refused (not_applicable)')).toBe(true);
+      expect(rows[0].detail).toContain('was observed before this attempt began');
+      expect(rows[0].releaseLookups ?? null).toBeNull();
+      // The reading is still on record — the refusal did not swallow the ask.
+      // 读数照旧留证 —— 拒绝没有吞掉这次询问。
+      expect(await lookups().count()).toBe(1);
+    });
+
+    it('反向（目标）：工具解析不到目的地 ⇒ target-unresolved，账不动', async () => {
+      // A registry that knows no such tool: the destination cannot be established, and `local` would
+      // be an assumption — the use point refuses instead of assuming.
+      // 注册表里没有这个工具：目的地定不下来，而 `local` 只是假设 —— 使用点选择拒绝，不去假设。
+      (effects as unknown as { toolRegistry: unknown }).toolRegistry = {
+        getTool: () => undefined,
+      };
+      const row = await seed();
+      probe.lookup.mockResolvedValue(
+        lookup({ conclusion: 'not_executed', reason: null, basis: 'receipt' }),
+      );
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+
+      expect(r.outcome).toBe('not_applicable');
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.CLAIMED,
+      );
+      const [decision] = await releaseRows();
+      expect(decision.detail).toContain(
+        'the destination this tool writes to cannot be established',
+      );
+    });
+
+    it('反向（落定）：executed 但观测早于尝试 ⇒ 不落定，账仍 claimed', async () => {
+      const row = await seed();
+      const beforeAttempt = new Date(row.claimedAt.getTime() - 60 * 60_000).toISOString();
+      probe.lookup.mockResolvedValue(
+        lookup({ conclusion: 'executed', reason: null, queriedAt: beforeAttempt }),
+      );
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+
+      expect(r.outcome).toBe('not_applicable');
+      expect(r.claimStatus).toBe(WRITE_CLAIM_STATUS.CLAIMED);
+      const after = await claims().findOneByOrFail({ id: row.id });
+      expect(after.status).toBe(WRITE_CLAIM_STATUS.CLAIMED);
+      expect(after.settledAt ?? null).toBeNull();
+      // No release row: nothing was released, and `claim_release` is the release act's record.
+      // 不写释放行：什么都没释放，而 `claim_release` 是释放动作的记录。
+      expect(await releaseRows()).toHaveLength(0);
+    });
+
+    it('保证与闸同源：去重保证下的释放，冻结的 warrant 点名保证与 dedupState', async () => {
+      build(true, lookups(), {
+        capabilities: { dedup: { target: 'local', windowSeconds: 24 * 3600 } },
+      });
+      const row = await seed();
+      probe.lookup.mockResolvedValue(
+        lookup({ conclusion: 'not_executed', reason: null, basis: 'current_state' }),
+      );
+
+      const r = await effects.reconcileClaim(row.id, 'admin-1');
+      expect(r.outcome).toBe('reconciled');
+
+      const [decision] = await releaseRows();
+      const copy = JSON.parse(decision.releaseLookups!) as {
+        warrant: { uses: { release: { supported: boolean; reason: string; dedupState: string } } };
+      };
+      expect(copy.warrant.uses.release.supported).toBe(true);
+      expect(copy.warrant.uses.release.reason).toBe('dedup-guarantee');
+      expect(copy.warrant.uses.release.dedupState).toBe('guarantee');
+    });
+
+    it('自动清扫：读数不适用 ⇒ 计 notApplicable（查询已发），不冒充 converged / held', async () => {
+      const row = await claims().save(
+        claims().create(
+          staleClaim({ decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION }),
+        ),
+      );
+      probe.lookup.mockResolvedValue(
+        lookup({
+          conclusion: 'not_executed',
+          reason: null,
+          basis: 'receipt',
+          queriedAt: new Date(Date.now() - 24 * 60 * 60_000).toISOString(),
+        }),
+      );
+
+      const r = await effects.reconcileDueClaims(new Date());
+
+      expect(r.asked).toBe(1);
+      expect(r.notApplicable).toBe(1);
+      expect(r.converged).toBe(0);
+      expect(r.held).toBe(0);
+      // The ledger did not move: the same key still cannot execute.
+      // 账没有动：同一个键仍不能执行。
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.CLAIMED,
+      );
+    });
+  });
 });
+

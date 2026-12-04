@@ -408,6 +408,16 @@ export type ReconcileClaimOutcome =
    * `release refused (weak_reading)` 开头），点名那份没能放行的读数。
    */
   | 'not_released'
+  /**
+   * R-15: the target gave a real answer, but the reading does not **apply** to this use — it was
+   * observed before this attempt began, or the tool's destination cannot be established. The ledger
+   * does not move, and the refusal names the segment that disagreed rather than being read as a weak
+   * reading.
+   *
+   * R-15：目标给了真答案，但读数**不适用**于这次用途 —— 观测早于本次尝试，或工具目的地定不下来。
+   * 账不动，拒绝点名不符的那一段，而不是被读成弱读数。
+   */
+  | 'not_applicable'
   /** Still within the staleness threshold — it may be running. / 还在阈值内，可能仍在执行。 */
   | 'not_stale'
   /** The claim is no longer `claimed`; its outcome is already recorded. / 已不是 `claimed`。 */
@@ -459,6 +469,15 @@ export interface ClaimAutoReconcileSummary {
    * `asked`（查询确实发了），并区别于 `converged`，因为账**没有**移动。
    */
   held: number;
+  /**
+   * R-15: a real answer the use point refused because the reading did not apply to it (an observation
+   * from before this attempt, or a destination that cannot be established). Counted as `asked` — the
+   * query was sent — and set apart from `held` because the refusal is about scope, not strength.
+   *
+   * R-15：真答案，但使用点因读数不适用而拒绝（观测早于本次尝试，或目的地定不下来）。计入 `asked`
+   * （查询确实发了），并区别于 `held`，因为拒绝关乎范围，不关乎强弱。
+   */
+  notApplicable: number;
   /** Skipped: the tool declares no usable status path. / 跳过：工具没有可用的状态查询。 */
   skippedUnaskable: number;
   /** Skipped: the attempt budget is used up. / 跳过：次数预算已用尽。 */

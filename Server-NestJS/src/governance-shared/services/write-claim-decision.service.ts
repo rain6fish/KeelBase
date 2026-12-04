@@ -17,6 +17,10 @@ import {
 } from '../entities/ai-write-claim-ownership.entity';
 import type { TargetStatusBasis } from '../../governance-core/target-status';
 import type { ResolvedDedupDeclaration } from '../../governance-core/tool-dedup';
+import type {
+  ApplicabilityMismatch,
+  ReadingWarrantStatement,
+} from '../../governance-core/reading-warrant';
 import {
   eventAReleaseReliedOn,
   TARGET_EVENT,
@@ -347,10 +351,20 @@ export class WriteClaimDecisionService {
      * 缺失的那一行久。
      */
     lookupRecorded: boolean,
+    /**
+     * R-15: what the deciding reading supports and the scope it holds under, frozen beside the copy.
+     * A release is only written here when the reading applied and its warrant supported it, so this
+     * statement is the one the decision actually rested on — not a re-derivation at read time, which
+     * could answer differently once the tool is re-pointed.
+     *
+     * R-15：决定所依据的读数支持什么、成立在什么范围，冻结在拷贝旁。只有读数适用、且其保证支持释放
+     * 时才会走到这里，故这份陈述就是决定实际依据的那一份 —— 不是读时重推，后者在工具被改指后会另答。
+     */
+    statement?: ReadingWarrantStatement,
   ): Promise<number> {
     // The target answered, so a missing row here is a **missing record**, not "never asked".
     // The target answered ⇒ 这里缺行意味着**记录缺失**，不是「从未问过」。
-    const evidence = await this._releaseEvidence(claim, { lookupRecorded });
+    const evidence = await this._releaseEvidence(claim, { lookupRecorded, statement });
     return this._writeReleaseRow(
       claim,
       { userId: trigger.byUserId, username: trigger.byUsername },
@@ -395,6 +409,37 @@ export class WriteClaimDecisionService {
       claim,
       { userId: trigger.byUserId, username: trigger.byUsername },
       this._weakReadingDetail(claim, trigger, evidence),
+      null,
+    );
+  }
+
+  /**
+   * R-15 AC3: record a release the target's answer proposed but that the reading cannot support,
+   * because the reading does not **apply** to this use — a different tool or destination, another
+   * subject's record, an observation from before this attempt began, or another purpose.
+   *
+   * This is the second refusal of the same act, beside R-9's weak reading, and it is written the same
+   * way: the same chain, the same `claim_release` action, no `releaseLookups` column (that column is
+   * the evidence behind a release), `status` stays `claimed`. The `detail` opens
+   * `release refused (not_applicable)` and names **which segment** disagreed, so the refusal never
+   * reads as a weak reading (that one says the answer was too weak; this one says the answer was
+   * about something else).
+   *
+   * 调用方在读数不适用于用途时使用：同一条链、同一个 `claim_release` 动作、不带释放证据列、`status`
+   * 仍是 `claimed`；`detail` 以 `release refused (not_applicable)` 开头并点名**哪一段**不符，使这份
+   * 拒绝不会被读成弱读数（后者说答案太弱，前者说答案关于别的东西）。
+   */
+  async recordNotApplicableRefusal(
+    claim: ReleaseClaimRef,
+    trigger: TargetReleaseTrigger,
+    mismatch: ApplicabilityMismatch,
+    lookupRecorded: boolean,
+  ): Promise<number> {
+    const evidence = await this._releaseEvidence(claim, { lookupRecorded });
+    return this._writeReleaseRow(
+      claim,
+      { userId: trigger.byUserId, username: trigger.byUsername },
+      this._notApplicableDetail(claim, trigger, evidence, mismatch),
       null,
     );
   }
@@ -461,6 +506,8 @@ export class WriteClaimDecisionService {
        * 背后没有询问的释放根本不传 options。
        */
       lookupRecorded: boolean;
+      /** R-15: the decision's frozen warrant and scope. / R-15：决定冻结的保证与范围。 */
+      statement?: ReadingWarrantStatement;
     },
   ): Promise<ReleaseEvidence> {
     // F-127: one statement, not two. `count(...)` followed by `find({ take })` reads the table twice;
@@ -519,6 +566,20 @@ export class WriteClaimDecisionService {
         // 只在这一次询问的行缺失时写 —— `recorded: true` 还会替被旧读数遮住的答案背书，而不写这个
         // 标志就等于什么都没断言。人工释放不带这个标志：那里问题不成立。
         ...(thisAskRecorded === false ? { recorded: false } : {}),
+        // R-15: the two statements about the **deciding** reading ride at the top level, beside —
+        // not inside — the observed items. The items hold only observed fields (F-125), so a derived
+        // verdict never competes with its source; this block is the decision's own statement, made at
+        // decision time, and it is what the package/report read instead of re-deriving.
+        // R-15：关于**决定所依据**那条读数的两份陈述放在顶层，与观测条目并列、不放进条目里。条目只装
+        // 观测到的字段（F-125），故派生判决永远不会与源争权威；这一块是决定自己的陈述，在决定时写下，
+        // 报表/证据包读它，而不是重推。
+        ...(options?.statement
+          ? {
+              warrant: options.statement.warrant,
+              applicability: options.statement.applicability,
+              resolvedAt: options.statement.resolvedAt,
+            }
+          : {}),
         items: recentLookups.map((l) => ({
           // F-123/F-124: the reading row's own id — the copied values' way back to their source.
           // F-123/F-124：读数行自己的 id —— 所复制的值回到其源头的路。
@@ -807,6 +868,56 @@ export class WriteClaimDecisionService {
       `origin: target answered ${trigger.conclusion} (${trigger.queryMethod} ${trigger.queryPath} at ${trigger.queriedAt}); ` +
       `initiated by: ${initiator}; ${this._readingsPhrase(evidence)}`
     );
+  }
+
+  /**
+   * R-15 AC3: the prose of a not-applicable refusal. It must name the segment that disagreed, in the
+   * reader's terms, and say plainly that the ledger did not move — so this row cannot be read as «the
+   * answer was too weak» (R-9's refusal) nor as a release.
+   *
+   * R-15 AC3：不适用拒绝的散文。它要点名不符的那一段（用读者的语言），并明说账没有动 —— 于是这一行既
+   * 不会被读成「答案太弱」（R-9 的拒绝），也不会被读成一次释放。
+   */
+  private _notApplicableDetail(
+    claim: ReleaseClaimRef,
+    trigger: TargetReleaseTrigger,
+    evidence: ReleaseEvidence,
+    mismatch: ApplicabilityMismatch,
+  ): string {
+    const initiator = trigger.automatic
+      ? `${trigger.byUserId} (automatic sweep)`
+      : `user ${trigger.byUserId} (manual reconcile)`;
+    return (
+      `release refused (not_applicable): write claim #${claim.id} (${claim.toolName}, as user ${claim.userId}) was not released — ` +
+      `the reading does not apply to this use: ${this._mismatchPhrase(mismatch)}; ` +
+      `the hold stays claimed and its key stays occupied; ` +
+      `origin: target answered ${trigger.conclusion} (${trigger.queryMethod} ${trigger.queryPath} at ${trigger.queriedAt}); ` +
+      `initiated by: ${initiator}; ${this._readingsPhrase(evidence)}`
+    );
+  }
+
+  /**
+   * The segment, in words a reader of the audit trail can act on. Each one names a different fact, so
+   * the row never says «not applicable» and leaves the reader to guess which identity or window broke.
+   *
+   * 不符的那一段，用审计读者能据以行动的话说出。每一种都点名一个不同的事实 —— 行不会只说「不适用」而
+   * 留下读者去猜是哪一段错了。
+   */
+  private _mismatchPhrase(mismatch: ApplicabilityMismatch): string {
+    switch (mismatch) {
+      case 'tool':
+        return 'it is about a different tool';
+      case 'destination':
+        return 'the tool now resolves to a different destination than the reading was taken against';
+      case 'target-unresolved':
+        return 'the destination this tool writes to cannot be established, so the reading cannot be tied to a target';
+      case 'subject':
+        return "it asked about another user's record";
+      case 'window':
+        return 'it was observed before this attempt began, so it answers about an earlier attempt';
+      case 'purpose':
+        return 'it was taken for another purpose';
+    }
   }
 
   /**

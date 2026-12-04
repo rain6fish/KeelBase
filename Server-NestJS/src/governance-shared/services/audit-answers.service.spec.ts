@@ -353,11 +353,11 @@ describe('AuditAnswersService', () => {
     // F-147：裁决时刻在同一格内，于是「最新」不会被读成「现在」。
     expect(matrix.rows[0][2]).toBe(
       'Result unknown — the newest reading at the decision (2026-11-05 10:00:00 UTC) is a current-state reading; ' +
-        'the release rested on application',
+        'the release rested on application; warrant: not recorded (this row predates the statement)',
     );
     expect(matrix.rows[1][2]).toBe(
       'Result unknown — the newest reading at the decision (2026-11-05 10:00:00 UTC) is a receipt reading; ' +
-        'the release rested on acceptance',
+        'the release rested on acceptance; warrant: not recorded (this row predates the statement)',
     );
     // The two readings are distinguishable inside the export itself, not by parsing prose.
     // 两种读数在导出文件内部即可区分，不必解析散文。
@@ -366,20 +366,99 @@ describe('AuditAnswersService', () => {
     // R-12：种类未记录 ⇒ 两个事件都证明不了，这一格如实写明。
     expect(matrix.rows[2][2]).toBe(
       'Result unknown — the newest reading at the decision (2026-11-05 10:00:00 UTC): ' +
-        'kind was not recorded; no event is proven',
+        'kind was not recorded; no event is proven; warrant: not recorded (this row predates the statement)',
     );
     expect(matrix.rows[3][2]).toBe(
-      'Result unknown — the target answered; the reading for this ask was not recorded',
+      'Result unknown — the target answered; the reading for this ask was not recorded; ' +
+        'warrant: not recorded (this row predates the statement)',
     );
     // R-6b residual: the copied item is an earlier ask, so it must not stand in for this one.
     // R-6b 残留：拷贝条目是更早的问次，不得顶替这一次。
     expect(matrix.rows[4][2]).toBe(
       'Result unknown — the newest recorded reading at the decision (2026-11-05 10:00:00 UTC) ' +
-        'is a receipt reading; the reading for this ask was not recorded; the release rested on acceptance',
+        'is a receipt reading; the reading for this ask was not recorded; the release rested on acceptance; ' +
+        'warrant: not recorded (this row predates the statement)',
     );
     // A manual release with no reading keeps the plain state word.
     // 没有读数的人工释放保持纯状态词。
     expect(matrix.rows[5][2]).toBe('Result unknown');
+    expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
+  });
+
+  /**
+   * R-15: when the decision froze its warrant and scope, the CSV cell carries them as words — what
+   * the evidence supports, what it does not, and the window it was observed in. The target
+   * identifiers stay out of the cell (the export's acceptance is «zero internal names»); they travel
+   * as data in the frozen column.
+   *
+   * R-15：决定冻结了保证与范围时，CSV 那一格用话说出它们 —— 证据支持什么、不支持什么、在哪个窗口
+   * 观测到。目标标识符不进这一格（导出的验收是「0 内部名」）；它们以数据留在冻结列里。
+   */
+  it('R-15: a release row that froze its warrant says what it supports and when it was observed', async () => {
+    const column = JSON.stringify({
+      count: 1,
+      askable: true,
+      warrant: {
+        uses: {
+          settle: {
+            use: 'settle',
+            supported: false,
+            reason: 'conclusion-not-executed',
+            dedupState: null,
+          },
+          release: {
+            use: 'release',
+            supported: true,
+            reason: 'receipt-never-accepted',
+            dedupState: null,
+          },
+          retry: {
+            use: 'retry',
+            supported: true,
+            reason: 'release-opened-the-key',
+            dedupState: null,
+          },
+        },
+      },
+      applicability: {
+        target: {
+          toolName: 'create_followup_task',
+          destination: 'local',
+          subjectUserId: 'u-writer',
+          askedPath: '/api/v1/target/write-acceptances/k-1',
+        },
+        window: {
+          attemptStartedAt: '2026-12-03T09:00:00.000Z',
+          observedAt: '2026-12-03T10:00:00.000Z',
+        },
+        purpose: 'resolve-outcome',
+      },
+      resolvedAt: '2026-12-03T10:00:01.000Z',
+      items: [
+        {
+          id: 9,
+          at: '2026-12-03T10:00:00.000Z',
+          conclusion: 'not_executed',
+          reason: null,
+          basis: 'receipt',
+          lookedUpBy: 'admin',
+        },
+      ],
+    });
+    const { service } = build([
+      { id: 51, action: 'claim_release', outcome: null, releaseLookups: column },
+    ]);
+
+    const matrix = await service.export({ limit: 500 }, undefined, reader);
+
+    const cell = matrix.rows[0][2];
+    expect(cell).toContain('the release rested on acceptance');
+    expect(cell).toContain('warrant: supports release and retry, not settle');
+    expect(cell).toContain(
+      'observed 2026-12-03T10:00:00.000Z in the attempt begun 2026-12-03T09:00:00.000Z',
+    );
+    expect(cell).not.toContain('create_followup_task');
+    expect(cell).not.toContain('u-writer');
     expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
 

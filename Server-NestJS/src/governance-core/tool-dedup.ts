@@ -91,13 +91,16 @@ export type DedupDeclarationInput = DedupDeclaration | DedupGuaranteeDeclaration
  * 声明是否授权释放的成因。除 `guarantee` 与 `declared-no` 外，生效取值一律为 `unknown`：只有关于
  * **这个**目标、且仍在窗口内的保证才可据以行动。
  */
-export type DedupWindowState =
-  | 'guarantee'
-  | 'declared-no'
-  | 'undeclared'
-  | 'window-missing'
-  | 'target-mismatch'
-  | 'window-expired';
+export const DEDUP_WINDOW_STATES = [
+  'guarantee',
+  'declared-no',
+  'undeclared',
+  'window-missing',
+  'target-mismatch',
+  'window-expired',
+] as const;
+
+export type DedupWindowState = (typeof DEDUP_WINDOW_STATES)[number];
 
 /** A declaration resolved against the tool's actual target and the write's age. */
 export interface ResolvedDedupDeclaration {

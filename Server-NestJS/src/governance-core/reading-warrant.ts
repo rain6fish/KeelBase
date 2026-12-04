@@ -315,6 +315,21 @@ export function deriveReadingApplicability(input: ApplicabilityInput): ReadingAp
   };
 }
 
+/**
+ * The two statements frozen beside a decision: what the deciding reading supports, and the scope it
+ * holds under — plus when its destination was resolved, because `target.destination` is a fact about
+ * the tool's declaration at check time, not about the moment the reading was taken.
+ *
+ * 随决定冻结的两份陈述：决定所依据的读数支持什么、它成立在什么范围里 —— 外加目的地解析于何时，
+ * 因为 `target.destination` 是关于检查时工具声明的事实，不是读数取得那一刻的事实。
+ */
+export interface ReadingWarrantStatement {
+  warrant: ReadingWarrant;
+  applicability: ReadingApplicability;
+  /** ISO 8601, when `applicability.target.destination` was resolved. / 目的地解析时刻（ISO 8601）。 */
+  resolvedAt: string;
+}
+
 /** The use a consumer proposes, and the scope it is about. / 消费方拟议的用途，及它关于的范围。 */
 export interface ProposedUse {
   use: ReadingWarrantUse;

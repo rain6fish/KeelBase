@@ -22,7 +22,24 @@ import {
   type DedupDeclarationInput,
   type ResolvedDedupDeclaration,
 } from '../../governance-core/tool-dedup';
-import { resolveToolDestination } from '../../governance-core/tool-destination';
+import {
+  parseMcpToolKey,
+  resolveToolDestination,
+} from '../../governance-core/tool-destination';
+// R-15: the reading's stated warrant and scope are derived by governance-core, then checked at the
+// use point before the reading is allowed to decide anything.
+// R-15：读数的保证与范围由 governance-core 推导，使用点在让读数决定任何事之前先核对它。
+import {
+  READING_PURPOSE,
+  READING_WARRANT_USE,
+  checkReadingApplicability,
+  deriveReadingApplicability,
+  deriveReadingWarrant,
+  type ApplicabilityCheck,
+  type ApplicabilityMismatch,
+  type ReadingWarrantStatement,
+  type ReadingWarrantUse,
+} from '../../governance-core/reading-warrant';
 import type { ExternalRevoker } from '../../ai/proxy/proxy-revoker.service';
 import { SIDE_EFFECT_REVOKER } from '../../governance-shared/services/side-effect-revoker';
 import type { SideEffectRevoker } from '../../governance-shared/services/side-effect-revoker';
@@ -548,6 +565,43 @@ export class AiToolEffectsService {
       };
     }
 
+    // R-15 AC3: a real answer may still be about **something else** — another tool or destination,
+    // another subject's record, an observation from before this attempt began, another purpose. Such
+    // a reading is not "applicable with a caveat"; it decides nothing, and the refusal is recorded.
+    // The reading and the proposed use are derived from the same row and the same attempt, so what
+    // this check can actually catch here is a reading observed before the attempt began and a target
+    // identity that cannot be established — exactly the two ways a fresh reading can still be about
+    // the wrong thing.
+    //
+    // R-15 AC3：真答案仍可能关于**别的东西** —— 别的工具或目的地、别人的记录、本次尝试之前的观测、
+    // 别的目的。这样的读数不是「带保留地适用」，它什么都不决定，且拒绝要被记录。此处读数与拟议用途
+    // 取自同一行、同一次尝试，故这里的检查实际能逮住两件事：观测早于本次尝试、以及目标身份定不下来 ——
+    // 正是一条新读数仍可能「关于错的东西」的两种方式。
+    let releaseStatement: ReadingWarrantStatement | undefined;
+    if (evidence.conclusion === TARGET_STATUS.EXECUTED) {
+      const settle = this._readingStatement(claim, evidence, READING_WARRANT_USE.SETTLE);
+      if (!settle.check.applicable) {
+        // The target said it executed, but the reading does not apply to settling this hold. The
+        // ledger stays `claimed`. No chained row is written: `claim_release` is the release act's
+        // record, and the contract's action enum has no settle counterpart — a row under the wrong
+        // action would read as a release. The lookup row below is the evidence; the response says
+        // `not_applicable`. A `claim_settle` action would need a contract MINOR (see the handoff).
+        // 目标说执行过，但读数不适用于落定这条占位。账保持 `claimed`。这里不写链上行：`claim_release`
+        // 是释放动作的记录，契约的动作闭集没有落定的对应动作 —— 写错动作的行会被读成一次释放。下面的
+        // 查询行就是证据；响应说 `not_applicable`。要写一条落定拒绝行需要契约 MINOR（见交接件）。
+        this.logger.warn(
+          `[AiToolEffects] R-15 落定被拒（读数不适用：${settle.check.mismatch}）：占位 #${claim.id} ` +
+            `（${claim.toolName}）保持 claimed`,
+        );
+        return {
+          outcome: 'not_applicable',
+          conclusion: evidence.conclusion,
+          claimStatus: claim.status,
+          evidence,
+        };
+      }
+    }
+
     // R-9: a `not_executed` releases only when the reading can license a retry. A receipt is about
     // "was this key ever accepted", which is the release question itself, so it releases any effect.
     // A current-state sample (or a reading with no declared basis) only says "not there now"; it
@@ -574,20 +628,44 @@ export class AiToolEffectsService {
     // `release refused (weak_reading)` 开头。
     if (evidence.conclusion === TARGET_STATUS.NOT_EXECUTED) {
       const dedup = this._resolveDedup(claim.toolName, claim.claimedAt);
+      const trigger = {
+        byUserId,
+        byUsername,
+        automatic: byUserId === SYSTEM_SWEEP_LOOKUP_ACTOR,
+        conclusion: evidence.conclusion,
+        queryMethod: evidence.queryMethod,
+        queryPath: evidence.queryPath,
+        queriedAt: evidence.queriedAt,
+      };
+      // R-15 AC3 first, then the R-9 gate: a reading that does not apply is refused for **that**
+      // reason, not silently read as a weak reading. The two refusals share the row shape; only the
+      // `detail` prefix and the named segment differ.
+      // 先 R-15 AC3，再 R-9 的闸：不适用的读数按**那个**理由拒绝，而不是被悄悄读成弱读数。两种拒绝
+      // 同形，只有 `detail` 开头与点名的段不同。
+      const release = this._readingStatement(
+        claim,
+        evidence,
+        READING_WARRANT_USE.RELEASE,
+        dedup,
+      );
+      if (!release.check.applicable) {
+        await this.writeClaimDecision?.recordNotApplicableRefusal(
+          claim,
+          trigger,
+          release.check.mismatch as ApplicabilityMismatch,
+          lookupRecorded,
+        );
+        return {
+          outcome: 'not_applicable',
+          conclusion: evidence.conclusion,
+          claimStatus: claim.status,
+          evidence,
+        };
+      }
       if (!notExecutedReleasesHold(evidence.basis, dedup.effective)) {
         await this.writeClaimDecision?.recordWeakReadingRefusal(
           claim,
-          {
-            byUserId,
-            byUsername,
-            automatic: byUserId === SYSTEM_SWEEP_LOOKUP_ACTOR,
-            conclusion: evidence.conclusion,
-            queryMethod: evidence.queryMethod,
-            queryPath: evidence.queryPath,
-            queriedAt: evidence.queriedAt,
-            basis: evidence.basis,
-            dedup,
-          },
+          { ...trigger, basis: evidence.basis, dedup },
           lookupRecorded,
         );
         return {
@@ -597,6 +675,12 @@ export class AiToolEffectsService {
           evidence,
         };
       }
+      // The decision this release rests on: frozen beside the copied readings below, so a later
+      // reader compares the copy with its own scope instead of re-deriving against a tool that may
+      // have been re-pointed since.
+      // 这次释放所依据的决定：冻结在下面的读数拷贝旁，后来的读者拿拷贝与它自己的范围比较，而不必对着
+      // 一个可能已被改指的工具重推。
+      releaseStatement = release.statement;
     }
 
     const landed = await this.claims.reconcileClaim(claim, evidence.conclusion);
@@ -641,6 +725,12 @@ export class AiToolEffectsService {
           queriedAt: evidence.queriedAt,
         },
         lookupRecorded,
+        // R-15: what the deciding reading supports and the scope it holds under, frozen with the
+        // decision. The release above only ran because this check passed, so the frozen statement is
+        // the one the decision actually rested on.
+        // R-15：决定读数支持什么、成立在什么范围，随决定一起冻结。上面的释放只在检查通过后才发生，
+        // 故冻结的陈述就是决定实际依据的那一份。
+        releaseStatement,
       );
     }
 
@@ -709,6 +799,7 @@ export class AiToolEffectsService {
       converged: 0,
       unresolved: 0,
       held: 0,
+      notApplicable: 0,
       skippedUnaskable: 0,
       skippedExhausted: 0,
       skippedNotDue: 0,
@@ -817,6 +908,12 @@ export class AiToolEffectsService {
           // 也不是守卫静默拒绝。
           summary.asked++;
           summary.held++;
+        } else if (result.outcome === 'not_applicable') {
+          // R-15: a real answer refused because the reading did not apply to this use. `asked`, and
+          // its own bucket — the refusal is about scope, not strength.
+          // R-15：真答案因读数不适用被拒。计入 `asked`，各自成桶 —— 拒绝关乎范围，不关乎强弱。
+          summary.asked++;
+          summary.notApplicable++;
         } else {
           // A guard refused between our read and the query (someone settled or released it first).
           // 我们读到查询之间守卫拒了（有人先落了定或释放了它）。
@@ -833,7 +930,7 @@ export class AiToolEffectsService {
 
     if (summary.asked > 0 || summary.failed > 0) {
       this.logger.log(
-        `写占位自动对账：问 ${summary.asked} 条（收敛 ${summary.converged} / 未答 ${summary.unresolved} / 弱读数留滞 ${summary.held}），` +
+        `写占位自动对账：问 ${summary.asked} 条（收敛 ${summary.converged} / 未答 ${summary.unresolved} / 弱读数留滞 ${summary.held} / 读数不适用 ${summary.notApplicable}），` +
           `失败 ${summary.failed} 条，` +
           `上限 ${plan.maxAttempts} 次 / 每趟 ${perPassCap} 条；跳过：不可查 ${summary.skippedUnaskable} / ` +
           `已问满 ${summary.skippedExhausted} / 未到期 ${summary.skippedNotDue} / 因上限顺延 ${summary.deferredByPassCap}`,
@@ -943,6 +1040,78 @@ export class AiToolEffectsService {
     }
     const actualTarget = tool ? resolveToolDestination(toolName, tool) : 'local';
     return resolveDedupDeclaration(tool, actualTarget, writtenAt, new Date());
+  }
+
+  /**
+   * R-15: the destination the tool writes to **now**, or `null` when it cannot be established.
+   *
+   * `_resolveDedup` falls back to `local` for an unregistered name, because a dedup declaration that
+   * names no target is read as `undeclared` either way. Applicability is stricter on purpose: a
+   * reading is only checked against a target we can actually name, so a name that resolves to nothing
+   * (a deleted tool, a dangling proxy entry) is `null` — fail closed — unless the name itself carries
+   * the destination (`mcp_<server>_<tool>`).
+   *
+   * R-15：工具**此刻**写到哪个目的地，定不下来时为 `null`。
+   *
+   * `_resolveDedup` 对未注册的名字回落到 `local`，因为没写目标的去重声明两种读法都是 `undeclared`。
+   * 适用性刻意更严：读数只对着一个叫得出名字的目标核对，故解析不到东西的名字（已删工具、悬空的代理项）
+   * 记 `null` —— 失败关闭 —— 除非名字本身带着目的地（`mcp_<server>_<tool>`）。
+   */
+  private _toolDestination(toolName: string): string | null {
+    let tool: { audience?: string } | undefined;
+    try {
+      tool = this.toolRegistry?.getTool(toolName);
+    } catch {
+      tool = undefined;
+    }
+    if (tool) return resolveToolDestination(toolName, tool);
+    return parseMcpToolKey(toolName) ? resolveToolDestination(toolName) : null;
+  }
+
+  /**
+   * R-15: derive the reading's warrant and scope, and check the scope against the use proposed for
+   * it. The reading and the proposed use come from the same row and the same attempt, so the check is
+   * not a comparison of two independent records here — it is the use point refusing to act on a
+   * reading whose target cannot be established or whose observation predates the attempt.
+   *
+   * R-15：推导读数的保证与范围，并把范围对着为它拟议的用途核对。此处读数与拟议用途取自同一行、
+   * 同一次尝试，故这不是两份独立记录的比对 —— 而是使用点拒绝在一份目标定不下来、或观测早于本次尝试的
+   * 读数上行动。
+   */
+  private _readingStatement(
+    claim: AiWriteClaim,
+    evidence: TargetStatusLookup,
+    use: ReadingWarrantUse,
+    dedup?: ResolvedDedupDeclaration,
+  ): { statement: ReadingWarrantStatement; check: ApplicabilityCheck } {
+    const destination = this._toolDestination(claim.toolName);
+    const applicability = deriveReadingApplicability({
+      reading: {
+        toolName: claim.toolName,
+        asUserId: claim.userId,
+        queryPath: evidence.queryPath,
+        at: evidence.queriedAt,
+      },
+      claim: { claimedAt: claim.claimedAt },
+      destination,
+    });
+    return {
+      statement: {
+        warrant: deriveReadingWarrant({
+          conclusion: evidence.conclusion,
+          basis: evidence.basis,
+          dedup: dedup ? { effective: dedup.effective, state: dedup.state } : null,
+        }),
+        applicability,
+        resolvedAt: new Date().toISOString(),
+      },
+      check: checkReadingApplicability(applicability, {
+        use,
+        target: { toolName: claim.toolName, destination, subjectUserId: claim.userId },
+        window: { attemptStartedAt: claim.claimedAt },
+        purpose: READING_PURPOSE.RESOLVE_OUTCOME,
+      }),
+    };
   }
 
   /**
