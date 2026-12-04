@@ -10,6 +10,11 @@ import {
   WRITE_CLAIM_STATUS,
 } from '../entities/ai-write-claim.entity';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
+import {
+  AiWriteClaimOwnership,
+  WRITE_CLAIM_OWNERSHIP_KIND,
+} from '../entities/ai-write-claim-ownership.entity';
+import type { ClaimOwnershipView } from './tool-effects.types';
 import type {
   TargetStatusConclusion,
   TargetStatusLookupBasisView,
@@ -100,6 +105,16 @@ export class WriteClaimQueryService {
      */
     @InjectRepository(TargetStatusLookupRow)
     private readonly lookupsRepo: Repository<TargetStatusLookupRow>,
+    /**
+     * R-14: the participant events ownership is derived from. **Not optional**, for the same reason
+     * as `lookupsRepo`: an absent log would report every relation as "nobody holds it", which is a
+     * statement about the record rather than about the wiring. A missing repository is a wiring bug.
+     *
+     * R-14：归属从中推出的参与者事件。**不是可选的**，理由与 `lookupsRepo` 相同：日志缺席会让每一个
+     * 关系都报「无人持有」—— 那是关于记录的陈述，而不是关于接线的。缺仓储是接线缺陷。
+     */
+    @InjectRepository(AiWriteClaimOwnership)
+    private readonly ownershipRepo: Repository<AiWriteClaimOwnership>,
     // Optional like the other staleness readers: a unit test (or a deployment without config) falls
     // back to the Joi default rather than failing construction.
     // 与其余陈旧判定处一样是可选的：单测（或没有配置的部署）回落到 Joi 默认值，而不是构造失败。
@@ -189,6 +204,11 @@ export class WriteClaimQueryService {
     // history: a per-row round trip here would be N+1 on a screen that already lists 500 rows.
     // 整页一次查询 —— 与副作用列表批量取可比性历史的理由相同：这里再按行往返，就是 500 行上的 N+1。
     const lookups = await this.lookupStats(rows.map((c) => c.idempotencyKey));
+    // R-14: one query for the page's newest participant event — the owner is a reading of the log,
+    // not a column, so a per-row read would be N+1 on a screen that already lists 500 rows.
+    // R-14：整页一次取回最新参与者事件 —— 归属是日志的读数、不是列，逐行读会在这张已列 500 行的屏上
+    // 变成 N+1。
+    const owners = await this.latestOwnership(rows.map((c) => c.id));
     const plan = this.reconcilePlan();
     const decisionBoundMinutes = claimDecisionBoundMinutes(
       this.configService?.get<number>('CLAIM_DECISION_BOUND_MINUTES'),
@@ -201,6 +221,7 @@ export class WriteClaimQueryService {
           thresholdMinutes,
           this.canAsk(c.toolName),
           lookups.get(c.idempotencyKey),
+          owners.get(c.id),
           plan,
           decisionBoundMinutes,
         ),
@@ -385,6 +406,7 @@ export class WriteClaimQueryService {
     lookups:
       | { count: number; latest: TargetStatusLookupRow; readings: TargetStatusLookupRow[] }
       | undefined,
+    owner: AiWriteClaimOwnership | undefined,
     plan: ClaimReconcilePlan,
     decisionBoundMinutes: number,
   ): InFlightClaimRow {
@@ -501,6 +523,130 @@ export class WriteClaimQueryService {
       // R-13：最近一次记录在案的继续（谁问的、凭什么），它此刻是否仍成立，以及越限时是哪一份资格
       // 撑着那次升级。
       qualification,
+      // R-14: the three lifecycles, stated separately instead of being read off one `status` word.
+      // The relation is unresolved exactly while the execution's outcome is unknown; the restriction
+      // is the occupied key; the participant is whoever the latest event names.
+      // R-14：三条生命周期分开陈述，而不是从一个 `status` 词里读。关系在执行结局未知时仍未结；限制
+      // 就是被占的键；参与者是最近一条事件点名的人。
+      relation: {
+        unresolved: c.status === WRITE_CLAIM_STATUS.CLAIMED,
+        disposition: c.decisionState ?? WRITE_CLAIM_DECISION_STATE.OPEN,
+      },
+      restriction: {
+        keyOccupied: c.status === WRITE_CLAIM_STATUS.CLAIMED,
+        retryAllowed: c.status === WRITE_CLAIM_STATUS.RELEASED,
+      },
+      // Investigation and redo are two authorisations on the relation, not two endpoints read side by
+      // side: a reader can see that the relation can be investigated while the same call still may not
+      // run again. `redo` follows the restriction — ownership never moves it.
+      // 调查与重做是关系上的两种授权，而不是并排的两个端点：读者看得到关系可被调查、而同一调用仍不能
+      // 再跑。`redo` 只随限制走 —— 归属永远不会移动它。
+      authorizations: {
+        investigate: true,
+        redo: c.status === WRITE_CLAIM_STATUS.RELEASED,
+      },
+      ownership: this.ownershipView(owner),
+    };
+  }
+
+  /**
+   * R-14: the participant history of one claim — newest first — plus the current holder.
+   *
+   * Scoped like the lookup history: an absent row and an out-of-scope row are both `null` (the caller
+   * answers 404), because a 403 would confirm that the hold exists.
+   *
+   * R-14：一份占位的参与者历史 —— 最近的在前 —— 外加当前持有者。
+   *
+   * 范围与查询历史相同：不存在的行与范围外的行都返回 `null`（调用方回 404），因为 403 会确认这份占位存在。
+   */
+  async ownershipFor(
+    claimId: number,
+    reader?: AuditReaderContext,
+  ): Promise<ClaimOwnershipResult | null> {
+    const scope = await resolveAuditReaderScope(reader, this.orgService);
+    const qb = this.claimsRepo.createQueryBuilder('c').where('c.id = :id', { id: claimId });
+    const scopeFragment = auditScopeSql(scope, 'c');
+    if (scopeFragment) qb.andWhere(scopeFragment.sql, scopeFragment.params);
+    const claim = await qb.getOne();
+    if (!claim) return null;
+
+    const events = await this.ownershipRepo.find({
+      where: { claimId },
+      order: { at: 'DESC', id: 'DESC' },
+    });
+    return {
+      claimId: claim.id,
+      toolName: claim.toolName,
+      status: claim.status,
+      decisionState: claim.decisionState ?? WRITE_CLAIM_DECISION_STATE.OPEN,
+      ownership: this.ownershipView(events[0]),
+      authorizations: {
+        investigate: true,
+        redo: claim.status === WRITE_CLAIM_STATUS.RELEASED,
+      },
+      total: events.length,
+      events: events.map((e) => this.projectOwnershipEvent(e)),
+    };
+  }
+
+  /**
+   * R-14: the newest event per claim in one round trip. `DESC` + first-wins is the same shape the
+   * lookup stats use; a put-down is kept (it is what makes the reading "nobody holds it").
+   *
+   * R-14：一次往返取回每个占位的最新事件。`DESC` + 先到者胜与查询统计同形；放下事件也保留（正是它
+   * 让读数成为「无人持有」）。
+   */
+  private async latestOwnership(
+    claimIds: number[],
+  ): Promise<Map<number, AiWriteClaimOwnership>> {
+    const owners = new Map<number, AiWriteClaimOwnership>();
+    const unique = [...new Set(claimIds)];
+    if (unique.length === 0) return owners;
+    const rows = await this.ownershipRepo.find({
+      where: { claimId: In(unique) },
+      order: { at: 'DESC', id: 'DESC' },
+    });
+    for (const row of rows) {
+      if (!owners.has(row.claimId)) owners.set(row.claimId, row);
+    }
+    return owners;
+  }
+
+  /**
+   * A single event as the owner reading. `held: false` is said, not left blank; a take-up names the
+   * holder and the authority recorded on it, and neither is filled in by inference.
+   *
+   * 单条事件转成归属读数。`held: false` 明说出来、不留空；接手点名持有者与行上记下的授权，两者都不
+   * 靠推断补值。
+   */
+  private ownershipView(event: AiWriteClaimOwnership | undefined): ClaimOwnershipView {
+    if (!event || event.kind !== WRITE_CLAIM_OWNERSHIP_KIND.TAKE_UP) {
+      return {
+        held: false,
+        ownerUserId: null,
+        ownerUsername: null,
+        since: null,
+        authority: null,
+      };
+    }
+    return {
+      held: true,
+      ownerUserId: event.actorUserId,
+      ownerUsername: event.actorUsername ?? null,
+      since: event.at.toISOString(),
+      authority: (event.authority as ClaimOwnershipView['authority']) ?? null,
+    };
+  }
+
+  private projectOwnershipEvent(e: AiWriteClaimOwnership): ClaimOwnershipEventView {
+    return {
+      id: e.id,
+      kind: e.kind as ClaimOwnershipEventView['kind'],
+      authority: (e.authority as ClaimOwnershipView['authority']) ?? null,
+      actorUserId: e.actorUserId,
+      actorUsername: e.actorUsername ?? null,
+      note: e.note ?? null,
+      at: e.at.toISOString(),
     };
   }
 
@@ -657,6 +803,42 @@ export interface InFlightClaimRow {
    *  `null`）。行的「仍在持有」读自这里，而不是读自「行还没变」。
    */
   qualification: ClaimQualification;
+  /**
+   * R-14: the **unresolved relation** — the write's outcome is still unknown. It survives the
+   * operation being released; `disposition` is the governance disposition (`decisionState`), which
+   * says how far the handling got, not whether the outcome is known.
+   *
+   * R-14：**未结关系** —— 这次写的结局仍未知。它会活过「操作已被释放」；`disposition` 是治理处置
+   *（`decisionState`），说的是处理走到哪一步，而不是结局是否已知。
+   */
+  relation: { unresolved: boolean; disposition: string };
+  /**
+   * R-14: the **restriction** — the occupied key and whether the same call may run again. Separate
+   * from the relation: a release closes the handling but leaves the key occupied, so `keyOccupied`
+   * stays `true` while `retryAllowed` stays `false`.
+   *
+   * R-14：**限制** —— 被占的键，以及同一调用能否再跑。与关系分开：释放关闭了处理、却仍占着键，故
+   * `keyOccupied` 仍是 `true`、`retryAllowed` 仍是 `false`。
+   */
+  restriction: { keyOccupied: boolean; retryAllowed: boolean };
+  /**
+   * R-14: the relation's two authorisations, stated as one pair. Investigation is possible while the
+   * relation is on this list; a redo is governed by the restriction (only a `released` row opens it),
+   * and ownership never grants one.
+   *
+   * R-14：关系上的两种授权，作为一对陈述。关系在这张清单上时调查可以进行；重做由限制决定（只有
+   * `released` 行打开它），归属从不授予重做。
+   */
+  authorizations: { investigate: true; redo: boolean };
+  /**
+   * R-14: the **participant** — who is accountable now, or an explicit "nobody", derived from the
+   * append-only event log (latest event wins). Vacant participation is not absent accountability:
+   * a released hold still names its owner until they put it down.
+   *
+   * R-14：**参与者** —— 此刻谁负责，或明写「无人」，从只追加的事件日志推出（最新事件胜出）。参与者
+   * 空缺不等于责任缺席：已释放的占位仍点名其持有者，直到对方放下。
+   */
+  ownership: ClaimOwnershipView;
 }
 
 /** One recorded attempt to ask the target whether a write happened (AW-17). / 一次目标状态查询的读数。 */
@@ -804,4 +986,36 @@ export interface InFlightClaimsResult {
   autoReconcileMaxAttempts: number;
   /** Which row scope was applied — so a short list explains itself. / 实际施加的行范围，短列表因此有解释。 */
   scope: 'all' | 'org' | 'own';
+}
+
+/** R-14: one participant transition, as read back. / 一条参与者转移的读形。 */
+export interface ClaimOwnershipEventView {
+  id: number;
+  kind: 'take-up' | 'put-down';
+  /** What the event granted; `null` on a put-down. / 该事件授予什么；放下事件为 `null`。 */
+  authority: ClaimOwnershipView['authority'];
+  actorUserId: string;
+  actorUsername: string | null;
+  note: string | null;
+  /** ISO 8601. / ISO 8601。 */
+  at: string;
+}
+
+/**
+ * R-14: one claim's participant history plus the current holder. The history is kept because "who
+ * stepped out, and who took it up again" is the point — a single owner field would lose both.
+ *
+ * R-14：一份占位的参与者历史与当前持有者。历史被保留，因为「谁退出了、谁又接了过去」正是重点 ——
+ * 单个归属字段会把两者都丢掉。
+ */
+export interface ClaimOwnershipResult {
+  claimId: number;
+  toolName: string;
+  status: string;
+  decisionState: string;
+  ownership: ClaimOwnershipView;
+  authorizations: { investigate: true; redo: boolean };
+  /** Newest first. / 最近的在前。 */
+  events: ClaimOwnershipEventView[];
+  total: number;
 }

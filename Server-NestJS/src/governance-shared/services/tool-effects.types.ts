@@ -486,3 +486,24 @@ export interface ClaimAutoReconcileSummary {
    */
   deferredByPassCap: number;
 }
+
+/**
+ * R-14: the participant lifecycle of a write hold, as a reading. `held: false` is a statement —
+ * "nobody is accountable for this relation right now" — not a missing value; `authority` is absent
+ * then, because a put-down grants nothing.
+ *
+ * R-14：写占位的参与者生命周期，作为一个读数。`held: false` 是一句陈述 ——「此刻没有人对这个关系
+ * 负责」—— 不是缺值；此时 `authority` 为空，因为放下事件不授予任何东西。
+ */
+export interface ClaimOwnershipView {
+  /** Whether someone currently holds the relation. / 此刻是否有人持有这个关系。 */
+  held: boolean;
+  /** The holder's id; `null` when nobody does. / 持有者 id；无人持有时为 `null`。 */
+  ownerUserId: string | null;
+  /** The holder's username snapshot; `null` when absent or nobody holds it. / 用户名的快照；没有或无人持有时为 `null`。 */
+  ownerUsername: string | null;
+  /** When the current holding began (ISO 8601); `null` when nobody holds it. / 当前持有的起点；无人持有时为 `null`。 */
+  since: string | null;
+  /** What the holder was granted — investigation only. / 授予持有者的权力 —— 只有调查。 */
+  authority: 'investigate' | null;
+}

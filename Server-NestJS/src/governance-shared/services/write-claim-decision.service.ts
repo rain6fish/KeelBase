@@ -11,6 +11,10 @@ import {
 } from '../entities/ai-write-claim.entity';
 import { staleThresholdMinutes } from '../../governance-core/revoke-staleness';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
+import {
+  AiWriteClaimOwnership,
+  WRITE_CLAIM_OWNERSHIP_KIND,
+} from '../entities/ai-write-claim-ownership.entity';
 import type { TargetStatusBasis } from '../../governance-core/target-status';
 import type { ResolvedDedupDeclaration } from '../../governance-core/tool-dedup';
 import {
@@ -126,6 +130,18 @@ export class WriteClaimDecisionService {
     @Optional()
     @Inject(TARGET_STATUS_PROBE)
     private readonly statusProbe?: TargetStatusProbe,
+    /**
+     * R-14: the participant log, read so a release row states **who is accountable** — or says
+     * plainly that nobody is. Optional like the other hand-built-assembly dependencies: when absent,
+     * the clause is omitted rather than invented. Production wires it; a test that omits it simply
+     * does not exercise the clause.
+     *
+     * R-14：参与者日志。读它是为了让释放行写明**谁负责** —— 或明说无人负责。与其它手工装配的依赖
+     * 一样可选：缺席时略去这句，而不是编一句。生产接线总是给它；略去它的测试只是不覆盖这句。
+     */
+    @Optional()
+    @InjectRepository(AiWriteClaimOwnership)
+    private readonly ownershipRepo?: Repository<AiWriteClaimOwnership>,
   ) {}
 
   /**
@@ -572,6 +588,12 @@ export class WriteClaimDecisionService {
     detail: string,
     evidence: { releaseLookups: string } | null,
   ): Promise<number> {
+    // R-14: every release row says who is accountable, or says nobody is. It is appended here — the
+    // one write point for the action — so the manual, target-driven and refused paths cannot drift.
+    // R-14：每条释放行都写明谁负责、或明说无人负责。附在这个动作的唯一写入点，于是人工、目标驱动与
+    // 被拒三条路径不会长出不同的说法。
+    const accountability = await this._ownershipPhrase(claim.id);
+    const detailWithOwnership = accountability ? `${detail}; ${accountability}` : detail;
     const audit = await this.auditService.log({
       userId: actor.userId,
       username: actor.username,
@@ -584,13 +606,39 @@ export class WriteClaimDecisionService {
       // ending lives in `detail`, never in a made-up outcome.
       // 不传 `outcome`：这一行不是工具结局，而结论有意保持未知。R-4：拒绝时同样如此 —— 冻结词表没有为
       // 这个动作定义任何词，故结局写在 `detail` 里，绝不编一个 outcome。
-      detail,
+      detail: detailWithOwnership,
       // F-85b: the readings as data, off-chain — the prose says how many, this says which.
       // F-85b：读数以数据形式落库、且在链外 —— 散文说几次，这里说哪几次。
       ...(evidence ? { releaseLookups: evidence.releaseLookups } : {}),
       source: 'claim_release',
     });
     return audit.id;
+  }
+
+  /**
+   * R-14: who is accountable for this relation when the release is recorded. `ownership: none` is a
+   * statement, not a blank; a failed read is said out loud rather than omitted, because the release
+   * row's job is to answer this, and "could not read" is a different answer from "nobody".
+   *
+   * R-14：记录释放的那一刻，这个关系由谁负责。`ownership: none` 是陈述、不是空白；读取失败照实说出来、
+   * 不略去 —— 释放行的职责就是回答这一问，而「读不到」与「无人」是两个不同的答案。
+   */
+  private async _ownershipPhrase(claimId: number): Promise<string | null> {
+    const repo = this.ownershipRepo;
+    // No log wired (hand-built assembly) ⇒ the question cannot be answered here; say nothing rather
+    // than assert an absence. 未接日志（手工装配）⇒ 这里答不了这问题；不写，而不是断言一个缺席。
+    if (!repo) return null;
+    try {
+      const latest = await repo.findOne({
+        where: { claimId },
+        order: { at: 'DESC', id: 'DESC' },
+      });
+      return latest?.kind === WRITE_CLAIM_OWNERSHIP_KIND.TAKE_UP
+        ? `ownership: user ${latest.actorUserId}`
+        : 'ownership: none';
+    } catch {
+      return 'ownership: not recorded (the participant log could not be read)';
+    }
   }
 
   private refusal(

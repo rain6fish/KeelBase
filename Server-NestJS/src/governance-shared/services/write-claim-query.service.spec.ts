@@ -7,6 +7,10 @@ import {
   WRITE_CLAIM_STATUS,
 } from '../entities/ai-write-claim.entity';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
+import {
+  AiWriteClaimOwnership,
+  WRITE_CLAIM_OWNERSHIP_KIND,
+} from '../entities/ai-write-claim-ownership.entity';
 import { UserRole } from '../../common/entities/user.entity';
 import { WriteClaimQueryService } from './write-claim-query.service';
 
@@ -27,6 +31,9 @@ describe('AW-16 在途 claim 只读查询面', () => {
 
   const repo = () => ds.getRepository(AiWriteClaim);
   const lookups = () => ds.getRepository(TargetStatusLookupRow);
+  /** R-14: the append-only participant events — ownership is derived from these, not stored twice. */
+  // R-14：只追加的参与者事件 —— 归属从这里推出，不另存一份。
+  const ownership = () => ds.getRepository(AiWriteClaimOwnership);
 
   /**
    * AW-17: a stand-in for the B-path probe. It answers only the one question the read side asks —
@@ -59,6 +66,7 @@ describe('AW-16 在途 claim 只读查询面', () => {
     new WriteClaimQueryService(
       repo(),
       lookups(),
+      ownership(),
       { get: (k: string) => (k === 'REVOKE_STALE_MINUTES' ? thresholdMinutes : config[k]) } as never,
       orgService as never,
       probe as never,
@@ -83,7 +91,7 @@ describe('AW-16 在途 claim 只读查询面', () => {
     ds = new DataSource({
       type: 'better-sqlite3',
       database: ':memory:',
-      entities: [AiWriteClaim, TargetStatusLookupRow],
+      entities: [AiWriteClaim, TargetStatusLookupRow, AiWriteClaimOwnership],
       synchronize: true,
     });
     await ds.initialize();
@@ -120,6 +128,7 @@ describe('AW-16 在途 claim 只读查询面', () => {
         'agentId',
         'argsHash',
         'attempts',
+        'authorizations',
         'authorizationRef',
         'autoReconcileDueAt',
         'autoReconcileStopped',
@@ -134,11 +143,14 @@ describe('AW-16 在途 claim 只读查询面', () => {
         'id',
         'lastLookup',
         'lookupCount',
+        'ownership',
         'policyRevision',
         'qualification',
         'readingStale',
         'readingStaleSince',
         'reconcilable',
+        'relation',
+        'restriction',
         'runId',
         'stale',
         'status',
@@ -906,6 +918,118 @@ describe('AW-16 在途 claim 只读查询面', () => {
       expect(res.decisionBoundMinutes).toBe(60);
       expect(res.items[0].decisionOverdue).toBe(true);
       expect(res.items[0].escalation).toBe('person');
+    });
+  });
+
+  /**
+   * R-14 (F-150 / F-153 / F-154): one row carried three lifecycles — the unresolved relation, the
+   * restriction on the key, and who is involved. The read face now names them separately, and the
+   * participant half is derived from an append-only event log rather than a second copy of the owner.
+   *
+   * R-14（F-150 / F-153 / F-154）：此前一行承载三条生命周期 —— 未结关系、键上的限制、参与者是谁。
+   * 读面现在分名列出，参与者那半从只追加的事件日志推出，不再另存一份归属。
+   */
+  describe('R-14 关系 / 限制 / 参与者三条生命周期', () => {
+    const takeUp = (claimId: number, at: Date, actor = 'ops-1') =>
+      ownership().save(
+        ownership().create({
+          claimId,
+          kind: WRITE_CLAIM_OWNERSHIP_KIND.TAKE_UP,
+          authority: 'investigate',
+          actorUserId: actor,
+          actorUsername: 'ops-admin',
+          at,
+        }),
+      );
+
+    const putDown = (claimId: number, at: Date, actor = 'ops-1') =>
+      ownership().save(
+        ownership().create({
+          claimId,
+          kind: WRITE_CLAIM_OWNERSHIP_KIND.PUT_DOWN,
+          actorUserId: actor,
+          at,
+        }),
+      );
+
+    it('无人接手时：明写「无人持有」，并分开陈述关系 / 限制 / 授权', async () => {
+      await claim({ idempotencyKey: 'own-none' });
+
+      const row = (await service.list({})).items[0];
+
+      // 无人持有是一个读数，不是缺值。
+      expect(row.ownership).toEqual({
+        held: false,
+        ownerUserId: null,
+        ownerUsername: null,
+        since: null,
+        authority: null,
+      });
+      // 三条生命周期分开陈述（这里的关系仍未结、键仍被占）。
+      expect(row.relation).toEqual({
+        unresolved: true,
+        disposition: WRITE_CLAIM_DECISION_STATE.OPEN,
+      });
+      expect(row.restriction).toEqual({ keyOccupied: true, retryAllowed: false });
+      // 调查可以、重做不行 —— 两件事分开列，而不是藏在两个端点里。
+      expect(row.authorizations).toEqual({ investigate: true, redo: false });
+    });
+
+    it('接手后：行上点名持有者与调查权；放下后回到「无人持有」', async () => {
+      const c = await claim({ idempotencyKey: 'own-held' });
+      await takeUp(c.id, new Date(Date.now() - 10 * 60_000));
+
+      const held = (await service.list({})).items[0];
+      expect(held.ownership).toMatchObject({
+        held: true,
+        ownerUserId: 'ops-1',
+        ownerUsername: 'ops-admin',
+        authority: 'investigate',
+      });
+      // 归属变了，限制没变。
+      expect(held.restriction.keyOccupied).toBe(true);
+      expect(held.authorizations.redo).toBe(false);
+
+      await putDown(c.id, new Date());
+
+      const vacant = (await service.list({})).items[0];
+      expect(vacant.ownership.held).toBe(false);
+      expect(vacant.restriction).toEqual({ keyOccupied: true, retryAllowed: false });
+    });
+
+    it('归属事件可读：最近在前，带谁、何时、说明与授权', async () => {
+      const c = await claim({ idempotencyKey: 'own-events' });
+      const first = await takeUp(c.id, new Date(Date.now() - 20 * 60_000));
+      const second = await putDown(c.id, new Date(Date.now() - 5 * 60_000));
+
+      const res = await service.ownershipFor(c.id, { userId: 1, role: UserRole.ADMIN });
+
+      expect(res).not.toBeNull();
+      expect(res!.claimId).toBe(c.id);
+      expect(res!.ownership.held).toBe(false);
+      expect(res!.events.map((e) => e.id)).toEqual([second.id, first.id]);
+      expect(res!.events[0]).toMatchObject({
+        kind: WRITE_CLAIM_OWNERSHIP_KIND.PUT_DOWN,
+        actorUserId: 'ops-1',
+        authority: null,
+      });
+      expect(res!.events[1]).toMatchObject({
+        kind: WRITE_CLAIM_OWNERSHIP_KIND.TAKE_UP,
+        authority: 'investigate',
+      });
+    });
+
+    it('归属事件的范围与在途读面同源：范围外与不存在同为 null（调用方回 404）', async () => {
+      const other = await claim({ idempotencyKey: 'own-scope', userId: '9' });
+      await takeUp(other.id, new Date());
+      orgService = { getUserOrgContext: jest.fn().mockResolvedValue({ orgId: 5 }) };
+      service = build();
+
+      expect(await service.ownershipFor(other.id, { userId: 7, role: UserRole.AUDITOR })).toBeNull();
+      expect(
+        (await service.ownershipFor(other.id, { userId: 7, role: UserRole.ADMIN }))?.events,
+      ).toHaveLength(1);
+      expect(await service.ownershipFor(9999, { userId: 1, role: UserRole.ADMIN })).toBeNull();
     });
   });
 });

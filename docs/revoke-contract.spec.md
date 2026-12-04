@@ -716,6 +716,24 @@ refusals. Second, an automatic sweep's release carries `userId = system:sweep`, 
 selects exactly. Neither fact separates a manual release from a manual reconcile: that distinction
 remains in the prose, and it is the one gap a structured kind would close.
 
+**The relation, its restriction and its participant are three facts (R-14).** A hold used to say two
+of them with one word: `status = claimed` meant both "the write's outcome is still unknown" and "the
+key is still occupied", and who was accountable lived only in the release row. The in-flight read now
+states them apart — `relation { unresolved, disposition }`, `restriction { keyOccupied, retryAllowed }`
+and `ownership { held, ownerUserId, ownerUsername, since, authority }` — plus `authorizations
+{ investigate, redo }`, so a reader can see that a relation can be investigated while the same call
+still may not run again. Ownership is derived from an event log that only ever gains rows
+(`ai_write_claim_ownership_events`; taken up and put down through
+`POST` / `DELETE /ai/tool-effects/claims/:id/ownership`, read back by `GET …/ownership`), not stored
+beside `status`: the latest event says who holds the relation, and both transitions keep their
+history. Taking a relation up grants **investigation** only; it moves neither the relation nor the
+restriction, so `claimWrite` keeps refusing and a retry remains a separately qualified operation.
+Putting it down is an explicit reading of "nobody holds this relation", not a blank, and it too
+changes no restriction. A release row states the ownership at the moment it is recorded —
+`ownership: user <id>` or `ownership: none` — because that was the question the hold row could not
+answer. Vacant participation is not absent accountability: a released hold keeps its holder until they
+step out.
+
 **Automatic re-asking is bounded, and then it stops.** The hourly sweep also asks the target for every
 queued hold that is due, at most `CLAIM_RECONCILE_MAX_ATTEMPTS` times (default 4) on a decaying
 schedule — `CLAIM_RECONCILE_BACKOFF_MINUTES`, default `60,360,1440,4320` (+1h, +6h, +24h, +72h after
@@ -895,6 +913,18 @@ id（屏幕说当时没人问过时为 `null`）—— 且写入以处置仍一�
 `null`，有但已过期则 `fresh: false`。于是行的「仍在持有」读自最新资格，而不是读自「行还没变」。一个人
 **不问目标**就继续持有，今天没有诚实的记录载体：审计 `action` 枚举是闭合的，且没有既有动作表示「重新取得
 资格」；提案见交接件（`handoff/r13-qualification-1203.md`）。
+
+**关系、限制与参与者是三件事实（R-14）。** 占位行过去用一个词说两件事：`status = claimed` 既是「这次写
+的结局仍未知」，也是「键仍被占」，而谁负责只活在释放行里。在途读面现在分开陈述 —— `relation
+{ unresolved, disposition }`、`restriction { keyOccupied, retryAllowed }` 与 `ownership { held,
+ownerUserId, ownerUsername, since, authority }` —— 另加 `authorizations { investigate, redo }`，于是
+读者看得到关系可被调查、而同一调用仍不能再跑。归属从只追加的事件日志推出
+（`ai_write_claim_ownership_events`；写入 `POST` / `DELETE /ai/tool-effects/claims/:id/ownership`，
+读回 `GET …/ownership`），不再存到 `status` 旁边：最新一条事件说谁持有，两种转移各自保留历史。接手只授予
+**调查权**；关系与限制一概不动，故 `claimWrite` 仍然拒绝，重试仍是另一次需要独立取得资格的操作。放下是
+「无人持有这个关系」的明确读数、不是空白，同样不改任何限制。释放行写明记录那一刻的归属 ——
+`ownership: user <id>` 或 `ownership: none` —— 因为那正是占位行答不上的问题。参与者空缺不等于责任缺席：
+已释放的占位仍保留其持有者，直到对方放下。
 
 ## 7. 相关文档 / Related
 

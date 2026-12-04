@@ -159,6 +159,8 @@ import { EffectComparability } from '../governance-shared/entities/effect-compar
 import { AiWriteClaim } from '../governance-shared/entities/ai-write-claim.entity';
 import { WriteClaimQueryService } from '../governance-shared/services/write-claim-query.service';
 import { WriteClaimDecisionService } from '../governance-shared/services/write-claim-decision.service';
+import { WriteClaimOwnershipService } from '../governance-shared/services/write-claim-ownership.service';
+import { AiWriteClaimOwnership } from '../governance-shared/entities/ai-write-claim-ownership.entity';
 import { AiToolEffectsService } from '../governance-shared/services/ai-tool-effects.service';
 import { TrustSandboxService } from './trust-sandbox/trust-sandbox.service';
 import { SideEffectSnapshotCaptor } from '../governance-shared/services/side-effect-snapshot-captor';
@@ -259,7 +261,7 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
     MetricsModule,
     CacheModule,
     OperationAuditModule,
-    TypeOrmModule.forFeature([AiConversation, AiMessage, AiAuditLog, AiDailyUsage, KnowledgeArticle, UserMemory, EvalCase, AiToolSideEffect, EffectComparability, AiWriteClaim, TargetStatusLookupRow, AiConfirmationRequest, AiAgent, AiGovernancePolicy, AiGovernancePolicyHistory, AiBehaviorAlert, User, AiToolResultBody]),
+    TypeOrmModule.forFeature([AiConversation, AiMessage, AiAuditLog, AiDailyUsage, KnowledgeArticle, UserMemory, EvalCase, AiToolSideEffect, EffectComparability, AiWriteClaim, AiWriteClaimOwnership, TargetStatusLookupRow, AiConfirmationRequest, AiAgent, AiGovernancePolicy, AiGovernancePolicyHistory, AiBehaviorAlert, User, AiToolResultBody]),
   ],
   controllers: [AiController, AuditController, InsightsController, KnowledgeController, AiEvalController, AgentsController, InternalEffectsController, ExternalEffectsController, InternalApprovalsController, SecurityShowcaseController],
   providers: [
@@ -307,6 +309,8 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
     WriteClaimQueryService,
     // AW-16 F-63/F-64：到期清扫与释放（唯一移动 `decision_state` 的地方）
     WriteClaimDecisionService,
+    // R-14：参与者生命周期（接手 / 放下），只追加事件，不碰关系与限制
+    WriteClaimOwnershipService,
     // Trust 沙盘（internal-roadmap §internal.15 可视化 P0）：工作台一键重放 Trust 六场景
     TrustSandboxService,
     SideEffectSnapshotCaptor,

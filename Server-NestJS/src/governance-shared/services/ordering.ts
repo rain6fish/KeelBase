@@ -153,3 +153,20 @@ export const TARGET_STATUS_LOOKUP_ORDERING: OrderingDeclaration = {
   attested: 'none',
 };
 
+
+/**
+ * `GET /ai/tool-effects/claims/:id/ownership` — the participant history, newest first. `at` is the
+ * server's clock when the event was appended; `id` breaks ties so two events in the same instant keep
+ * a stable order. `attested: 'none'` — the event rows are append-only but sit outside the hash chain.
+ *
+ * `GET /ai/tool-effects/claims/:id/ownership` —— 参与者历史，最近的在前。`at` 是事件追加时的服务端
+ * 时刻；并列时以 `id` 决序，同一瞬间的两条事件因而有稳定的先后。`attested: 'none'` —— 事件行只追加，
+ * 但在哈希链之外。
+ */
+export const CLAIM_OWNERSHIP_ORDERING: OrderingDeclaration = {
+  field: 'at',
+  direction: 'desc',
+  controlledBy: 'receiver',
+  tiebreak: { field: 'id', direction: 'desc' },
+  attested: 'none',
+};

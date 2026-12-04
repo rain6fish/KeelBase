@@ -148,6 +148,9 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   // R-11: the inbound acceptance record (the entity exists, so postgres needs the table too).
   // R-11：入站受理记录（实体在，pg 侧也要有这张表）。
   '*AddInboundWriteAcceptances*',
+  // R-14: the claim's participant events (the entity exists, so postgres needs the table too).
+  // R-14：占位的参与者事件（实体在，pg 侧也要有这张表）。
+  '*AddWriteClaimOwnership*',
 ];
 
 /** 有意排除于 postgres 的迁移（仅 sqlite；postgres 由 PostgresInitialSchema / PostgresIncrementalSchema 基线覆盖） */
