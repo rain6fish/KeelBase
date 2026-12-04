@@ -153,6 +153,10 @@ Readings taken 2026-12-04 12:03–12:15 +08 on worktree
   mirror manifest reads (`/v2/…/manifests/22-alpine`, `Docker-Content-Digest`), and
   `node scripts/check-pinned-images.mjs` → `9 images pinned, non-YAML sources reconciled`, exit 0.
   That last one is the gate's baseline reading on an unchanged tree, not a check of a new digest.
+* `docker ps -a` after the readings still lists the same eight pre-existing containers (five days to
+  two weeks old, two of them the yudao stack); this session created none. The `docker create` +
+  `docker export` probe was denied by the guard as a whole before it ran, so nothing was created and
+  nothing needs removing.
 
 So, per the task's fallback, **no digest was changed and no image was rebuilt**: a refresh cannot turn
 the scan green today. `docker build` is permitted during the guard window, but building the same
@@ -318,6 +322,9 @@ docker run --rm aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL --ignore-unf
   镜像站清单读取（`/v2/…/manifests/22-alpine` 的 `Docker-Content-Digest`），以及
   `node scripts/check-pinned-images.mjs` → `9 条 image 全部按摘要钉住，另对账 3 处非 YAML 来源`，
   exit 0。最后一项是未改动树上门禁的基线读数，不是对新摘要的核验。
+* 读数结束后 `docker ps -a` 仍是此前就存在的 8 个容器（5 天到两周前创建，其中两个是芋道栈）；
+  本会话一个也没建。`docker create` + `docker export` 的探查在守卫处整条被拒、未执行，因此既没创建、
+  也无需清理。
 
 因此按任务兜底：**未改任何摘要、未重建镜像** —— 今天换摘要无法让扫描转绿。守卫时段内 `docker build`
 虽放行，但用同一份带洞的基础镜像只会复现同样 7 条；`docker run`（Trivy 复扫、冒烟）被夜间守卫封到
