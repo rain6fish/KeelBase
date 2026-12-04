@@ -15,9 +15,10 @@
 #       The gate also prints a `decision` 6/6 line — case ②'s decision row, a third reading outside
 #       the twelve; `audit-twelve-cells-answered` checks `block` and `approve` only.
 #
-# Every reading lands in one evidence directory with its command, exit code, log path, HEAD and
-# environment. The run is marked non-human: evidence ceiling E3, no E4. A criterion that needs a real
-# person or a new contract field is not met here — it is reported, not worked around.
+# Every reading lands in one evidence directory with its command, exit code, log path, HEAD,
+# environment, and the run's own start/end/duration (`run-exit.txt`). The run is marked non-human:
+# evidence ceiling E3, no E4. A criterion that needs a real person or a new contract field is not
+# met here — it is reported, not worked around.
 #
 # The audit step writes the console's two CSVs itself, with the console's own export functions
 # (`csvText`/`checkCsvText` from the UI overlay the Export buttons call), then hands them and the
@@ -55,8 +56,9 @@
 #        门另打印一条 `decision` 6/6 —— 那是案例 ② 的裁决行，是十二格之外的第三条读数；
 #        `audit-twelve-cells-answered` 只检 `block` 与 `approve`。
 #
-# 每项读数连同命令、退出码、日志路径、HEAD 与环境落进同一个证据目录。该运行明标「非真人」：
-# 证据上限 E3、无 E4。需要真人或新契约字段的判据不在这里凑 —— 记下来、不绕过。
+# 每项读数连同命令、退出码、日志路径、HEAD 与环境落进同一个证据目录，并写下本次运行的起止与
+# 耗时（`run-exit.txt`）。该运行明标「非真人」：证据上限 E3、无 E4。需要真人或新契约字段的判据
+# 不在这里凑 —— 记下来、不绕过。
 #
 # 审计步骤自己写出控制台的两份 CSV（用控制台自己的导出函数 `csvText`/`checkCsvText`，即导出按钮
 # 调用的那一套），再连同证据哈希交给验收读数 —— 于是 `--steps all` 一次读 R1–R8，而不是 R1–R4 与
@@ -131,6 +133,8 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 
 [ -n "$EVIDENCE" ] || { echo "--evidence <dir> is required" >&2; exit 64; }
+RUN_STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+RUN_STARTED_EPOCH="$(date +%s)"
 mkdir -p "$EVIDENCE/logs"
 EVIDENCE="$(cd "$EVIDENCE" && pwd)"
 LOGS="$EVIDENCE/logs"
@@ -142,6 +146,24 @@ READINGS="$EVIDENCE/readings.txt"
 # Bash 3.2 (the Git Bash default) has no associative arrays; parallel indexed arrays keep this portable.
 CRIT_NAMES=(); CRIT_STATUS=(); CRIT_DETAIL=()
 crit() { CRIT_NAMES+=("$1"); CRIT_STATUS+=("$2"); CRIT_DETAIL+=("${3:-}"); }
+
+# The run's own clock, written on every completed run so a reader never has to infer duration from
+# log file mtimes. Duration is whole seconds from the start captured above; the exit code is the
+# one the script is about to return.
+#
+# 本次运行自己的时钟：每次跑完都写，读者不必再从日志文件的时间戳去推耗时。耗时按上面记下的起点
+# 取整秒；退出码就是脚本即将返回的那个。
+write_run_exit() {
+  local rc="$1" ended_at ended_epoch
+  ended_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  ended_epoch="$(date +%s)"
+  {
+    printf 'exit-code: %s\n' "$rc"
+    printf 'start: %s\n' "$RUN_STARTED_AT"
+    printf 'end: %s\n' "$ended_at"
+    printf 'duration-seconds: %s\n' "$((ended_epoch - RUN_STARTED_EPOCH))"
+  } > "$EVIDENCE/run-exit.txt"
+}
 
 log() { printf '%s\n' "$*" | tee -a "$RUN_LOG"; }
 section() { log ""; log "==== $* ===="; }
@@ -609,6 +631,7 @@ cat "$EVIDENCE/summary.txt" | tee -a "$RUN_LOG"
 } > "$EVIDENCE/SUMMARY.md"
 log "summary written: $EVIDENCE/SUMMARY.md"
 
-if [ "$fails" -gt 0 ]; then exit 1; fi
-if [ "$unverified" -gt 0 ]; then exit 2; fi
+if [ "$fails" -gt 0 ]; then write_run_exit 1; exit 1; fi
+if [ "$unverified" -gt 0 ]; then write_run_exit 2; exit 2; fi
+write_run_exit 0
 exit 0
