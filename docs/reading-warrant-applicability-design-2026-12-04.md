@@ -340,10 +340,14 @@ submodule was deliberately not initialised here.
 - `check:all`（仓根）：**31/36**（52.7 s）；5 红全因本 worktree 未检出契约 submodule，与改动无关（见 §8.1）。
 - 全量单测 `npm test`（本 worktree）：**实测 4299 过 / 41 败 / 3 跳过（4343 例；459/460 套，1 套跳过）**。
   逐条核对：41 条失败**全部**是 `ENOENT … specs/protocol/…`（校验冻结 wire schema / 协议运行时的用例），
-  即契约 submodule 未检出这一环境原因；没有任何一条落在本次改动或 `governance-core`。同一套件在含契约
-  submodule 的合并树上按 R-12 / R-14 的先例应为全绿（本轮未在合并树复跑）。
+  即契约 submodule 未检出这一环境原因；没有任何一条落在本次改动或 `governance-core`。
+- **合并树（main `7c5b5dc0`，含契约 submodule）复跑**：全量单测 **459/459 套通过（1 套跳过）、
+  4388 例通过 / 3 跳过 / 0 失败（4391）**；`check:all` **36/36**（42.3 s）。与 worktree 的差别仅来自
+  契约 submodule 的在场。
 
 - Targeted spec: **19/19 passed**. ESLint and `tsc -p tsconfig.build.json`: clean. `check:all`: **31/36**,
   the five reds being the absent contract submodule. Full `npm test` in this worktree: **4299 passed /
   41 failed / 3 skipped (4343)**, every one of the 41 being `ENOENT … specs/protocol/…` from the same
-  cause; none lies in this change or in `governance-core`.
+  cause; none lies in this change or in `governance-core`. Re-run on the merge tree (main `7c5b5dc0`,
+  contract submodule present): **459/459 suites passed (1 skipped), 4388 passed / 3 skipped / 0 failed
+  (4391)**; `check:all` **36/36** (42.3 s). The difference from the worktree is the contract submodule.
