@@ -10,7 +10,10 @@
 #   (b) a green `check:all` and a separate e2e run (offline ⇒ unverified, never red);
 #   (c) a release-rehearsal artifact built from HEAD (no tag, no push);
 #   (d) the machine audit-reader regression: twelve cells answered, `/audit/verify` valid, and the
-#       second entry aligned on object / time / who.
+#       second entry aligned on object / time / who. "Twelve cells" = two cases × six questions:
+#       ① a write the system blocks on risk (block) and ② a write a second person approves (approve).
+#       The gate also prints a `decision` 6/6 line — case ②'s decision row, a third reading outside
+#       the twelve; `audit-twelve-cells-answered` checks `block` and `approve` only.
 #
 # Every reading lands in one evidence directory with its command, exit code, log path, HEAD and
 # environment. The run is marked non-human: evidence ceiling E3, no E4. A criterion that needs a real
@@ -48,6 +51,9 @@
 #   （b）`check:all` 绿，且 e2e 单列跑绿（离线 ⇒ 记未核验，不判红）；
 #   （c）从 HEAD 出发布彩排产物（不打 tag、不推）；
 #   （d）机器审计读者回归：十二格逐格有答、`/audit/verify` valid、第二入口对象/时间/谁一致。
+#        「十二格」= 两案例 × 六问：① 被风险级阻断的写（block）、② 需第二人批准的写（approve）；
+#        门另打印一条 `decision` 6/6 —— 那是案例 ② 的裁决行，是十二格之外的第三条读数；
+#        `audit-twelve-cells-answered` 只检 `block` 与 `approve`。
 #
 # 每项读数连同命令、退出码、日志路径、HEAD 与环境落进同一个证据目录。该运行明标「非真人」：
 # 证据上限 E3、无 E4。需要真人或新契约字段的判据不在这里凑 —— 记下来、不绕过。
