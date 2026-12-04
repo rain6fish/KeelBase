@@ -7,7 +7,7 @@ import { createI18n } from 'vue-i18n'
 import zh from '@/i18n/zh'
 import en from '@/i18n/en'
 
-const { toolsMock, policyMock, savePolicyMock, effectsMock, inFlightMock, releaseMock, revokeMock, claimMock, ackMock, reconcileMock, lookupsMock, errorMock, successMock, warningMock } = vi.hoisted(() => ({
+const { toolsMock, policyMock, savePolicyMock, effectsMock, inFlightMock, releaseMock, revokeMock, claimMock, ackMock, reconcileMock, lookupsMock, takeUpOwnershipMock, putDownOwnershipMock, errorMock, successMock, warningMock } = vi.hoisted(() => ({
   toolsMock: vi.fn(),
   policyMock: vi.fn(),
   savePolicyMock: vi.fn(),
@@ -19,6 +19,8 @@ const { toolsMock, policyMock, savePolicyMock, effectsMock, inFlightMock, releas
   ackMock: vi.fn(),
   reconcileMock: vi.fn(),
   lookupsMock: vi.fn(),
+  takeUpOwnershipMock: vi.fn(),
+  putDownOwnershipMock: vi.fn(),
   errorMock: vi.fn(),
   successMock: vi.fn(),
   warningMock: vi.fn(),
@@ -37,6 +39,8 @@ vi.mock('@/api/aiTools', () => ({
     acknowledgeDispute: ackMock,
     reconcileClaim: reconcileMock,
     claimLookups: lookupsMock,
+    takeUpClaimOwnership: takeUpOwnershipMock,
+    putDownClaimOwnership: putDownOwnershipMock,
   },
 }))
 vi.mock('@/stores/snackbar', () => ({
@@ -81,6 +85,11 @@ const AppTableStub = defineComponent({
     '<div class="cell-clocks"><slot name="item.clocks" :item="item" /></div>' +
     // R-13：资格格（最近一次继续 + 是否仍成立 + 越限时的依据）
     '<div class="cell-qualification"><slot name="item.qualification" :item="item" /></div>' +
+    // R-14：关系 / 限制 / 归属 / 授权四格（分开陈述，断言要读得到每一段实际渲染的读数）
+    '<div class="cell-relation"><slot name="item.relation" :item="item" /></div>' +
+    '<div class="cell-restriction"><slot name="item.restriction" :item="item" /></div>' +
+    '<div class="cell-ownership"><slot name="item.ownership" :item="item" /></div>' +
+    '<div class="cell-authorizations"><slot name="item.authorizations" :item="item" /></div>' +
     '</div>' +
     '</template></div>',
 })
@@ -148,6 +157,41 @@ function mountViewAttached() {
 }
 
 const emptyClaims = { items: [], total: 0, limit: 100, thresholdMinutes: 60, decisionBoundMinutes: 1440, scope: 'all' as const }
+
+/** R-14：一条带四段读数的在途行（默认：未结、键占用、无人持有、无重做权）。 */
+function r14Claim(id: number, overrides: Partial<InFlightClaim> = {}): InFlightClaim {
+  return {
+    id,
+    userId: '7',
+    toolName: 'proxy_send',
+    argsHash: `h${id}`,
+    status: 'claimed',
+    claimedAt: '2026-11-05T01:00:00Z',
+    ageMinutes: 90,
+    stale: true,
+    attempts: 1,
+    agentId: null,
+    conversationId: null,
+    runId: null,
+    authorizationRef: null,
+    decidedRole: 'admin',
+    policyRevision: 'rev-9',
+    decisionState: 'awaiting_decision',
+    reconcilable: false,
+    lastLookup: null,
+    readingStale: false,
+    readingStaleSince: null,
+    decisionPendingSince: null,
+    decisionAgeMinutes: null,
+    decisionOverdue: false,
+    escalation: null,
+    relation: { unresolved: true, disposition: 'awaiting_decision' },
+    restriction: { keyOccupied: true, retryAllowed: false },
+    ownership: { held: false, ownerUserId: null, ownerUsername: null, since: null, authority: null },
+    authorizations: { investigate: true, redo: false },
+    ...overrides,
+  }
+}
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -1116,5 +1160,208 @@ describe('AiToolsView', () => {
     // stale_view 有自己的提示：没成立、拒绝已在审计链上 —— 不说「失败」，更不说「已释放」。
     expect(warningMock).toHaveBeenCalledWith(expect.stringContaining('视图已过期'))
     expect(successMock).not.toHaveBeenCalled()
+  })
+
+  /**
+   * R-14: the in-flight row states the relation, the restriction, the participant and the two
+   * authorisations apart. "Nobody holds it" is written out — `held: false` is a reading, not a blank.
+   * Investigation and redo are read separately, and a redo stays refused while the key is occupied.
+   *
+   * R-14：在途行把关系、限制、参与者与两种授权分开陈述。「无人持有」明写出来 —— `held:false` 是
+   * 读数，不是空白。调查与重做分开读；键被占住时重做仍是拒绝。
+   */
+  it('R-14：行分开显示关系 / 限制 / 归属 / 授权；无人持有明写', async () => {
+    toolsMock.mockResolvedValue([tool])
+    effectsMock.mockResolvedValue({ total: 0, page: 1, limit: 20, items: [] })
+    inFlightMock.mockResolvedValue({ ...emptyClaims, items: [r14Claim(51)], total: 1 })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const row = wrapper.findAll('.in-flight-claims .row-stub')[0]
+    expect(row.find('.cell-relation').text()).toContain('未结')
+    expect(row.find('.cell-relation').text()).toContain('待裁')
+    expect(row.find('.cell-restriction').text()).toContain('键占用中')
+    expect(row.find('.cell-restriction').text()).toContain('不允许重做')
+    // 无人持有是一句读数，不是空格子
+    const ownership = row.find('.cell-ownership')
+    expect(ownership.text()).toContain('无人持有')
+    expect(ownership.text().trim()).not.toBe('')
+    // 调查权与重做权分两行读：有调查权，但没有重做权
+    const authLines = row.findAll('.cell-authorizations div')
+    expect(authLines).toHaveLength(2)
+    expect(authLines[0].text()).toContain('调查权')
+    expect(authLines[0].text()).toContain('有')
+    expect(authLines[1].text()).toContain('重做权')
+    expect(authLines[1].text()).toContain('无')
+  })
+
+  /**
+   * R-14: a held relation names the holder and the authority it grants; a payload from an older
+   * server has no R-14 segments at all, and each is rendered as "—" rather than as "nobody holds it".
+   *
+   * R-14：有人持有时点名持有者与所授予的权力；旧服务端载荷没有 R-14 各段，渲染成「—」，
+   * 绝不冒充「无人持有」。
+   */
+  it('R-14：有人持有时点名持有者；旧载荷缺段渲染「—」', async () => {
+    toolsMock.mockResolvedValue([tool])
+    effectsMock.mockResolvedValue({ total: 0, page: 1, limit: 20, items: [] })
+    const held = r14Claim(61, {
+      ownership: { held: true, ownerUserId: '9', ownerUsername: 'ops-9', since: '2026-11-05T02:00:00Z', authority: 'investigate' },
+    })
+    const legacy = {
+      id: 62, userId: '7', toolName: 'proxy_send', argsHash: 'h62', status: 'claimed',
+      claimedAt: '2026-11-05T01:00:00Z', ageMinutes: 90, stale: true, attempts: 1,
+      agentId: null, conversationId: null, runId: null, authorizationRef: null,
+      decidedRole: 'unknown', policyRevision: 'unknown', decisionState: 'open',
+    }
+    inFlightMock.mockResolvedValue({ ...emptyClaims, items: [held, legacy], total: 2 })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const rows = wrapper.findAll('.in-flight-claims .row-stub')
+    expect(rows[0].find('.cell-ownership').text()).toContain('ops-9')
+    expect(rows[0].find('.cell-ownership').text()).toContain('调查权')
+    expect(rows[0].find('.cell-ownership').text()).not.toContain('无人持有')
+    // 旧载荷：四个段都渲染「—」，不是「无人持有」
+    for (const cls of ['.cell-relation', '.cell-restriction', '.cell-ownership', '.cell-authorizations']) {
+      expect(rows[1].find(cls).text()).toBe('—')
+    }
+  })
+
+  /**
+   * R-14: taking up succeeds, records investigation only, and reloads the row. The button is offered
+   * only while the relation is unresolved and nobody holds it; a released row gets no take-up.
+   *
+   * R-14：接手成功后只记调查权，并重拉行。入口只在关系未结且无人持有时出现；已释放的行没有入口。
+   */
+  it('R-14：接手成功 → 提示只授予调查权并刷新；已释放行不给接手入口', async () => {
+    toolsMock.mockResolvedValue([tool])
+    effectsMock.mockResolvedValue({ total: 0, page: 1, limit: 20, items: [] })
+    const released = r14Claim(71, {
+      status: 'released',
+      decisionState: 'closed_unknown',
+      relation: { unresolved: false, disposition: 'closed_unknown' },
+      restriction: { keyOccupied: false, retryAllowed: true },
+      authorizations: { investigate: true, redo: true },
+    })
+    inFlightMock.mockResolvedValue({ ...emptyClaims, items: [r14Claim(70), released], total: 2 })
+    takeUpOwnershipMock.mockResolvedValue({
+      outcome: 'taken_up', claimId: 70, toolName: 'proxy_send', eventId: 9,
+      ownership: { held: true, ownerUserId: '1', ownerUsername: 'admin', since: '2026-11-05T03:00:00Z', authority: 'investigate' },
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const rows = wrapper.findAll('.in-flight-claims .row-stub')
+    expect(rows[0].find('.take-up-btn').exists()).toBe(true)
+    expect(rows[0].find('.put-down-btn').exists()).toBe(false)
+    // 已释放的行（未结=false）不给接手；它同样无人持有，但入口不该出现
+    expect(rows[1].find('.take-up-btn').exists()).toBe(false)
+    expect(rows[1].find('.put-down-btn').exists()).toBe(false)
+
+    await rows[0].find('.take-up-btn').trigger('click')
+    await flushPromises()
+
+    expect(takeUpOwnershipMock).toHaveBeenCalledWith(70)
+    expect(successMock).toHaveBeenCalledWith(expect.stringContaining('已接手'))
+    // 成功后重拉同一视图（初次加载 + 刷新）
+    expect(inFlightMock).toHaveBeenCalledTimes(2)
+  })
+
+  /**
+   * R-14: `already_held` names the current holder instead of reporting a generic failure; it appends
+   * nothing, so the row is not mistaken for a state change.
+   *
+   * R-14：`already_held` 点名现任持有者，不压成一句「失败」；它什么都没追加，行不会被误读成已变更。
+   */
+  it('R-14：接手被拒 already_held → 点名现任持有者', async () => {
+    toolsMock.mockResolvedValue([tool])
+    effectsMock.mockResolvedValue({ total: 0, page: 1, limit: 20, items: [] })
+    inFlightMock.mockResolvedValue({ ...emptyClaims, items: [r14Claim(72)], total: 1 })
+    takeUpOwnershipMock.mockResolvedValue({
+      outcome: 'already_held', claimId: 72, toolName: 'proxy_send', eventId: null,
+      ownership: { held: true, ownerUserId: '9', ownerUsername: 'ops-9', since: '2026-11-05T02:00:00Z', authority: 'investigate' },
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.take-up-btn').trigger('click')
+    await flushPromises()
+
+    expect(warningMock).toHaveBeenCalledWith(expect.stringContaining('已有人持有：ops-9'))
+    expect(successMock).not.toHaveBeenCalled()
+  })
+
+  /**
+   * R-14: putting down succeeds and says nobody holds it now. With no holder the server refuses with
+   * `not_held`, which is its own reading ("nothing to put down"), not a failure.
+   *
+   * R-14：放下成功后明说此刻无人持有。无人持有时服务端以 `not_held` 拒绝，那是它自己的读数
+   *（「没有可放下的」），不是失败。
+   */
+  it('R-14：放下成功 → 明说无人持有；not_held 单独提示', async () => {
+    toolsMock.mockResolvedValue([tool])
+    effectsMock.mockResolvedValue({ total: 0, page: 1, limit: 20, items: [] })
+    const held = r14Claim(81, {
+      ownership: { held: true, ownerUserId: '9', ownerUsername: 'ops-9', since: '2026-11-05T02:00:00Z', authority: 'investigate' },
+    })
+    inFlightMock.mockResolvedValue({ ...emptyClaims, items: [held], total: 1 })
+    putDownOwnershipMock.mockResolvedValue({
+      outcome: 'put_down', claimId: 81, toolName: 'proxy_send', eventId: 10,
+      ownership: { held: false, ownerUserId: null, ownerUsername: null, since: null, authority: null },
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const row = wrapper.findAll('.in-flight-claims .row-stub')[0]
+    expect(row.find('.put-down-btn').exists()).toBe(true)
+    expect(row.find('.take-up-btn').exists()).toBe(false)
+
+    await row.find('.put-down-btn').trigger('click')
+    await flushPromises()
+    expect(putDownOwnershipMock).toHaveBeenCalledWith(81)
+    expect(successMock).toHaveBeenCalledWith(expect.stringContaining('无人持有'))
+    expect(inFlightMock).toHaveBeenCalledTimes(2)
+
+    // 第二例：服务端报 not_held（例如别人先放下了）—— 只提示，不刷新成成功
+    successMock.mockClear()
+    warningMock.mockClear()
+    putDownOwnershipMock.mockResolvedValue({
+      outcome: 'not_held', claimId: 81, toolName: 'proxy_send', eventId: null,
+      ownership: { held: false, ownerUserId: null, ownerUsername: null, since: null, authority: null },
+    })
+    await row.find('.put-down-btn').trigger('click')
+    await flushPromises()
+    expect(warningMock).toHaveBeenCalledWith(expect.stringContaining('无需放下'))
+    expect(successMock).not.toHaveBeenCalled()
+  })
+
+  /**
+   * R-14: the two actions are admin-only (the server judges `manage all`); the auditor reads the
+   * segments but gets neither entry point.
+   *
+   * R-14：两个动作只给管理员（服务端判 `manage all`）；审计读者读得到四段，但两个入口都不出现。
+   */
+  it('R-14：审计读者看得到四段，但没有接手 / 放下入口', async () => {
+    authState.isAdmin = false
+    authState.isAuditor = true
+    toolsMock.mockResolvedValue([tool])
+    const held = r14Claim(91, {
+      ownership: { held: true, ownerUserId: '9', ownerUsername: 'ops-9', since: '2026-11-05T02:00:00Z', authority: 'investigate' },
+    })
+    inFlightMock.mockResolvedValue({ ...emptyClaims, items: [r14Claim(90), held], total: 2 })
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const rows = wrapper.findAll('.in-flight-claims .row-stub')
+    expect(rows[0].find('.cell-ownership').text()).toContain('无人持有')
+    expect(rows[1].find('.cell-ownership').text()).toContain('ops-9')
+    expect(wrapper.find('.take-up-btn').exists()).toBe(false)
+    expect(wrapper.find('.put-down-btn').exists()).toBe(false)
   })
 })

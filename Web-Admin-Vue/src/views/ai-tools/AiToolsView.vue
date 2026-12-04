@@ -188,6 +188,62 @@
         </el-tag>
         <span v-else class="text-caption text-medium-emphasis">{{ t('inFlightDecisionOpen') }}</span>
       </template>
+      <!-- R-14: the three lifecycles, stated apart, plus the two authorisations — relation
+           (unresolved / disposition), restriction (key occupied / redo allowed), participant
+           (ownership; "nobody holds it" is said, not left blank), authorisations (investigate and redo
+           read separately; ownership never grants a redo). An absent segment = an older server
+           payload, rendered as "—", never guessed.
+           R-14：三条生命周期分开陈述，外加两种授权。关系（未结 / 处置）、限制（键占用 / 可否重做）、
+           参与者（归属；无人持有明说，不渲染成空值）、授权（调查与重做分列，归属从不授予重做）。
+           缺段 = 旧服务端载荷，渲染「—」，绝不猜。 -->
+      <template #item.relation="{ item }">
+        <span v-if="!item.relation" class="text-medium-emphasis">—</span>
+        <template v-else>
+          <div class="text-caption">
+            {{ item.relation.unresolved ? t('inFlightRelationUnresolved') : t('inFlightRelationResolved') }}
+          </div>
+          <div class="text-caption text-medium-emphasis">{{ decisionStateLabel(item.relation.disposition) }}</div>
+        </template>
+      </template>
+      <template #item.restriction="{ item }">
+        <span v-if="!item.restriction" class="text-medium-emphasis">—</span>
+        <template v-else>
+          <div class="text-caption">
+            {{ item.restriction.keyOccupied ? t('inFlightKeyOccupied') : t('inFlightKeyFree') }}
+          </div>
+          <div class="text-caption text-medium-emphasis">
+            {{ item.restriction.retryAllowed ? t('inFlightRedoAllowed') : t('inFlightRedoDenied') }}
+          </div>
+        </template>
+      </template>
+      <template #item.ownership="{ item }">
+        <span v-if="!item.ownership" class="text-medium-emphasis">—</span>
+        <template v-else-if="item.ownership.held">
+          <div class="text-caption">
+            {{ t('inFlightOwnershipHeld', {
+              who: item.ownership.ownerUsername || item.ownership.ownerUserId || '-',
+              at: formatTime(item.ownership.since ?? ''),
+            }) }}
+          </div>
+          <el-tag v-if="item.ownership.authority === 'investigate'" size="small" type="success" effect="light">
+            {{ t('inFlightAuthInvestigate') }}
+          </el-tag>
+        </template>
+        <span v-else class="text-caption text-medium-emphasis ownership-none">{{ t('inFlightOwnershipNone') }}</span>
+      </template>
+      <template #item.authorizations="{ item }">
+        <span v-if="!item.authorizations" class="text-medium-emphasis">—</span>
+        <template v-else>
+          <div class="text-caption">
+            {{ t('inFlightAuthInvestigate') }}:
+            {{ item.authorizations.investigate ? t('inFlightAuthGranted') : t('inFlightAuthAbsent') }}
+          </div>
+          <div class="text-caption">
+            {{ t('inFlightAuthRedo') }}:
+            {{ item.authorizations.redo ? t('inFlightAuthGranted') : t('inFlightAuthAbsent') }}
+          </div>
+        </template>
+      </template>
       <!-- AW-15 两列：缺读由服务端报 `unknown`，前端不重算、不回填 -->
       <template #item.decidedRole="{ item }">
         <span class="text-caption">{{ item.decidedRole }}</span>
@@ -247,6 +303,33 @@
         >{{ t('targetStatusUnavailableShort') }}</span>
         <el-button text size="small" class="lookup-history-btn" :title="t('lookupHistory')" @click="openLookupHistory(item)">
           <AppIcon icon="mdi-history" />
+        </el-button>
+        <!-- R-14: take-up / put-down — moves only the participant, never the relation or restriction;
+             a take-up grants investigation only.
+             R-14：接手 / 放下 —— 只移动参与者，不改关系与限制；接手只授予调查权 -->
+        <el-button
+          v-if="canTakeUp(item)"
+          text
+          size="small"
+          type="primary"
+          class="take-up-btn"
+          :loading="ownershipPendingId === item.id"
+          :title="t('inFlightTakeUp')"
+          @click="onTakeUp(item)"
+        >
+          <AppIcon icon="mdi-account-plus-outline" />
+        </el-button>
+        <el-button
+          v-if="canPutDown(item)"
+          text
+          size="small"
+          type="info"
+          class="put-down-btn"
+          :loading="ownershipPendingId === item.id"
+          :title="t('inFlightPutDown')"
+          @click="onPutDown(item)"
+        >
+          <AppIcon icon="mdi-account-minus-outline" />
         </el-button>
       </template>
     </AppTable>
@@ -489,6 +572,7 @@ import { revokeClassTag } from '@/utils/revokeClass'
 import type {
   AdminAiTool,
   ClaimLookupCoverage,
+  ClaimOwnership,
   InFlightClaim,
   TargetStatusLookup,
   TargetStatusLookupPositioned,
@@ -559,6 +643,10 @@ const claimHeaders = computed(() => [
   { key: 'attempts', title: t('inFlightAttempts') },
   { key: 'stale', title: t('statusCol') },
   { key: 'decisionState', title: t('inFlightDecision') },
+  { key: 'relation', title: t('inFlightRelation') },
+  { key: 'restriction', title: t('inFlightRestriction') },
+  { key: 'ownership', title: t('inFlightOwnership') },
+  { key: 'authorizations', title: t('inFlightAuthorizations') },
   { key: 'decidedRole', title: t('inFlightDecidedRole') },
   { key: 'policyRevision', title: t('inFlightPolicyRevision') },
   { key: 'targetStatus', title: t('targetStatusCol') },
@@ -576,6 +664,96 @@ const claimHeaders = computed(() => [
  */
 function canRelease(item: InFlightClaim): boolean {
   return canEdit.value && item.stale && item.decisionState !== 'closed_unknown'
+}
+
+/**
+ * R-14: disposition words share their source with AW-16 F-64 — awaiting is not a failure, released
+ * is not a success.
+ *
+ * R-14：处置词与 AW-16 F-64 同源 —— 待裁不是失败，已释放也不是成功。
+ */
+function decisionStateLabel(state: InFlightClaim['decisionState']): string {
+  if (state === 'awaiting_decision') return t('inFlightDecisionAwaiting')
+  if (state === 'closed_unknown') return t('inFlightDecisionClosed')
+  return t('inFlightDecisionOpen')
+}
+
+/**
+ * R-14: taking up is offered only while the relation is unresolved (the server refuses a settled or
+ * released row as `not_claimable`) and nobody holds it. Putting down is offered while someone does —
+ * a holder must be able to step out even after the ledger moved, or ownership would leak.
+ *
+ * R-14：只有在关系未结（服务端对落定/释放的行报 `not_claimable`）且无人持有时才放出「接手」；
+ * 「放下」在有人持有时放出 —— 持有者必须能在账本变动之后退出，否则归属会漏。
+ */
+function canTakeUp(item: InFlightClaim): boolean {
+  return canEdit.value && !!item.ownership && !item.ownership.held && item.relation?.unresolved === true
+}
+
+function canPutDown(item: InFlightClaim): boolean {
+  return canEdit.value && !!item.ownership && item.ownership.held
+}
+
+const ownershipPendingId = ref<number | null>(null)
+
+const OWNERSHIP_REFUSAL_KEYS: Record<string, string> = {
+  not_found: 'inFlightOwnershipNotFound',
+  not_claimable: 'inFlightOwnershipNotClaimable',
+  already_held: 'inFlightOwnershipAlreadyHeld',
+  not_held: 'inFlightOwnershipNotHeld',
+}
+
+/**
+ * R-14: `already_held` names the current holder — username first, id when absent.
+ *
+ * R-14：`already_held` 点名现任持有者 —— 用户名优先，没有则给 id。
+ */
+function holderLabel(ownership: ClaimOwnership | null): string {
+  return ownership?.ownerUsername || ownership?.ownerUserId || '-'
+}
+
+/**
+ * R-14: taking up only records who investigates; the relation and the key's restriction do not move.
+ * Refusals are reported by kind, with `already_held` naming the current holder. On success the same
+ * view is reloaded so the row's ownership reading updates.
+ *
+ * R-14：接手只记下谁负责调查；关系与键限制一字不动。拒绝按种类提示，`already_held` 点名现任持有者。
+ * 成功后重拉同一视图，行上的归属读数随之更新。
+ */
+async function onTakeUp(item: InFlightClaim) {
+  ownershipPendingId.value = item.id
+  try {
+    const res = await aiToolsApi.takeUpClaimOwnership(item.id)
+    if (res.outcome === 'taken_up') snackbar.success(t('inFlightTakeUpDone'))
+    else if (res.outcome === 'already_held')
+      snackbar.warning(t('inFlightOwnershipAlreadyHeldNamed', { who: holderLabel(res.ownership) }))
+    else snackbar.warning(t(OWNERSHIP_REFUSAL_KEYS[res.outcome] ?? 'inFlightOwnershipNotClaimable'))
+    await loadInFlight()
+  } catch (err) {
+    snackbar.error(err instanceof Error ? err.message : t('loadFailed'))
+  } finally {
+    ownershipPendingId.value = null
+  }
+}
+
+/**
+ * R-14: putting down moves only the participant — the record then says nobody holds it, while the
+ * key stays occupied and the relation's disposition is unchanged.
+ *
+ * R-14：放下只移动参与者 —— 记录从此写明无人持有，键仍被占、关系处置不变。
+ */
+async function onPutDown(item: InFlightClaim) {
+  ownershipPendingId.value = item.id
+  try {
+    const res = await aiToolsApi.putDownClaimOwnership(item.id)
+    if (res.outcome === 'put_down') snackbar.success(t('inFlightPutDownDone'))
+    else snackbar.warning(t(OWNERSHIP_REFUSAL_KEYS[res.outcome] ?? 'inFlightOwnershipNotHeld'))
+    await loadInFlight()
+  } catch (err) {
+    snackbar.error(err instanceof Error ? err.message : t('loadFailed'))
+  } finally {
+    ownershipPendingId.value = null
+  }
 }
 
 /**

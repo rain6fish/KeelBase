@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { api, governanceApi } from './client'
-import type { AdminAiTool, AiAgent, AiApprovalRequest, GovernanceActionResponse, ToolEffectsResponse, InFlightClaimsResponse, BusinessHistoryResponse, ClaimLookupsResponse, ReconcileClaimResponse, ReleaseClaimResult, ReleaseClaimView } from '@/types/admin'
+import type { AdminAiTool, AiAgent, AiApprovalRequest, GovernanceActionResponse, ToolEffectsResponse, InFlightClaimsResponse, BusinessHistoryResponse, ClaimLookupsResponse, ClaimOwnershipMutationResult, ReconcileClaimResponse, ReleaseClaimResult, ReleaseClaimView } from '@/types/admin'
 
 /**
  * D2-5c：治理数据端点走独立治理台（governanceApi，VITE_GOVERNANCE_URL 配置时指向治理台；
@@ -74,6 +74,34 @@ export const aiToolsApi = {
    */
   claimLookups(id: number): Promise<ClaimLookupsResponse> {
     return api.get<ClaimLookupsResponse>(`/ai/tool-effects/claims/${id}/lookups`)
+  },
+  /**
+   * R-14: take the relation up — record who is accountable for investigating it. It moves **nothing
+   * else**: the relation stays unresolved and the key stays occupied, so the same call is still
+   * refused. What it grants is investigation, not a redo. Refusals are by kind (`not_found` /
+   * `not_claimable` / `already_held`); `already_held` names the current holder rather than
+   * overwriting it.
+   *
+   * R-14：接过关系 —— 记下谁负责调查它。它**别的都不动**：关系仍未结、键仍被占，故同一次调用仍被
+   * 拒。它授予的是调查权，不是重做权。拒绝按种类报（`not_found` / `not_claimable` /
+   * `already_held`）；`already_held` 点名现任持有者，而不是覆盖。
+   */
+  takeUpClaimOwnership(id: number, note?: string): Promise<ClaimOwnershipMutationResult> {
+    return api.post<ClaimOwnershipMutationResult>(
+      `/ai/tool-effects/claims/${id}/ownership`,
+      note ? { note } : {},
+    )
+  },
+  /**
+   * R-14: step out of the relation — the record then says nobody holds it. The relation stays
+   * unresolved and the key stays occupied, so vacating ownership changes no restriction. Refusals:
+   * `not_found` / `not_held`.
+   *
+   * R-14：退出这个关系 —— 记录从此写明无人持有。关系仍未结、键仍被占，故腾出归属不改任何限制。
+   * 拒绝：`not_found` / `not_held`。
+   */
+  putDownClaimOwnership(id: number): Promise<ClaimOwnershipMutationResult> {
+    return api.delete<ClaimOwnershipMutationResult>(`/ai/tool-effects/claims/${id}/ownership`)
   },
   /** 副作用列表（治理台） */
   effects(userId?: number, page = 1, limit = 20): Promise<ToolEffectsResponse> {
