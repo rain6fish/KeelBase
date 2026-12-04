@@ -127,6 +127,51 @@ docker run --rm aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL --ignore-unf
 Expected: `Total: 0`, exit 0. Then re-run `docker-publish.yml`'s scan for the published image and the
 weekly scan (`.github/workflows/image-scan-weekly.yml`) to confirm both pinned bases.
 
+## E. Fix execution — 2026-12-04
+
+Readings taken 2026-12-04 12:03–12:15 +08 on worktree
+`D:/Rain6fish/KeelBase/.claude/worktrees/readme-matrix-1204` (branch `claude/readme-matrix-1204`, tip
+`d9551e5a`).
+
+* **The tag has not been rebuilt with the fixes.** Both pull-through mirrors this host can reach —
+  `docker.m.daocloud.io` (pulled at 12:05) and `docker.1ms.run` (manifest read at 12:07) — resolve
+  `node:22-alpine` to `sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a`
+  (index digest, built `2026-11-11T18:43Z`). That image is still Alpine 3.24.4 with
+  `busybox 1.37.0-r31`, `busybox-binsh 1.37.0-r31`, `ssl_client 1.37.0-r31`,
+  `libcrypto3 3.5.9-r0`, `libssl3 3.5.9-r0`, read from `/lib/apk/db/installed` after `docker save`
+  (no container was started).
+* The pinned digest `0e1754…` (`2026-11-05T19:25Z`) carries the same five package versions, so a
+  straight digest refresh would move the pin without removing a single finding.
+* The `alpine:3.24` tag the repository also pins is no better: `sha256:f59abe65…`, built
+  `2026-11-05T18:00Z`, same `r31` / `3.5.9-r0`.
+* The fixed packages **are** published: the official Alpine v3.24 index (`dl-cdn.alpinelinux.org`,
+  read 12:09) lists `busybox 1.37.0-r32`, `openssl 3.5.10-r0`, `libcrypto3 3.5.10-r0`,
+  `libssl3 3.5.10-r0`. The blocker is the image rebuild, not the package repository.
+* Docker Hub itself is unreachable from this host (`registry.hub.docker.com` times out; `WebFetch`
+  refused by network policy), so the two mirror readings are all that could be read here.
+* Commands run: `docker pull` (daocloud), `docker save` + tar extraction, `docker image inspect`,
+  mirror manifest reads (`/v2/…/manifests/22-alpine`, `Docker-Content-Digest`), and
+  `node scripts/check-pinned-images.mjs` → `9 images pinned, non-YAML sources reconciled`, exit 0.
+  That last one is the gate's baseline reading on an unchanged tree, not a check of a new digest.
+
+So, per the task's fallback, **no digest was changed and no image was rebuilt**: a refresh cannot turn
+the scan green today. `docker build` is permitted during the guard window, but building the same
+vulnerable base only reproduces the same seven findings; `docker run` (Trivy re-scan, smoke) is denied
+by the nightly guard until 19:00.
+
+The ten references to change once a fixed digest exists (line numbers verified on this tree):
+`Dockerfile:24`, `:64`, `:103`; `Dockerfile.single:37`, `:65`, `:75`;
+`.github/workflows/image-scan-weekly.yml:58`; `docs/manual/offline-deploy.md:31`;
+`docs/manual/supply-chain.md:248` and `:662` (the two base-image tables). The "Dockerfile:24, :41, :70"
+column inside those supply-chain tables is stale against the current Dockerfile (`:24`, `:64`, `:103`);
+only the digest cell was in scope here.
+
+**Unverified / follow-ups:** the Docker Hub-side digest (host cannot reach it); whether a rebuild
+appears later today; Trivy re-scan and smoke (blocked until 19:00 and meaningless until a fixed base
+exists). Re-check procedure: pull `node:22-alpine`, confirm `busybox 1.37.0-r32` /
+`libcrypto3 3.5.10-r0` from `/lib/apk/db/installed`, replace all ten references, rebuild `server`, and
+re-run Trivy plus `/api/v1/health`, `create-admin`, `seed-demo`.
+
 ---
 
 # Compose Image Scan 47094140842 —— 7 条 HIGH 归因；README 矩阵两行已补回
@@ -248,3 +293,43 @@ docker run --rm aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL --ignore-unf
 
 预期：`Total: 0`、exit 0。随后复跑 `docker-publish.yml` 对已发布镜像的扫描与每周扫描
 （`.github/workflows/image-scan-weekly.yml`），确认两个钉住的基础镜像都已修复。
+
+## E. 修复执行 —— 2026-12-04
+
+读数时间 2026-12-04 12:03–12:15 +08，worktree
+`D:/Rain6fish/KeelBase/.claude/worktrees/readme-matrix-1204`（分支 `claude/readme-matrix-1204`，tip
+`d9551e5a`）。
+
+* **该标签尚未带修复重建。** 本机可达的两个镜像站 —— `docker.m.daocloud.io`（12:05 拉取）与
+  `docker.1ms.run`（12:07 读清单）—— 都把 `node:22-alpine` 解析为
+  `sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a`（索引摘要，构建于
+  `2026-11-11T18:43Z`）。该镜像仍是 Alpine 3.24.4，内含 `busybox 1.37.0-r31`、
+  `busybox-binsh 1.37.0-r31`、`ssl_client 1.37.0-r31`、`libcrypto3 3.5.9-r0`、`libssl3 3.5.9-r0`
+  （`docker save` 后读 `/lib/apk/db/installed`，未起容器）。
+* 钉住的 `0e1754…`（`2026-11-05T19:25Z`）同样是这五个版本；直接换摘要只会移动钉子，一条 HIGH 也不会消。
+* 仓里也钉着的 `alpine:3.24` 同样：`sha256:f59abe65…`，`2026-11-05T18:00Z` 构建，仍是
+  `r31` / `3.5.9-r0`。
+* 修复包**确已发布**：官方 Alpine v3.24 索引（`dl-cdn.alpinelinux.org`，12:09 读取）已有
+  `busybox 1.37.0-r32`、`openssl 3.5.10-r0`、`libcrypto3 3.5.10-r0`、`libssl3 3.5.10-r0`。卡住的是
+  镜像重建，不是软件包仓库。
+* 本机连不上 Docker Hub（`registry.hub.docker.com` 超时；`WebFetch` 被网络策略拒绝），因此上面的
+  两个镜像站读数是本机所能拿到的全部。
+* 实际执行的命令：`docker pull`（daocloud）、`docker save` + 解包、`docker image inspect`、
+  镜像站清单读取（`/v2/…/manifests/22-alpine` 的 `Docker-Content-Digest`），以及
+  `node scripts/check-pinned-images.mjs` → `9 条 image 全部按摘要钉住，另对账 3 处非 YAML 来源`，
+  exit 0。最后一项是未改动树上门禁的基线读数，不是对新摘要的核验。
+
+因此按任务兜底：**未改任何摘要、未重建镜像** —— 今天换摘要无法让扫描转绿。守卫时段内 `docker build`
+虽放行，但用同一份带洞的基础镜像只会复现同样 7 条；`docker run`（Trivy 复扫、冒烟）被夜间守卫封到
+19:00。
+
+等有带修复的摘要时要改的十处（本树已核行号）：`Dockerfile:24`、`:64`、`:103`；
+`Dockerfile.single:37`、`:65`、`:75`；`.github/workflows/image-scan-weekly.yml:58`；
+`docs/manual/offline-deploy.md:31`；`docs/manual/supply-chain.md:248` 与 `:662`（两张基础镜像表）。
+另：上述 supply-chain 表里「Dockerfile:24, :41, :70」这列行号已与当前 Dockerfile 对不上（现为
+`:24`、`:64`、`:103`）；本次只把摘要格纳入射程。
+
+**未验证 / 后续：** Docker Hub 侧摘要（本机到不了）；今天稍后是否会出现重建；Trivy 复扫与冒烟
+（19:00 前被守卫拦，且在没有带修复的基础镜像前没有意义）。复查步骤：拉 `node:22-alpine` → 从
+`/lib/apk/db/installed` 确认 `busybox 1.37.0-r32` / `libcrypto3 3.5.10-r0` → 把十处引用换成新摘要 →
+重建 `server` → 复跑 Trivy 与 `/api/v1/health`、`create-admin`、`seed-demo`。
