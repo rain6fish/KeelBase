@@ -338,7 +338,7 @@ submodule was deliberately not initialised here.
 - 定向 spec：`npx jest src/governance-core/reading-warrant.spec.ts` → **19 passed / 19**。
 - ESLint（两文件）：**通过**（exit 0）。`tsc --noEmit -p tsconfig.build.json`：**通过**（exit 0）。
 - `check:all`（仓根）：**31/36**（52.7 s）；5 红全因本 worktree 未检出契约 submodule，与改动无关（见 §8.1）。
-- 全量单测 `npm test`（本 worktree）：**实验 4299 过 / 41 败 / 3 跳过（4343 例；459/460 套，1 套跳过）**。
+- 全量单测 `npm test`（本 worktree）：**实测 4299 过 / 41 败 / 3 跳过（4343 例；459/460 套，1 套跳过）**。
   逐条核对：41 条失败**全部**是 `ENOENT … specs/protocol/…`（校验冻结 wire schema / 协议运行时的用例），
   即契约 submodule 未检出这一环境原因；没有任何一条落在本次改动或 `governance-core`。同一套件在含契约
   submodule 的合并树上按 R-12 / R-14 的先例应为全绿（本轮未在合并树复跑）。
