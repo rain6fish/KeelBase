@@ -105,8 +105,8 @@ export class AiController {
     // AW-16 F-63/F-64：释放程序与到期策略的写侧（读侧是上面的 `writeClaimQuery`；分开是因为读侧
     // 一字不改状态，这是刻意的设计约束）
     private readonly writeClaimDecision: WriteClaimDecisionService,
-    // R-14：参与者生命周期（接手 / 放下）。第三个写面，只动归属，不动关系与限制。
     // R-14: the participant lifecycle (take-up / put-down) — a third write surface that moves ownership only.
+    // R-14：参与者生命周期（接手 / 放下）。第三个写面，只动归属，不动关系与限制。
     private readonly writeClaimOwnership: WriteClaimOwnershipService,
   ) {}
 

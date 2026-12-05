@@ -67,8 +67,8 @@ describe('R-13 claim qualification', () => {
       basis: 'unknown',
       reason: 'timeout',
     });
-    // 第 1 次询问买到的间隔是 backoff[1] = 6h，不是 backoff[0] 的 1h。
     // The interval the first ask buys is backoff[1] = 6h — the wait after it, not before it.
+    // 第 1 次询问买到的间隔是 backoff[1] = 6h，不是 backoff[0] 的 1h。
     expect(q.freshUntil).toBe('2026-12-01T07:00:00.000Z');
     expect(q.fresh).toBe(true);
     expect(q.escalation.at).toBeNull();
@@ -114,8 +114,8 @@ describe('R-13 claim qualification', () => {
     );
 
     expect(q.latest!.lookupId).toBe(20);
-    // 次数按本次尝试的**全部**读数计（与清扫读的是同一个数），故它仍是第 1 次。
     // The attempt index counts **every** reading of this attempt, the same number the sweep reads.
+    // 次数按本次尝试的**全部**读数计（与清扫读的是同一个数），故它仍是第 1 次。
     expect(q.latest!.attempt).toBe(1);
     expect(q.freshUntil).toBe('2026-12-01T07:00:00.000Z');
   });
@@ -133,8 +133,8 @@ describe('R-13 claim qualification', () => {
   it('资格过了它自己的重问间隔就不再成立 —— 持续本身不是授权', () => {
     const q = derive(
       [reading({ id: 31, at: new Date('2026-12-01T01:00:00Z') })],
-      // 6 小时后到期，此刻已 7 小时。
       // The 6h interval has passed at this instant.
+      // 6 小时后到期，此刻已 7 小时。
       new Date('2026-12-01T08:00:00Z'),
     );
 
@@ -212,8 +212,8 @@ describe('R-13 claim qualification', () => {
     );
 
     expect(q.latest!.attempt).toBe(4);
-    // backoff[4] 不存在 ⇒ 取最后一档 72h。
     // backoff[4] does not exist ⇒ the last declared interval, 72h.
+    // backoff[4] 不存在 ⇒ 取最后一档 72h。
     expect(q.freshUntil).toBe('2026-12-04T04:00:00.000Z');
     expect(q.fresh).toBe(true);
   });

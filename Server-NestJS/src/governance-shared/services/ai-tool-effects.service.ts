@@ -314,8 +314,8 @@ export class AiToolEffectsService {
       this.dispute,
       this.registration,
       host,
-      // R-12：列表旁的事件三元组读目标的询问记录 —— 同一个可选存储，缺席即「无法确证」。
       // R-12: the triple beside the list reads the target's asks — the same optional store; absent is "cannot establish".
+      // R-12：列表旁的事件三元组读目标的询问记录 —— 同一个可选存储，缺席即「无法确证」。
       this.lookupsRepo,
     );
   }

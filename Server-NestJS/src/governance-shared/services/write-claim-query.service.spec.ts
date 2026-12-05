@@ -163,10 +163,10 @@ describe('AW-16 在途 claim 只读查询面', () => {
   });
 
   /**
-   * R-13 / F-149: 「仍在持有」由最新资格支撑，不由「没有变化」支撑。
-   *
    * The read face must name the latest recorded continuation and its basis — not leave the hold's
    * persistence to be inferred from the row not having changed.
+   *
+   * R-13 / F-149: 「仍在持有」由最新资格支撑，不由「没有变化」支撑。
    *
    * R-13 / F-149：行的「仍在持有」读自最新那份资格，而不是读自「行还没变」。
    */
@@ -221,8 +221,8 @@ describe('AW-16 在途 claim 只读查询面', () => {
       decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
     });
     const l = await lookup('q3', { lookedUpBy: 'system:sweep', conclusion: 'unknown' });
-    // 把读数挪到占位后 2 小时：第 1 次询问的资格只到它之后 6h，早于越限时刻。
     // Move the reading to two hours after the claim: its 6h interval ends before the bound.
+    // 把读数挪到占位后 2 小时：第 1 次询问的资格只到它之后 6h，早于越限时刻。
     await lookups().update({ id: l.id }, { at: minutesAgo(1480) });
     service = build(60);
 
@@ -239,8 +239,8 @@ describe('AW-16 在途 claim 只读查询面', () => {
       decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
     });
     const l = await lookup('q4', { lookedUpBy: 'system:sweep', conclusion: 'unknown' });
-    // 越限时刻约为 100 分钟前；这份读数在 101 分钟前，其 6h 间隔仍覆盖越限时刻。
     // The bound is ~100 min ago; this reading is 101 min ago, and its 6h interval still covers it.
+    // 越限时刻约为 100 分钟前；这份读数在 101 分钟前，其 6h 间隔仍覆盖越限时刻。
     await lookups().update({ id: l.id }, { at: minutesAgo(101) });
     service = build(60);
 
