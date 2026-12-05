@@ -493,9 +493,9 @@ describe('U1: search by business object + export the six answers', () => {
     // 两种读数仅凭导出的行即可区分 —— 不解析散文。裁决时刻在同一格内（F-147），于是「最新」不会被读成「现在」。
     expect(results).toEqual([
       'Result unknown — the newest reading at the decision (2026-11-05 10:13:00 UTC) is a current-state reading; ' +
-        'the release rested on application',
+        'the release rested on application; warrant: not recorded (this row predates the statement)',
       'Result unknown — the newest reading at the decision (2026-11-05 10:14:00 UTC) is a receipt reading; ' +
-        'the release rested on acceptance',
+        'the release rested on acceptance; warrant: not recorded (this row predates the statement)',
     ]);
     expect(
       scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['u1_user', 'u1_admin'] }),
