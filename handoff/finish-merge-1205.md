@@ -34,10 +34,26 @@ applied by the `ort` strategy with no manual resolution.
   **28/28 passed**, 0.76 s.
 - **`git diff --check 27279aef..HEAD`**: clean (exit 0).
 
+### Follow-up: a stale e2e expectation (commit `b40e5052`)
+
+After the merges and the handoff commit, a sibling session pointed out a stale expectation in
+`Server-NestJS/test/audit-six-answers.e2e-spec.ts`. It is not caused by these merges (the merged
+range touches no `Server-NestJS` file, and the working tree was clean right after `e59f608c`): the
+spec still listed the pre-R-15 result strings, while `audit-export-vocabulary.ts:271` — added by
+`a7adcf63` (R-15 use points, 2026-12-04 23:38) — appends `; warrant: not recorded (this row predates
+the statement)` to release rows with no frozen statement. The unit specs already expected the suffix;
+only this e2e file had not followed. The file's mtime (10:01:44) is after this session's commit
+(10:00:12), so the working-tree edit arrived later.
+
+Committed on its own as `b40e5052` (2 insertions / 2 deletions, one file). Re-run on the clean tree:
+the two affected unit specs (`audit-answers.service.spec.ts`, `audit-export-vocabulary.spec.ts`)
+**30/30 passed**, and the affected e2e spec **9/9 passed** (7.3 s). `git status` afterwards shows only
+the untracked `handoff/push-preflight-1130.md`.
+
 ### Not done / not verified
 
-- **Nothing pushed, no tag.** The two merge commits are local on `main`; the nightly 19:05 push will
-  carry them if it runs as scheduled.
+- **Nothing pushed, no tag.** The two merge commits and the follow-up are local on `main`; the
+  nightly 19:05 push will carry them if it runs as scheduled.
 - **No branches or worktrees removed.** Both source branches and their worktrees are untouched.
 - **No Docker was run**, per the work-hours guard and the task boundary: e2e, Postgres migration
   consistency and the delivery four-step rehearsal are not part of this regression and were not rerun.
@@ -80,9 +96,22 @@ strategy 直接完成，没有手工解冲突。
   0.76 秒。
 - **`git diff --check 27279aef..HEAD`**：干净（exit 0）。
 
+### 后续：一处过期的 e2e 期望（提交 `b40e5052`）
+
+合并与交接件提交之后，另一会话指出 `Server-NestJS/test/audit-six-answers.e2e-spec.ts` 有一处过期期望。
+它不是本次合并造成的（合并区间未碰任何 `Server-NestJS` 文件，且 `e59f608c` 之后工作树是干净的）：该用例
+仍写着 R-15 之前的结果串，而 `audit-export-vocabulary.ts:271` —— 由 `a7adcf63`（R-15 使用点，
+2026-12-04 23:38）引入 —— 会给没有冻结陈述的释放行追加
+「; warrant: not recorded (this row predates the statement)」。单测早已按该后缀断言，只有这份 e2e 没跟上。
+文件 mtime（10:01:44）晚于本会话的提交（10:00:12），这处工作树改动是之后才出现的。
+
+单独提交为 `b40e5052`（2 增 / 2 删，一个文件）。干净树复跑：两份受影响的单测
+（`audit-answers.service.spec.ts`、`audit-export-vocabulary.spec.ts`）**30/30 通过**；受影响的 e2e
+用例 **9/9 通过**（7.3 秒）。之后 `git status` 只剩未跟踪的 `handoff/push-preflight-1130.md`。
+
 ### 未做 / 未核验
 
-- **未推送、未打 tag。** 两笔合并提交只在本地 `main`；19:05 的定时推送若按计划执行会把它们带走。
+- **未推送、未打 tag。** 两笔合并提交与这次补提交只在本地 `main`；19:05 的定时推送若按计划执行会把它们带走。
 - **未删除任何分支或 worktree。** 两条源分支及其 worktree 原样保留。
 - **未跑 Docker**（工作时段守卫与任务边界）：e2e、Postgres 迁移一致性与交付四步彩排不属于本轮回归，
   未复跑。
