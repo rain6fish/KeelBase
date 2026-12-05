@@ -876,13 +876,18 @@ jobs:
           cache-dependency-path: Server-NestJS/package-lock.json
       # npm ci 即依赖完整性检查：lockfile 与 package.json 不一致会直接失败
       - run: npm ci
-      # 生产依赖漏洞审计：high/critical 即失败（2026-08-20 已清零 4 个 high，含 @nestjs/swagger→js-yaml/fast-uri）
-      - name: 依赖漏洞审计
-        run: npm audit --omit=dev --audit-level=high
+      # Production audit: high/critical fails unless the finding is recorded in the shared baseline
+      # with a reason, an owner and an expiry — the same dated-exemption list the OSV gate reads.
+      # 生产依赖审计：high/critical 判红，除非该发现已登记在共用基线里并带理由、责任人与到期日
+      # —— 与 OSV 门禁读同一份带到期日的豁免清单。
+      - name: 依赖漏洞审计（带到期日豁免）
+        working-directory: .
+        run: node scripts/check-npm-audit.mjs --verbose
 
       # Every lockfile in the tree, not just `Server-NestJS`: the two web consoles and the
       # Flutter app were never audited, so an advisory in any of them could reach `main` silently.
-      # `npm audit` above stays as-is — it asks npm's own database and is the project's existing line.
+      # The `npm audit` step above keeps npm's own database as the project's existing line; it now
+      # reads the same exemption list as the scanner below, so a recorded finding is accepted by both.
       #
       # The scanner is downloaded at a pinned version and checked against a pinned digest: a floating
       # "latest" would make the gate's verdict depend on when it ran. Both values — and the SBOM flags —
@@ -891,8 +896,8 @@ jobs:
       # there and re-run `--update-baseline` if the new database reports findings the old one did not.
       #
       # 扫全仓每一份锁文件，而不只是 `Server-NestJS`：两个 Web 控制台和 Flutter 应用从未被审过，
-      # 其中任何一条公告都可能悄无声息地进 `main`。上面的 `npm audit` 原样保留 —— 它查的是 npm 自己的库，
-      # 是这个项目已有的那条线。
+      # 其中任何一条公告都可能悄无声息地进 `main`。上面的 `npm audit` 仍以 npm 自己的库为项目原有的那条线；
+      # 它现在读与下面扫描器同一份豁免清单，于是登记过的发现在两条线上都被接受。
       #
       # 扫描器按钉住的版本下载、并按钉住的摘要校验：用「latest」会让这道门的结论取决于它何时跑。两个值 ——
       # 以及 SBOM 的扫描参数 —— 都在 `scripts/generate-sbom.sh` 里；发版 job 跑的也是它，于是「这里验过的
@@ -948,6 +953,14 @@ jobs:
         env:
           OSV_SCANNER: ${{ runner.temp }}/osv-scanner
         run: node scripts/check-dependency-scan.mjs --selftest
+
+      # The npm-audit gate must be seen failing too: an unrecorded high, an expired exemption, an
+      # untriaged exemption, and a dev-scoped row that must not accept a production finding.
+      # npm 审计门禁同样要见过红：未登记的高危、已过期的豁免、缺 triage 的豁免，以及
+      # 一条不得接受生产发现的仅开发期条目。
+      - name: npm audit gate self-test (red / green / expired)
+        working-directory: .
+        run: node scripts/check-npm-audit.mjs --selftest
 
   # 1.0 Release Gate（确定性模式，§7.3 Gate 3）：Gate1 Golden + Build + Trust + Private 一次证明
   release-gate:
