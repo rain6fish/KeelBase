@@ -500,6 +500,64 @@ export interface InFlightClaim {
    * 客户端类型里可选：滚动发布时可能遇到旧服务端载荷；缺席渲染成「未知」，绝不渲染成「无资格记录」。
    */
   qualification?: ClaimQualification
+  /**
+   * R-14: the unresolved relation — stated apart from the key's restriction. Optional in the client
+   * type for the same reason as `qualification`: a rolling deploy can meet an older payload, and an
+   * absent segment is rendered as "—", never guessed.
+   *
+   * R-14：未结关系 —— 与键上的限制分开陈述。客户端类型里可选，理由同 `qualification`：滚动发布时
+   * 可能遇到旧载荷；缺席的段渲染成「—」，绝不猜。
+   */
+  relation?: ClaimRelation
+  /** R-14: the occupied key and whether the same call may run again. / R-14：被占的键，以及同一调用能否再跑。 */
+  restriction?: ClaimRestriction
+  /** R-14: who is accountable now — `held: false` is an explicit reading, not a missing value. / R-14：此刻谁负责；`held:false` 是明确读数，不是缺值。 */
+  ownership?: ClaimOwnership
+  /** R-14: investigation and redo stated as one pair; ownership never grants a redo. / R-14：调查与重做成对陈述；归属从不授予重做。 */
+  authorizations?: ClaimAuthorizations
+}
+
+/** R-14: the unresolved relation of a hold. / R-14：一份占位的未结关系。 */
+export interface ClaimRelation {
+  unresolved: boolean
+  disposition: InFlightClaim['decisionState']
+}
+
+/** R-14: the restriction on the write key. / R-14：写键上的限制。 */
+export interface ClaimRestriction {
+  keyOccupied: boolean
+  retryAllowed: boolean
+}
+
+/** R-14: the relation's two authorisations. / R-14：关系上的两种授权。 */
+export interface ClaimAuthorizations {
+  investigate: boolean
+  redo: boolean
+}
+
+/** R-14: the participant reading of a hold — who holds it, or explicitly nobody. / R-14：占位的参与者读数 —— 谁持有，或明确无人持有。 */
+export interface ClaimOwnership {
+  held: boolean
+  ownerUserId: string | null
+  ownerUsername: string | null
+  since: string | null
+  authority: 'investigate' | null
+}
+
+/**
+ * R-14: the result of taking a relation up or putting it down. Refusals come back in `outcome` (200),
+ * each a different reading; `ownership` is the holder **after** the call, and is `null` only when
+ * there is no such hold.
+ *
+ * R-14：接手或放下的结果。拒绝也以 `outcome` 返回（HTTP 200），各自是一个读数；`ownership` 是调用
+ * **之后**的归属，只有占位不存在时才为 `null`。
+ */
+export interface ClaimOwnershipMutationResult {
+  outcome: 'taken_up' | 'put_down' | 'not_found' | 'not_claimable' | 'already_held' | 'not_held'
+  claimId: number
+  toolName: string | null
+  ownership: ClaimOwnership | null
+  eventId: number | null
 }
 
 /** R-13: one recorded continuation of a hold. / R-13：一次记录在案的「继续持有」。 */
