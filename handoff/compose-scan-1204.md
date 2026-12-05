@@ -176,6 +176,50 @@ exists). Re-check procedure: pull `node:22-alpine`, confirm `busybox 1.37.0-r32`
 `libcrypto3 3.5.10-r0` from `/lib/apk/db/installed`, replace all ten references, rebuild `server`, and
 re-run Trivy plus `/api/v1/health`, `create-admin`, `seed-demo`.
 
+## F. Re-check — 2026-12-05
+
+Readings taken 2026-12-05 20:23–20:36 +08 (12:23–12:36Z) on worktree
+`D:/Rain6fish/KeelBase/.claude/worktrees/compose-scan-fix-1205` (branch
+`claude/compose-scan-fix-20261205`, based on `origin/main` `18982a75`).
+
+* **The tag has been rebuilt with the fixes.** `node:22-alpine` now resolves to
+  `sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694`, built
+  `2026-12-04T17:43Z`. The digest was read twice — `docker pull
+  docker.m.daocloud.io/library/node:22-alpine` on this host, and the official
+  `registry-1.docker.io` manifest's `Docker-Content-Digest` with an anonymous token; the two
+  agree.
+* The image is Alpine **3.25.0** (a major base bump from 3.24.4) and carries
+  `busybox 1.38.0-r9`, `busybox-binsh 1.38.0-r9`, `ssl_client 1.38.0-r9`,
+  `libcrypto3 3.5.10-r0`, `libssl3 3.5.10-r0` (read from `/lib/apk/db/installed` after
+  `docker save`), i.e. at or above the fixed `1.37.0-r32` / `3.5.10-r0`.
+* All ten references now carry the new digest: `Dockerfile:24`, `:64`, `:103`;
+  `Dockerfile.single:37`, `:65`, `:75`; `.github/workflows/image-scan-weekly.yml:58`;
+  `docs/manual/offline-deploy.md:31`; `docs/manual/supply-chain.md:252` and `:681` (the two
+  base-image tables). The dated prose at `supply-chain.md:50` and `:506` still says `0e17…`;
+  it records the 2026-11-10 measurement and was left as written.
+* `node scripts/check-pinned-images.mjs` exits 0 (`9 images pinned, non-YAML sources
+  reconciled`); its self-test passes 17/17.
+* `docker build -f Dockerfile --target server -t keelbase:server-scan .` exits 0; the image
+  is `cf17adcd0e68`, 862 MB. The first attempt failed before any layer ran: BuildKit could
+  not resolve `docker.io/library/node:22-alpine@sha256:4e5e…` through the configured mirrors
+  (`reports content size of zero`). Pulling the image from daocloud and tagging it locally as
+  `node:22-alpine` / `docker.io/library/node:22-alpine` let the same Dockerfile build
+  without edits.
+* Trivy 0.76.2 with CI's parameters (`--severity HIGH,CRITICAL --ignore-unfixed
+  --exit-code 1`) reports `alpine 3.25.0 … 0` and exits 0. Because the Trivy container cannot
+  see the host Docker daemon from this Windows host, the scan was given the image as a tar
+  (`docker save … --input`), which is the same image bytes.
+* Smoke on `keelbase:server-scan`: started with three generated 64-hex secrets,
+  `GET /api/v1/health` returned 200 in 6 s; `node build-scripts/scripts/create-admin.js`
+  exited 0; `node build-scripts/scripts/seed-demo.js` exited 0. The container was removed;
+  `docker ps -a` lists only the same six pre-existing exited containers as before.
+* Not verified here: `Dockerfile.single` (the published single image) was not built or
+  scanned; `docker-publish.yml` and the weekly scan were not run (they need a push); the
+  `alpine:3.24` pin at `Dockerfile:125` is untouched; the base-image tables still carry the
+  old "`Dockerfile:24`, `:41`, `:70`" line-number column (out of scope here). The base moved
+  from Alpine 3.24 to 3.25: the smoke covers start-up, health and the two database scripts,
+  not a full application run.
+
 ---
 
 # Compose Image Scan 47094140842 —— 7 条 HIGH 归因；README 矩阵两行已补回
@@ -340,3 +384,42 @@ docker run --rm aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL --ignore-unf
 （19:00 前被守卫拦，且在没有带修复的基础镜像前没有意义）。复查步骤：拉 `node:22-alpine` → 从
 `/lib/apk/db/installed` 确认 `busybox 1.37.0-r32` / `libcrypto3 3.5.10-r0` → 把十处引用换成新摘要 →
 重建 `server` → 复跑 Trivy 与 `/api/v1/health`、`create-admin`、`seed-demo`。
+
+## F. 重新核查 —— 2026-12-05
+
+读数时间 2026-12-05 20:23–20:36 +08（12:23–12:36Z），worktree
+`D:/Rain6fish/KeelBase/.claude/worktrees/compose-scan-fix-1205`（分支
+`claude/compose-scan-fix-20261205`，基 `origin/main` `18982a75`）。
+
+* **该标签已带修复重建。** `node:22-alpine` 现解析为
+  `sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694`，构建于
+  `2026-12-04T17:43Z`。这枚摘要读了两处：本机 `docker pull
+  docker.m.daocloud.io/library/node:22-alpine`，以及用匿名 token 读官方
+  `registry-1.docker.io` 清单的 `Docker-Content-Digest`；两处一致。
+* 镜像为 Alpine **3.25.0**（相对 3.24.4 是基础大版本上调），内含
+  `busybox 1.38.0-r9`、`busybox-binsh 1.38.0-r9`、`ssl_client 1.38.0-r9`、
+  `libcrypto3 3.5.10-r0`、`libssl3 3.5.10-r0`（`docker save` 后读
+  `/lib/apk/db/installed`），均不低于修复版 `1.37.0-r32` / `3.5.10-r0`。
+* 十处引用已全部换成新摘要：`Dockerfile:24`、`:64`、`:103`；`Dockerfile.single:37`、
+  `:65`、`:75`；`.github/workflows/image-scan-weekly.yml:58`；
+  `docs/manual/offline-deploy.md:31`；`docs/manual/supply-chain.md:252` 与 `:681`（两张
+  基础镜像表）。`supply-chain.md:50` 与 `:506` 的带日期散文仍写 `0e17…` —— 那是
+  2026-11-10 的实测记录，按原文保留。
+* `node scripts/check-pinned-images.mjs` exit 0（`9 条 image 全部按摘要钉住，另对账 3 处
+  非 YAML 来源`）；其自测 17/17 通过。
+* `docker build -f Dockerfile --target server -t keelbase:server-scan .` exit 0；镜像
+  `cf17adcd0e68`，862 MB。首次尝试在任何层执行前就失败：BuildKit 经配置的镜像站无法解析
+  `docker.io/library/node:22-alpine@sha256:4e5e…`（`reports content size of zero`）。把镜像从
+  daocloud 拉下并在本地登记为 `node:22-alpine` / `docker.io/library/node:22-alpine` 后，同一
+  份 Dockerfile 未作改动即构建成功。
+* Trivy 0.76.2 按 CI 参数（`--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`）
+  报 `alpine 3.25.0 … 0` 并 exit 0。因本机为 Windows、Trivy 容器看不到宿主 Docker 守护进程，
+  扫描以镜像 tar 为输入（`docker save … --input`），字节与原镜像相同。
+* `keelbase:server-scan` 冒烟：以三条随机 64 位十六进制密钥起容器，`GET /api/v1/health`
+  6 秒内回 200；`node build-scripts/scripts/create-admin.js` exit 0；
+  `node build-scripts/scripts/seed-demo.js` exit 0。容器已删除；`docker ps -a` 只剩此前就有的
+  六个已退出容器。
+* 本机未验证：`Dockerfile.single`（已发布单容器镜像）未构建、未扫描；`docker-publish.yml` 与
+  每周扫描未跑（需推送）；`Dockerfile:125` 的 `alpine:3.24` 钉未动；基础镜像表里
+  「`Dockerfile:24`、`:41`、`:70`」那一列行号仍陈旧（本次未纳入射程）。基础从 Alpine 3.24 升到
+  3.25：冒烟覆盖启动、健康与两个数据库脚本，不是完整应用跑通。

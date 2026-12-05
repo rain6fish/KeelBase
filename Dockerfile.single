@@ -34,7 +34,7 @@
 # 不要把某份报告里的摘要抄过来 —— 标签会移动，抄来的旧摘要指向旧镜像。
 
 # ---- Backend build ----
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS server-build
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS server-build
 WORKDIR /app/server
 # 中国网络 npm 官方 tarball 常不可达；默认阿里镜像，海外构建用 --build-arg NPM_REGISTRY=https://registry.npmjs.org 覆盖
 ARG NPM_REGISTRY=https://registry.npmmirror.com
@@ -62,7 +62,7 @@ FROM scratch AS flutter-build
 COPY Front-Flutter/build/web /build/web
 
 # ---- Admin console build (Vue3 PC Web, /admin sub-path) ----
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS admin-build
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS admin-build
 WORKDIR /app/admin
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 ENV NPM_CONFIG_REGISTRY=$NPM_REGISTRY
@@ -72,7 +72,7 @@ COPY Web-Admin-Vue/ .
 RUN npm run build
 
 # ---- Single runtime image ----
-FROM node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202 AS single
+FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS single
 WORKDIR /app/server
 RUN apk add --no-cache wget
 # The runtime never runs npm: the entrypoint is `node dist/main`, and the seed scripts run with

@@ -55,7 +55,7 @@ jobs:
           # The two pinned bases, at the digests the Dockerfiles use (2026-11-11).
           # 两个钉住的基础，摘要取自 Dockerfile（2026-11-11）。
           - name: node-22-alpine
-            ref: node:22-alpine@sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202
+            ref: node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
           - name: alpine-3.24
             ref: alpine:3.24@sha256:3f4d6b32e26703c6082839234f43769d5046b3ac7c910033911d1e71d8cd630a
           # The images the compose stack pulls, at the digests `docker-compose.yml` pins. The compose
