@@ -160,6 +160,11 @@ const EXEMPT = [
     action: 'claim_release',
     reason: 'a release of a write hold — human or target-answer-driven, both through this one write point (R-3) — is a decision, not a tool outcome: the conclusion deliberately stays unknown, so no outcome word could be truthful. `tool` is passed (AW-16 F-63).',
   },
+  {
+    file: 'Server-NestJS/src/governance-shared/services/write-claim-decision.service.ts',
+    action: 'claim_settle',
+    reason: 'v1.25.0: a settle of a write hold (or the refusal to settle it) is a decision, not a tool outcome; the frozen vocabulary defines no word for it, so `outcome` stays null by contract — the ending lives in `detail`. `tool` is passed for filtering, and the row is never written under `claim_release`.',
+  },
 ];
 
 /**

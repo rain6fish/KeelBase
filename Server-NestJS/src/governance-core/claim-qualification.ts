@@ -35,9 +35,10 @@ import type { ClaimReconcilePlan } from './claim-reconcile-schedule';
  *
  * **What this module deliberately cannot record**: a person choosing to keep waiting *without asking
  * the target*. That act has no honest vehicle today — the audit `action` enum is closed
- * (`specs/protocol/schemas/v4/audit-payload.schema.json`) and no existing action means "requalified".
- * Recording it under `claim_release` would export it as a release. The proposal and the alternative
- * shape are in the hand-off; no code here pre-empts that decision.
+ * (`specs/protocol/schemas/v5/audit-payload.schema.json`) and no existing action means "requalified".
+ * `claim_settle` (added in v5) records a settle of the ledger, not a requalification, so it is not
+ * that vehicle either. Recording it under `claim_release` would export it as a release. The proposal
+ * and the alternative shape are in the hand-off; no code here pre-empts that decision.
  *
  * R-13 / F-149：**持有的持续要带着它的资格。**
  *
@@ -63,9 +64,10 @@ import type { ClaimReconcilePlan } from './claim-reconcile-schedule';
  *    说出来。
  *
  * **本模块有意记不了的事**：一个人**不问目标**就决定继续等待。这个动作今天没有诚实的载体 —— 审计
- * `action` 枚举是闭合的（`specs/protocol/schemas/v4/audit-payload.schema.json`），且没有任何既有动作
- * 表示「重新取得资格」。挂在 `claim_release` 下会把它导出成一次释放。提案与替代形状在交接件里；这里
- * 没有任何代码抢先替那个决定做主。
+ * `action` 枚举是闭合的（`specs/protocol/schemas/v5/audit-payload.schema.json`），且没有任何既有动作
+ * 表示「重新取得资格」。v5 新增的 `claim_settle` 记录的是账的落定，不是重新取得资格，故它也不是那个
+ * 载体。挂在 `claim_release` 下会把它导出成一次释放。提案与替代形状在交接件里；这里没有任何代码抢先
+ * 替那个决定做主。
  */
 
 /** The two ways a recorded ask leaves a hold in place. / 一次记录在案的询问让占位留在原地的两种方式。 */

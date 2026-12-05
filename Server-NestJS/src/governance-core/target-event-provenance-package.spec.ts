@@ -175,6 +175,59 @@ describe('R-12 证据根 /6 —— reversed 今天的答案与格式不够的那
   });
 });
 
+describe('v1.25.0 /7 · /8 —— 同一组向量在 TS 侧复述（与 scripts/lib/event-provenance.test.mjs 共用字面量）', () => {
+  // Same literal as the JS vector table; the two implementations are pinned by it.
+  // 与 JS 向量表同一份字面量；两份实现由它钉住。
+  const pkg = {
+    format: 'keelbase-audit-evidence/7',
+    action: { effectId: 7 },
+    targetStatusReadings: [snapshot(22), receipt(21)],
+    revokeState: { revokeStatus: 'revoked' as const, targetSoftDeleted: false, observedAt: '2026-12-05T02:00:00.000Z' },
+  };
+  const ofPackage = (p: {
+    targetStatusReadings: PackageReading[];
+    action: { effectId: number };
+    revokeState?: { revokeStatus: 'revoked' | null; targetSoftDeleted: boolean | null };
+  }) =>
+    deriveEvidenceRootEventProvenance({
+      targetStatusReadings: p.targetStatusReadings,
+      effectId: p.action.effectId,
+      revokeStatus: p.revokeState?.revokeStatus,
+      targetSoftDeleted: p.revokeState?.targetSoftDeleted,
+    });
+
+  it('/7 撤销态读自入签段；目标已恢复 ⇒ reversal_undone', () => {
+    const report = ofPackage(pkg);
+    expect(report.reversed.value).toBe(REVERSED_VALUE.REVERSAL_UNDONE);
+    expect(report.reversed.evidence).toEqual({ kind: 'effect', id: 7 });
+    const stillRevoked = ofPackage({
+      ...pkg,
+      revokeState: { ...pkg.revokeState, targetSoftDeleted: true },
+    });
+    expect(stillRevoked.reversed.value).toBe(REVERSED_VALUE.REVERSED);
+    const noRevocation = ofPackage({
+      ...pkg,
+      revokeState: { ...pkg.revokeState, revokeStatus: null },
+    });
+    expect(noRevocation.reversed.reason).toBe(TARGET_EVENT_UNKNOWN_REASON.NO_REVOCATION_BY_US);
+    // The `/6` shape carries no revokeState — the honest «not carried» stays reachable.
+    // `/6` 形状不携带撤销态 —— 诚实的「格式没带」仍然可达。
+    expect(ofPackage({ ...pkg, revokeState: undefined }).reversed.reason).toBe(
+      PACKAGE_EVENT_REASON.REVOKE_STATUS_NOT_CARRIED,
+    );
+  });
+
+  it('/8 释放条目：冻结陈述不改三元组', () => {
+    const report = deriveReleaseEventProvenance({
+      auditRowId: 9001,
+      readings: [snapshot(22), receipt(21)],
+    });
+    expect(report.accepted.value).toBe(ACCEPTED_VALUE.ACCEPTED);
+    expect(report.applied.value).toBe(APPLIED_VALUE.APPLIED);
+    expect(report.reversed.reason).toBe(PACKAGE_EVENT_REASON.REVOKE_STATUS_NOT_CARRIED);
+  });
+});
+
 describe('R-12 证据包 /5 —— 每条释放决定的审计拷贝读数同样可推 accepted / applied', () => {
   it('按 auditRowId 连回，读数取审计行自己拷下的那几条', () => {
     const report = deriveReleaseEventProvenance({

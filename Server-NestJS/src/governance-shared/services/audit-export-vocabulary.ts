@@ -123,6 +123,10 @@ const ACTION_LABELS: Readonly<Record<string, string>> = {
   effect_revoke: 'Undo of an AI write',
   audit_review: 'Audit review receipt',
   claim_release: 'Write-hold release',
+  // v1.25.0: the other ending of the same act — the target answered executed and the hold settled.
+  // It is not a release, and the label says so.
+  // v1.25.0：同一次动作的另一个结局 —— 目标答了 executed，占位落定。它不是释放，标签如实说出来。
+  claim_settle: 'Write-hold settle',
 };
 
 const GENERIC_ACTION = 'AI action';
@@ -145,6 +149,7 @@ const GENERIC_ACTION = 'AI action';
  */
 const ACTION_FIRST = new Set([
   'claim_release',
+  'claim_settle',
   'effect_revoke',
   'audit_review',
   'tool_confirmation',
@@ -439,7 +444,7 @@ export function productAuthorizationLabel(facts: AuthorizationFacts): string {
  * 这些行是**人**自己的动作，不是助手的。其余都经助手执行 —— 正是纪要说已发布页面分不清的那条界线
  * （「只显示 Admin，分不清 AI 与人」）。
  */
-const HUMAN_ONLY_ACTIONS = new Set(['audit_review', 'claim_release', 'login']);
+const HUMAN_ONLY_ACTIONS = new Set(['audit_review', 'claim_release', 'claim_settle', 'login']);
 
 /**
  * The `source` value a background task writes when **it**, not a person, produced the row. The

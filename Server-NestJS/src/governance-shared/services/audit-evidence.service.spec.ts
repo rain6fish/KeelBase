@@ -72,6 +72,14 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
     claims?: any[];
     /** `undefined` = the store is absent (the degraded assembly); an array = present. */
     lookupRows?: any[];
+    /**
+     * v1.25.0 `/7`: the revoker the live soft-delete signal is read through. `undefined` = the
+     * degraded assembly, where the section says `targetSoftDeleted: null` instead of inventing a value.
+     *
+     * v1.25.0 `/7`：读取目标当下软删信号的撤销器。`undefined` = 降级装配，段里写
+     * `targetSoftDeleted: null`，而不是编一个值。
+     */
+    revoker?: { describeTarget: jest.Mock } | null;
   } = {}) {
     const logRepo = {
       find: jest.fn().mockResolvedValue(opts.convRows ?? []),
@@ -135,6 +143,7 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
       undefined, // auditReview
       undefined, // resultBodyStore
       lookupsRepo as any, // AW-17：目标状态读数
+      opts.revoker as any, // v1.25.0 `/7`：目标当下软删信号
     );
     return { service, logRepo, effectsRepo, operationAudit, governancePolicy, claimsRepo };
   }
@@ -179,11 +188,11 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
     delete process.env.AUDIT_HMAC_KEY;
   });
 
-  it('装配 v6 证据根：action/authorization(policy.revision)/decision/副作用锚+根锚/coverage/targetStatusReadings/签名', async () => {
+  it('装配 v7 证据根：action/authorization(policy.revision)/decision/副作用锚+根锚/coverage/targetStatusReadings/revokeState/签名', async () => {
     const { service, operationAudit } = build({ effect, viewer: '42', convRows: [convRow] });
     const out = await service.getEvidenceRoot('crm_task', 7, '42', false);
 
-    expect(out.format).toBe('keelbase-audit-evidence/6');
+    expect(out.format).toBe('keelbase-audit-evidence/7');
     // AW-3：/4 与 /6 必带 coverage —— 缺了就不该说它是那一档（schema 的 required 也这么要求）。
     expect(out.coverage).toMatchObject({ registryRevision: 'test-rev', verdict: 'unknown' });
     expect((out.coverage.scope as { kind: string }).kind).toBe('action');
@@ -234,6 +243,9 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
       // R-10b：`targetStatusReadings` 自 `/6` 起**进 canonical** —— 种类被改动会破签。
       // R-10b: `targetStatusReadings` is part of the canonical since `/6` — a flipped kind breaks the signature.
       targetStatusReadings: out.targetStatusReadings,
+      // v1.25.0 `/7`：撤销态同样进 canonical —— 翻转它必须破签。
+      // v1.25.0 `/7`: the revoke state is signed too — flipping it must break the signature.
+      revokeState: out.revokeState,
       exportedAt: out.exportedAt,
       ...(out.summary ? { summary: out.summary } : {}),
       ...(out.replay ? { replay: out.replay } : {}),
@@ -241,6 +253,61 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
     // §11 双签：未配 SM2_PRIVATE_KEY → sm2 段缺席（而不是伪造一个空段）；HMAC 落在 signature.hmac
     expect(out.signature?.hmac).toBe(createHmac('sha256', AUDIT_HMAC_KEY).update(canonical).digest('hex'));
     expect(out.signature?.sm2).toBeUndefined();
+  });
+
+  it('v1.25.0 /7：revokeState 带入签撤销态；翻转它破签；降级装配记 null 而不是 false', async () => {
+    const revoker = {
+      describeTarget: jest.fn().mockResolvedValue({ title: 'Task', deletedAt: null }),
+    };
+    const { service } = build({
+      effect: { ...effect, revokeStatus: 'revoked' },
+      viewer: '42',
+      convRows: [convRow],
+      revoker,
+    });
+    const out = await service.getEvidenceRoot('crm_task', 7, '42', false);
+
+    expect(out.revokeState).toMatchObject({
+      revokeStatus: 'revoked',
+      // The revoker says the target is not soft-deleted — with `revoked` that is «reversal undone».
+      // 撤销器说目标未被软删 —— 配 `revoked` 即「撤销被回滚」。
+      targetSoftDeleted: false,
+      observedAt: out.exportedAt,
+    });
+    expect(revoker.describeTarget).toHaveBeenCalledWith('crm_task', 7);
+
+    // Flipping the signed revoke state must break the signature (it is inside the canonical).
+    // 翻转入签撤销态必须破签（它在 canonical 里）。
+    const canonicalOf = (revokeState: unknown) =>
+      JSON.stringify({
+        action: out.action,
+        authorization: out.authorization ?? null,
+        decision: out.decision,
+        effect: out.effect,
+        chains: out.chains,
+        root: out.root,
+        coverage: out.coverage,
+        targetStatusReadings: out.targetStatusReadings,
+        revokeState,
+        exportedAt: out.exportedAt,
+        ...(out.summary ? { summary: out.summary } : {}),
+        ...(out.replay ? { replay: out.replay } : {}),
+      });
+    const signatureOf = (revokeState: unknown) =>
+      createHmac('sha256', AUDIT_HMAC_KEY).update(canonicalOf(revokeState)).digest('hex');
+    expect(out.signature?.hmac).toBe(signatureOf(out.revokeState));
+    expect(out.signature?.hmac).not.toBe(
+      signatureOf({ ...out.revokeState, revokeStatus: 'revoking' }),
+    );
+    expect(out.signature?.hmac).not.toBe(
+      signatureOf({ ...out.revokeState, targetSoftDeleted: true }),
+    );
+
+    // Degraded assembly: no revoker ⇒ «could not be read», never a fabricated `false`.
+    // 降级装配：没有撤销器 ⇒ 「读不出」，绝不编 `false`。
+    const absent = await build({ effect, viewer: '42', convRows: [convRow] })
+      .service.getEvidenceRoot('crm_task', 7, '42', false);
+    expect(absent.revokeState).toMatchObject({ revokeStatus: null, targetSoftDeleted: null });
   });
 
   it('R-10b：/6 带走读数的种类（入 canonical）；存储缺席与无记录可区分', async () => {
@@ -280,6 +347,7 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
       root: out.root,
       coverage: out.coverage,
       targetStatusReadings: out.targetStatusReadings,
+      revokeState: out.revokeState,
       exportedAt: out.exportedAt,
       ...(out.summary ? { summary: out.summary } : {}),
       ...(out.replay ? { replay: out.replay } : {}),
@@ -295,6 +363,7 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
       chains: out.chains,
       root: out.root,
       coverage: out.coverage,
+      revokeState: out.revokeState,
       exportedAt: out.exportedAt,
       ...(out.summary ? { summary: out.summary } : {}),
       ...(out.replay ? { replay: out.replay } : {}),
@@ -785,7 +854,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           { id: 2, userId: '42', conversationId: null, action: 'chat', detail: 'hello', model: null, provider: null, promptTokens: null, completionTokens: null, durationMs: null, isError: false, errorMessage: null, authorization: null, prevHash: 'a'.repeat(64), hash: 'b'.repeat(64) },
         ]));
         const out = await service.getActionReportExport({});
-        expect(out.format).toBe('keelbase-audit-evidence/5');
+        expect(out.format).toBe('keelbase-audit-evidence/8');
         expect(out.generator).toBe('keelbase-audit-export');
         expect(out.compliance).toEqual([]); // mock report 无 samples → 空合规段
         expect(out.chain).toHaveLength(2);
@@ -795,14 +864,14 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
         // payload 与写入侧一致（feedback/businessEvent 恒 null，供离线重算）
         expect(out.chain[0].payload).toMatchObject({ userId: '42', action: 'tool_call', completionTokens: 5, feedback: null, businessEvent: null, evidence: null });
         expect(out.signature?.hmac).toMatch(/^[0-9a-f]{64}$/);
-        // ② 绑定：证据包(/5)键集 == evidence-package v7 契约的 /5 分支
-        // The `/5` branch names every top-level key the export emits, `releaseReadings` included:
+        // ② 绑定：证据包(/8)键集 == evidence-package v8 契约的 /8 分支
+        // The `/8` branch names every top-level key the export emits, `releaseReadings` included:
         // exact equality is now the contract check (no off-chain exception).
-        // `/5` 分支逐一点名导出会发出的顶层键，含 `releaseReadings`：现在是精确相等（不再有链外例外）。
+        // `/8` 分支逐一点名导出会发出的顶层键，含 `releaseReadings`：现在是精确相等（不再有链外例外）。
         const pkgSchema = JSON.parse(
-          readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v7/evidence-package.schema.json'), 'utf8'),
+          readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v8/evidence-package.schema.json'), 'utf8'),
         ) as { oneOf: Array<{ properties: Record<string, unknown> & { format?: { const: string } } }> };
-        const branch = pkgSchema.oneOf.find((b) => b.properties.format?.const === 'keelbase-audit-evidence/5');
+        const branch = pkgSchema.oneOf.find((b) => b.properties.format?.const === 'keelbase-audit-evidence/8');
         expect(branch).toBeDefined();
         expect(Object.keys(out).sort()).toEqual(Object.keys(branch!.properties).sort());
       } finally {
@@ -858,6 +927,22 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
             detail: 'released write claim #7; basis=current_state',
             releaseLookups: JSON.stringify({
               count: 1, askable: true,
+              // R-15: the frozen decision statement, as `_releaseEvidence` writes it. Since `/8` it
+              // travels inside the signed package.
+              // R-15：冻结的决定陈述，与 `_releaseEvidence` 的写法一致。自 `/8` 起随入签包带走。
+              warrant: {
+                uses: {
+                  settle: { use: 'settle', supported: false, reason: 'conclusion-not-executed', dedupState: null },
+                  release: { use: 'release', supported: true, reason: 'receipt-never-accepted', dedupState: null },
+                  retry: { use: 'retry', supported: true, reason: 'release-opened-the-key', dedupState: 'guarantee' },
+                },
+              },
+              applicability: {
+                target: { toolName: 'create_followup_task', destination: 'local', subjectUserId: '42', askedPath: 'GET /api/v1/target/write-acceptances/crm_task-42' },
+                window: { attemptStartedAt: '2026-11-01T09:30:00.000Z', observedAt: '2026-11-01T10:00:00.000Z' },
+                purpose: 'resolve-outcome',
+              },
+              resolvedAt: '2026-11-01T10:00:05.000Z',
               items: [{ id: 9, at: '2026-11-01T10:00:00.000Z', conclusion: 'not_executed', reason: null, basis: 'receipt', lookedUpBy: 'admin' }],
             }),
             prevHash: null, hash: 'a'.repeat(64),
@@ -892,6 +977,17 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
         // 不解析散文：第 1 行的 `detail` 说 current_state，列说 receipt —— 导出信列。
         expect(out.releaseReadings[0].readings?.[0].basis).toBe('receipt');
 
+        // v1.25.0 `/8`: the frozen R-15 statement travels inside the package — `dedupState` rides in
+        // each verdict, and a row with no statement carries nulls (never a fabricated one).
+        // v1.25.0 `/8`：冻结的 R-15 陈述随包带走 —— `dedupState` 随各判决走；没有陈述的行带 null
+        //（绝不编一份）。
+        expect(out.releaseReadings[0].warrant?.uses.retry.dedupState).toBe('guarantee');
+        expect(out.releaseReadings[0].applicability?.purpose).toBe('resolve-outcome');
+        expect(out.releaseReadings[0].resolvedAt).toBe('2026-11-01T10:00:05.000Z');
+        expect(out.releaseReadings[1].warrant).toBeNull();
+        expect(out.releaseReadings[1].applicability).toBeNull();
+        expect(out.releaseReadings[1].resolvedAt).toBeNull();
+
         // The section is **inside** the `/5` canonical: recomputing with it matches the signature;
         // recomputing without it does not. That is the proof the kind is signed.
         // 本段在 `/5` canonical **里面**：带上它复现与签名一致，去掉它对不上。这就是「种类已入签」的证明。
@@ -905,6 +1001,20 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).toBe(createHmac('sha256', KEY).update(canonical).digest('hex'));
+        // Flipping the frozen `dedupState` must break the signature — it is inside the canonical.
+        // 翻转冻结的 `dedupState` 必须破签 —— 它在 canonical 里。
+        const flippedEntries = JSON.parse(JSON.stringify(out.releaseReadings));
+        flippedEntries[0].warrant.uses.retry.dedupState = 'declared-no';
+        const flipped = JSON.stringify({
+          summary: out.report.summary,
+          hashChain: out.report.hashChain,
+          effectDiffs: out.report.effectDiffs,
+          compliance: out.compliance,
+          chain: out.chain,
+          releaseReadings: flippedEntries,
+          exportedAt: out.exportedAt,
+        });
+        expect(out.signature?.hmac).not.toBe(createHmac('sha256', KEY).update(flipped).digest('hex'));
         const withoutSection = JSON.stringify({
           summary: out.report.summary,
           hashChain: out.report.hashChain,

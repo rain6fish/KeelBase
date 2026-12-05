@@ -199,6 +199,7 @@ const REQUIRED = [
   'root',
   'coverage',
   'targetStatusReadings',
+  'revokeState',
   'exportedAt',
 ];
 const missing = REQUIRED.filter((k) => ref.indexOf(k) < 0);

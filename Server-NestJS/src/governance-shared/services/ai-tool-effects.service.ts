@@ -67,7 +67,10 @@ import { WriteClaimStore } from './write-claim.store';
 // resolves — a type-only import would erase it and inject `undefined` silently.
 // R-3：释放行的唯一构造器在决定服务里（人工释放的写入点）。用值导入而非 `import type`：该参数由 DI
 // 注入、Nest 靠元数据解析 —— 类型导入会把它抹掉并静默注入 `undefined`。
-import { WriteClaimDecisionService } from './write-claim-decision.service';
+import {
+  WriteClaimDecisionService,
+  type TargetSettleTrigger,
+} from './write-claim-decision.service';
 import { EffectComparabilityStore } from './effect-comparability.store';
 import { EffectDisputeStore } from './effect-dispute.store';
 import { EffectRegistration } from './effect-registration';
@@ -451,6 +454,11 @@ export class AiToolEffectsService {
    * and that the effect stays unknown. A person's username travels beside the id as the row's
    * snapshot; the automatic pass has none, and the export reads its actor kind from the id.
    *
+   * Since `audit-payload` v5 the other ending is recorded the same way: an `executed` answer that
+   * applies settles the ledger **and** writes a `claim_settle` row, and a refusal to settle writes
+   * its own `claim_settle` row — neither is written under `claim_release`, so no export reads a
+   * settle as a release.
+   *
    * **Only a reading strong enough to license a retry releases the hold (R-9).** A `not_executed` on a
    * **receipt** settles the question a release asks: the target's own acceptance record says the key
    * was never accepted, so re-sending cannot duplicate an effect that never happened. A
@@ -484,6 +492,10 @@ export class AiToolEffectsService {
    * 重占位覆盖，故这次释放同时写成一条带链的 `claim_release` 行 —— 与人工释放同一动作、同一构造器 ——
    * `detail` 写明谁发起（`system:sweep` 还是人）、目标答了什么、占位已释放且可重占位、效果仍未知。
    * 由人发起时，用户名与 id 一起作为行的快照；自动清扫没有名字，导出从 id 读出主体的种类。
+   *
+   * 自 `audit-payload` v5 起，相反的结局同样记下：适用的 `executed` 答案让账落定**并**写一条
+   * `claim_settle` 行；拒绝落定也写自己的 `claim_settle` 行 —— 两者都不写在 `claim_release` 下，
+   * 故没有导出会把落定读成释放。
    *
    * **只有强到足以授权重试的读数才释放占位（R-9）。** **收据**上的 `not_executed` 回答了释放要问的
    * 问题：目标自己的受理记录说这个键从未被接受，故重发不可能重复一个从未发生的效果。**当前状态**
@@ -578,20 +590,30 @@ export class AiToolEffectsService {
     // 取自同一行、同一次尝试，故这里的检查实际能逮住两件事：观测早于本次尝试、以及目标身份定不下来 ——
     // 正是一条新读数仍可能「关于错的东西」的两种方式。
     let releaseStatement: ReadingWarrantStatement | undefined;
+    let settleTrigger: TargetSettleTrigger | undefined;
     if (evidence.conclusion === TARGET_STATUS.EXECUTED) {
       const settle = this._readingStatement(claim, evidence, READING_WARRANT_USE.SETTLE);
+      settleTrigger = {
+        byUserId,
+        byUsername,
+        automatic: byUserId === SYSTEM_SWEEP_LOOKUP_ACTOR,
+        conclusion: TARGET_STATUS.EXECUTED,
+        queryMethod: evidence.queryMethod,
+        queryPath: evidence.queryPath,
+        queriedAt: evidence.queriedAt,
+      };
       if (!settle.check.applicable) {
         // The target said it executed, but the reading does not apply to settling this hold. The
-        // ledger stays `claimed`. No chained row is written: `claim_release` is the release act's
-        // record, and the contract's action enum has no settle counterpart — a row under the wrong
-        // action would read as a release. The lookup row below is the evidence; the response says
-        // `not_applicable`. A `claim_settle` action would need a contract MINOR (see the handoff).
-        // 目标说执行过，但读数不适用于落定这条占位。账保持 `claimed`。这里不写链上行：`claim_release`
-        // 是释放动作的记录，契约的动作闭集没有落定的对应动作 —— 写错动作的行会被读成一次释放。下面的
-        // 查询行就是证据；响应说 `not_applicable`。要写一条落定拒绝行需要契约 MINOR（见交接件）。
-        this.logger.warn(
-          `[AiToolEffects] R-15 落定被拒（读数不适用：${settle.check.mismatch}）：占位 #${claim.id} ` +
-            `（${claim.toolName}）保持 claimed`,
+        // ledger stays `claimed`, and the refusal is recorded on its own action row: since
+        // `audit-payload` v5 a settle has a `claim_settle` action, so writing it under
+        // `claim_release` (a release record) would be read as a release — the row must not do that.
+        // 目标说执行过，但读数不适用于落定这条占位。账保持 `claimed`，且拒绝记在自己的动作行上：
+        // 自 `audit-payload` v5 起落定有 `claim_settle` 动作，写在 `claim_release`（释放记录）下面会被
+        // 读成一次释放 —— 这一行不能那么做。
+        await this.writeClaimDecision?.recordSettleRefusal(
+          claim,
+          settleTrigger,
+          settle.check.mismatch as ApplicabilityMismatch,
         );
         return {
           outcome: 'not_applicable',
@@ -732,6 +754,15 @@ export class AiToolEffectsService {
         // 故冻结的陈述就是决定实际依据的那一份。
         releaseStatement,
       );
+    } else if (evidence.conclusion === TARGET_STATUS.EXECUTED && settleTrigger) {
+      // v1.25.0: the settle is a decision too, and the ledger does not keep it — a later state move
+      // would overwrite the row. It is recorded on its own action (`claim_settle`), never on
+      // `claim_release`, so no export can read it as a release. Written only after the conditional
+      // update moved, for the same race reason as the release row.
+      // v1.25.0：落定同样是决定，而账留不住它 —— 之后的状态迁移会覆盖那一行。它记在自己的动作
+      //（`claim_settle`）上，绝不在 `claim_release` 上，故任何导出都读不成释放。与释放行同一竞态
+      // 理由：只在条件更新报「已动」之后写。
+      await this.writeClaimDecision?.recordSettleDecision(claim, settleTrigger);
     }
 
     return {

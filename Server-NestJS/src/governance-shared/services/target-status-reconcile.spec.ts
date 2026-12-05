@@ -188,6 +188,18 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
     });
     expect(evidence[0].queryPath).toContain(KEY);
     expect(evidence[0].at).toBeInstanceOf(Date);
+
+    // v1.25.0: the settle is a decision, recorded on its own action row — and not under
+    // `claim_release`, where the six-answer cell and the signed release section would read it as a
+    // release.
+    // v1.25.0：落定是一次决定，记在自己的动作行上 —— 不在 `claim_release` 下，否则六问结果格与
+    // 入签的释放段会把它读成一次释放。
+    const settleRows = await auditRepo().find({ where: { action: 'claim_settle' } });
+    expect(settleRows).toHaveLength(1);
+    expect(settleRows[0].detail).toContain('settled');
+    expect(settleRows[0].source).toBe('claim_settle');
+    expect(settleRows[0].releaseLookups ?? null).toBeNull();
+    expect(await auditRepo().count({ where: { action: 'claim_release' } })).toBe(0);
   });
 
   it('目标答「没执行」⇒ 账收敛为 released（重试的门重新打开），证据记下结论与种类', async () => {
@@ -1369,6 +1381,15 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       // No release row: nothing was released, and `claim_release` is the release act's record.
       // 不写释放行：什么都没释放，而 `claim_release` 是释放动作的记录。
       expect(await releaseRows()).toHaveLength(0);
+      // v1.25.0: the refused settle is a decision of its own kind, so it is recorded — on
+      // `claim_settle`, never on `claim_release`, where an export would read it as a release.
+      // v1.25.0：被拒的落定是它自己那种决定，故要记下来 —— 记在 `claim_settle` 上，绝不在
+      // `claim_release` 上，否则导出会把它读成一次释放。
+      const settleRows = await auditRepo().find({ where: { action: 'claim_settle' } });
+      expect(settleRows).toHaveLength(1);
+      expect(settleRows[0].detail).toContain('settle refused (not_applicable)');
+      expect(settleRows[0].releaseLookups ?? null).toBeNull();
+      expect(settleRows[0].outcome ?? null).toBeNull();
     });
 
     it('保证与闸同源：去重保证下的释放，冻结的 warrant 点名保证与 dedupState', async () => {

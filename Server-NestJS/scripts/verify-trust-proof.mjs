@@ -264,8 +264,8 @@ async function main() {
     }
   }
 
-  // ── S7 证据根（KB-3）：单动作导出 /6 → 离线验证 PASS → 篡改即现形（回应"哈希链锚在哪"）──
-  console.log('\n[S7] 证据根（跨链锚定）：AI 写动作导出 /6 → 离线验证 PASS → 篡改检测 FAIL');
+  // ── S7 证据根（KB-3）：单动作导出 /7 → 离线验证 PASS → 篡改即现形（回应"哈希链锚在哪"）──
+  console.log('\n[S7] 证据根（跨链锚定）：AI 写动作导出 /7 → 离线验证 PASS → 篡改检测 FAIL');
   if (!approvedResultId) {
     bad('S7 证据根导出', '跳过：S4 未产生 AI 写动作（无 approvedResultId）');
   } else {
@@ -276,9 +276,9 @@ async function main() {
     } else {
       const exp = await api(`/ai/governance/evidence-root/crm_task/${approvedResultId}`, { token: alice.token });
       if (exp.status !== 200 || !exp.data) {
-        bad('导出证据根 /6', `GET /ai/governance/evidence-root/crm_task/${approvedResultId} status=${exp.status}`);
-      } else if (exp.data?.format !== 'keelbase-audit-evidence/6') {
-        bad('证据根格式 /6', `format=${exp.data?.format ?? '(缺失)'}`);
+        bad('导出证据根 /7', `GET /ai/governance/evidence-root/crm_task/${approvedResultId} status=${exp.status}`);
+      } else if (exp.data?.format !== 'keelbase-audit-evidence/7') {
+        bad('证据根格式 /7', `format=${exp.data?.format ?? '(缺失)'}`);
       } else {
         const ts7 = new Date().toISOString().replace(/[:.]/g, '-');
         const benchDir = resolve(__dirname, '../docs/benchmark');

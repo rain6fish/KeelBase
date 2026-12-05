@@ -108,6 +108,57 @@ test('未来携带撤销态的包：reversed 与活动读面同口径', () => {
   assert.equal(notRevoked.reversed.reason, TARGET_EVENT_UNKNOWN_REASON.NO_REVOCATION_BY_US);
 });
 
+test('/7 证据根：撤销态读自入签段，与 /6 的「格式没带」区分', () => {
+  // Same literal as the TS spec's `/7` vector, so a drift on either side turns one of them red.
+  // 与 TS spec 的 `/7` 向量同一份字面量 —— 任一侧漂移都会让另一侧红。
+  const pkg = {
+    format: 'keelbase-audit-evidence/7',
+    action: { effectId: 7 },
+    targetStatusReadings: [snapshot(22), receipt(21)],
+    revokeState: { revokeStatus: 'revoked', targetSoftDeleted: false, observedAt: '2026-12-05T02:00:00.000Z' },
+  };
+  const triple = deriveEvidenceRootEvents(pkg);
+  // revoked + target restored ⇒ reversal undone; the flipped state below must answer differently.
+  // revoked + 目标已恢复 ⇒ 撤销被回滚；下面翻转后的状态必须给出不同答案。
+  assert.equal(triple.reversed.value, REVERSED_VALUE.REVERSAL_UNDONE);
+  assert.deepEqual(triple.reversed.evidence, { kind: 'effect', id: 7 });
+  assert.equal(
+    deriveEvidenceRootEvents({ ...pkg, revokeState: { ...pkg.revokeState, targetSoftDeleted: true } }).reversed.value,
+    REVERSED_VALUE.REVERSED,
+  );
+  // carried `null` = 「我方没撤」，与「这个格式不说」是两句话。
+  assert.equal(
+    deriveEvidenceRootEvents({ ...pkg, revokeState: { ...pkg.revokeState, revokeStatus: null } }).reversed.reason,
+    TARGET_EVENT_UNKNOWN_REASON.NO_REVOCATION_BY_US,
+  );
+  // The same shape as /6 (no revokeState) keeps the honest «not carried».
+  assert.equal(
+    deriveEvidenceRootEvents({ ...pkg, format: 'keelbase-audit-evidence/6', revokeState: undefined }).reversed.reason,
+    PACKAGE_EVENT_REASON.REVOKE_STATUS_NOT_CARRIED,
+  );
+});
+
+test('/8 释放条目：冻结陈述不改三元组，观测字段仍决定 accepted / applied', () => {
+  const entry = {
+    auditRowId: 9001,
+    readings: [snapshot(22), receipt(21)],
+    // R-15 statement: signed, but it does not change what the observed fields already prove.
+    // R-15 陈述：入签，但不会改变观测字段本已证明的东西。
+    warrant: { uses: { settle: { use: 'settle', supported: false, reason: 'conclusion-not-executed', dedupState: null } } },
+    applicability: { purpose: 'resolve-outcome' },
+    resolvedAt: '2026-11-01T10:00:05.000Z',
+  };
+  const triple = deriveReleaseEntryEvents(entry);
+  assert.equal(triple.accepted.value, ACCEPTED_VALUE.ACCEPTED);
+  assert.equal(triple.applied.value, APPLIED_VALUE.APPLIED);
+  assert.equal(triple.reversed.reason, PACKAGE_EVENT_REASON.REVOKE_STATUS_NOT_CARRIED);
+  // `/8` keeps the `/5` item rule: `readings: null` still means «unreadable», not «nothing».
+  assert.equal(
+    deriveReleaseEntryEvents({ ...entry, readings: null }).accepted.reason,
+    PACKAGE_EVENT_REASON.READINGS_UNREADABLE,
+  );
+});
+
 test('/5 释放条目：readings 为 null（读不出）与 []（没拷贝）各说各的', () => {
   const unreadable = deriveReleaseEntryEvents({ auditRowId: 99, readings: null });
   assert.equal(unreadable.accepted.reason, PACKAGE_EVENT_REASON.READINGS_UNREADABLE);
