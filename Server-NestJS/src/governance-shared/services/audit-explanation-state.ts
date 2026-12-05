@@ -184,3 +184,26 @@ export function releaseRowState(row: {
   if (row.action !== 'claim_release') return null;
   return (row.detail ?? '').startsWith('release refused') ? 'rejected' : 'result_unknown';
 }
+
+/**
+ * v1.25.0: `claim_settle` is the other ending of the same act — the target answered `executed` and
+ * the ledger settled. It is a decision row like `claim_release`, so the shared fallback (which would
+ * read a missing outcome as `executed`) must not answer for it: that fallback happens to give the
+ * right word for a settle but the wrong one for a **refused** settle, whose hold stays claimed and
+ * whose outcome is still unknown. A refusal therefore reads `result_unknown`; every other settle row
+ * reads `executed` — the fact it records.
+ *
+ * `null` for every other action, so callers keep the one shared derivation.
+ *
+ * v1.25.0：`claim_settle` 是同一次动作的相反结局 —— 目标答 `executed`，账落定。它与 `claim_release`
+ * 一样是决定行，故不能让共享兜底（把缺席 outcome 读成 `executed`）为它作答：那个兜底对落定碰巧给出
+ * 对词，对**被拒**的落定却给错 —— 后者的占位仍是 claimed、结局仍未知。因此拒绝读 `result_unknown`；
+ * 其余落定行读 `executed` —— 那正是它记下的事实。其他动作一律 `null`，调用方继续走唯一共享推导。
+ */
+export function settleRowState(row: {
+  action?: string | null;
+  detail?: string | null;
+}): ExplanationState | null {
+  if (row.action !== 'claim_settle') return null;
+  return (row.detail ?? '').startsWith('settle refused') ? 'result_unknown' : 'executed';
+}

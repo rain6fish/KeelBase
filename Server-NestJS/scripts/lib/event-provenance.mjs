@@ -18,12 +18,13 @@
  *
  * 输入只用包里**已入签**的字段：
  *   - `/6` 证据根：`targetStatusReadings`（`id` / `conclusion` / `basis`）；
- *   - `/5` 证据包：`releaseReadings[].readings`（同上）。
- * 两段都在签名 canonical 里，故「签名没破」⇒「这几个字节没被改」⇒「由它们推出的事件是可核查的」。
+ *   - `/7` 证据根：同上，另带 `revokeState`（`revokeStatus` / `targetSoftDeleted`）；
+ *   - `/5` / `/8` 证据包：`releaseReadings[].readings`（同上）。
+ * 各段都在签名 canonical 里，故「签名没破」⇒「这几个字节没被改」⇒「由它们推出的事件是可核查的」。
  *
  * `reversed`：`/1`–`/6` 都不携带撤销态（副作用段只有 `{id, toolName, before, after}`），故离线只能
  * 报 `unknown` + `revoke-status-not-carried` —— 绝不是 `no-revocation-by-us`，那会把格式的沉默说成
- * 我方撤销路径上的事实。未来带撤销态的格式（提案 v1.25.0）传进来即可，规则已经在这里。
+ * 我方撤销路径上的事实。`/7` 把撤销态放进入签段，同一份推导便从入签字节作答。
  */
 
 export const ACCEPTED_VALUE = { ACCEPTED: 'accepted', NOT_ACCEPTED: 'not_accepted', UNKNOWN: 'unknown' };
@@ -155,16 +156,28 @@ export function deriveFromSources({ readings, readingsMissingReason, revokeStatu
   };
 }
 
-/** The `/6` evidence root → the triple, from its signed `targetStatusReadings` section. */
+/**
+ * The evidence root → the triple, from its signed sections. `/1`–`/6` carry no revoke state, so
+ * `revokeStatus` stays `undefined` (its own «not carried» reason); `/7` carries `revokeState`, and it
+ * is passed through verbatim — `null` there means «no revocation by us», which is a different answer
+ * from «this format does not say».
+ *
+ * 证据根 → 事件三元组，读自其入签段。`/1`–`/6` 不携带撤销态，`revokeStatus` 保持 `undefined`（有自己
+ * 的「格式没带」原因）；`/7` 携带 `revokeState`，原样传入 —— 那里的 `null` 表示「我方没有撤销过」，
+ * 与「这个格式不说」是两个不同的答案。
+ */
 export function deriveEvidenceRootEvents(pkg) {
   const section = pkg?.targetStatusReadings;
+  const revokeState = pkg?.revokeState;
   return deriveFromSources({
     readings: section == null ? null : toReadings(section),
+    revokeStatus: revokeState ? revokeState.revokeStatus : undefined,
+    targetSoftDeleted: revokeState ? revokeState.targetSoftDeleted : undefined,
     effectId: pkg?.action?.effectId ?? pkg?.effect?.id ?? null,
   });
 }
 
-/** One `/5` `releaseReadings` entry → the triple for that release decision. */
+/** One `/5` / `/8` `releaseReadings` entry → the triple for that release decision. */
 export function deriveReleaseEntryEvents(entry) {
   return deriveFromSources({
     readings: entry?.readings == null ? null : toReadings(entry.readings),

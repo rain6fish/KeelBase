@@ -1886,6 +1886,7 @@ const en: ZhDict = {
     'ai.effectRevoke': 'AI · Effect revoke',
     'ai.auditReview': 'Audit · Review receipt',
     'ai.claimRelease': 'AI · Release write claim (conclusion unknown)',
+    'ai.claimSettle': 'AI · Settle write claim',
     'ai.tool.createFollowupTask': 'Create follow-up task',
     'ai.tool.createEvent': 'Create event',
     'ai.tool.createTodo': 'Create todo',

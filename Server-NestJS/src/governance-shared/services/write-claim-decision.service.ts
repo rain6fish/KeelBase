@@ -50,11 +50,13 @@ import type { TargetStatusProbe } from './tool-effects.types';
  * Both paths are **conditional updates**: a concurrent settle, reconcile or release wins and this
  * service reports the current state instead of overwriting a real result.
  *
- * Beside those two state moves sits one recorder: `recordTargetRelease` writes the `claim_release` row
+ * Beside those two state moves sit recorders: `recordTargetRelease` writes the `claim_release` row
  * for a release the **target's answer** caused (the ledger was already moved by
  * `WriteClaimStore.reconcileClaim`). It changes no state. It exists because the hold row does not keep
  * this decision: a later re-claim reuses that row and clears its release columns, so the chained row is
- * the only place the decision survives.
+ * the only place the decision survives. Since `audit-payload` v5 the other ending has its own action:
+ * `recordSettleDecision` / `recordSettleRefusal` write `claim_settle` rows, so a settle is never
+ * exported as a release.
  *
  * R-4: a release is bound to the **view** the reviewer acted on — the governance disposition and the
  * newest reading the screen showed. If the ledger has moved since, the release is refused with
@@ -82,9 +84,11 @@ import type { TargetStatusProbe } from './tool-effects.types';
  *
  * 两条路径都是**条件更新**：并发的落定 / 对账 / 释放占先时，本服务如实报当前状态，而不覆盖真实结果。
  *
- * 与那两次状态搬迁并列的还有一个记录器：`recordTargetRelease` 为**目标回答**引起的释放写 `claim_release`
+ * 与那两次状态搬迁并列的还有几个记录器：`recordTargetRelease` 为**目标回答**引起的释放写 `claim_release`
  * 行（账已由 `WriteClaimStore.reconcileClaim` 移过）。它不改任何状态。它存在的理由是占位行留不住这份决定：
- * 后续重占位会复用那一行并清掉它的释放列，故带链的这一行是决定唯一留得住的地方。
+ * 后续重占位会复用那一行并清掉它的释放列，故带链的这一行是决定唯一留得住的地方。自 `audit-payload` v5
+ * 起，相反的结局有了自己的动作：`recordSettleDecision` / `recordSettleRefusal` 写 `claim_settle` 行，
+ * 于是落定永远不会被导出成一次释放。
  *
  * R-4：释放绑定在审阅者当时看到的**视图**上 —— 治理处置与屏幕显示的最近一次读数。若账本此后已变动，
  * 释放以 `stale_view` 拒绝，**且拒绝本身就是一行**，于是屏幕与账本不会静默地各说各话。这一行落在哪里、
@@ -445,6 +449,59 @@ export class WriteClaimDecisionService {
   }
 
   /**
+   * v1.25.0 (R-15): record a **settle** decision — the target answered `executed`, the reading
+   * applied, and the ledger moved to `settled`.
+   *
+   * Until `audit-payload` v5 there was no action for this, so the settle existed only as a ledger
+   * state: `claim_release` is the release act's record, and a settle written under it would enter the
+   * release result cell and the signed `releaseReadings` section as a release. The row carries
+   * `action: 'claim_settle'`, `source: 'claim_settle'`, **no** `outcome` (the frozen vocabulary
+   * defines no word for this action) and **no** `releaseLookups` column (that column is the evidence
+   * behind a release). Its `detail` says what settled it, so a reader of the audit row alone can
+   * tell it from a release.
+   *
+   * v1.25.0（R-15）：记录一次**落定**决定 —— 目标答 `executed`、读数适用、账已移到 `settled`。
+   *
+   * 在 `audit-payload` v5 之前没有这个动作，落定只作为账上状态存在：`claim_release` 是释放动作的
+   * 记录，把落定写在它下面会被当成一次释放进释放结果格与入签的 `releaseReadings` 段。本行带
+   * `action: 'claim_settle'`、`source: 'claim_settle'`，**不带** `outcome`（冻结词表没有为这个动作
+   * 定义任何词）、**不带** `releaseLookups` 列（那一列是释放决定背后的证据）。`detail` 写明是什么
+   * 把它落定的，于是只读审计行的读者也能把它与释放分开。
+   */
+  async recordSettleDecision(
+    claim: ReleaseClaimRef,
+    trigger: TargetSettleTrigger,
+  ): Promise<number> {
+    return this._writeSettleRow(
+      claim,
+      { userId: trigger.byUserId, username: trigger.byUsername },
+      this._settleDetail(claim, trigger),
+    );
+  }
+
+  /**
+   * v1.25.0 (R-15 AC3): record a settle the target's answer proposed but that the reading cannot
+   * support — it is about another tool or destination, another subject, an observation from before
+   * this attempt, or another purpose. The hold stays `claimed`; the row says the ledger did not move,
+   * so it cannot be read as a settle or as a release.
+   *
+   * v1.25.0（R-15 AC3）：记录一次「目标答案本想落定、但读数不足以支持」的落定 —— 读数关于别的工具或
+   * 目的地、别人、本次尝试之前的观测、或别的目的。占位仍是 `claimed`；本行明说账没有动，故既不会被
+   * 读成落定，也不会被读成释放。
+   */
+  async recordSettleRefusal(
+    claim: ReleaseClaimRef,
+    trigger: TargetSettleTrigger,
+    mismatch: ApplicabilityMismatch,
+  ): Promise<number> {
+    return this._writeSettleRow(
+      claim,
+      { userId: trigger.byUserId, username: trigger.byUsername },
+      this._settleRefusalDetail(claim, trigger, mismatch),
+    );
+  }
+
+  /**
    * F-85b: the evidence a release row carries — how many asks, and the newest three readings, as data
    * for the off-chain column. The prose names the count; the column says which. A reviewer closing the
    * case needs the evidence in the same place as the decision — otherwise "asked and got nothing" and
@@ -674,6 +731,77 @@ export class WriteClaimDecisionService {
       source: 'claim_release',
     });
     return audit.id;
+  }
+
+  /**
+   * v1.25.0: the one write point for a `claim_settle` row. Mirrors `_writeReleaseRow` for the fields
+   * that matter and deliberately drops the ones that would read as a release: no `outcome`, no
+   * `releaseLookups` column. The ownership clause is not appended either — R-14's question («who is
+   * accountable for this relation when the release is recorded») is about a release record, and the
+   * settle is not one.
+   *
+   * v1.25.0：`claim_settle` 行的唯一写入点。关键字段照抄 `_writeReleaseRow`，并有意去掉会被读成
+   * 释放的那些：不带 `outcome`、不带 `releaseLookups` 列；也不附归属说明 —— R-14 问的是「记录这次
+   * 释放时这个关系由谁负责」，那是释放记录的问题，落定不是释放。
+   */
+  private async _writeSettleRow(
+    claim: ReleaseClaimRef,
+    actor: { userId: string; username?: string },
+    detail: string,
+  ): Promise<number> {
+    const audit = await this.auditService.log({
+      userId: actor.userId,
+      username: actor.username,
+      action: 'claim_settle',
+      // The hold's tool, carried for filtering — the same reason a release row carries it.
+      // 占位所属的工具，供筛选 —— 与释放行同样的理由。
+      tool: claim.toolName,
+      detail,
+      source: 'claim_settle',
+    });
+    return audit.id;
+  }
+
+  /**
+   * v1.25.0: the prose of a settle. It answers, without a join: what settled the hold, who initiated,
+   * and — the distinction the action exists for — that this is a settle, not a release.
+   *
+   * v1.25.0：落定的散文。它无需联接就回答：是什么让这份占位落定、谁发起，以及这个动作存在的那条
+   * 区别 —— 这是一次落定，不是一次释放。
+   */
+  private _settleDetail(claim: ReleaseClaimRef, trigger: TargetSettleTrigger): string {
+    const initiator = trigger.automatic
+      ? `${trigger.byUserId} (automatic sweep)`
+      : `user ${trigger.byUserId} (manual reconcile)`;
+    return (
+      `settle write claim #${claim.id} (${claim.toolName}, as user ${claim.userId}) → settled; ` +
+      `origin: target answered ${trigger.conclusion} (${trigger.queryMethod} ${trigger.queryPath} at ${trigger.queriedAt}); ` +
+      `initiated by: ${initiator}; the hold is settled and its key is not re-claimable — ` +
+      `this is a settle of the hold, not a release`
+    );
+  }
+
+  /**
+   * v1.25.0: the prose of a refused settle. It names the segment that disagreed and says plainly that
+   * the ledger did not move, so it reads neither as a settle nor as a release.
+   *
+   * v1.25.0：被拒落定的散文。它点名不符的那一段，并明说账没有动，故既读不成落定，也读不成释放。
+   */
+  private _settleRefusalDetail(
+    claim: ReleaseClaimRef,
+    trigger: TargetSettleTrigger,
+    mismatch: ApplicabilityMismatch,
+  ): string {
+    const initiator = trigger.automatic
+      ? `${trigger.byUserId} (automatic sweep)`
+      : `user ${trigger.byUserId} (manual reconcile)`;
+    return (
+      `settle refused (not_applicable): write claim #${claim.id} (${claim.toolName}, as user ${claim.userId}) stays claimed — ` +
+      `the reading does not apply to this use: ${this._mismatchPhrase(mismatch)}; ` +
+      `the hold stays claimed and its key stays occupied; ` +
+      `origin: target answered ${trigger.conclusion} (${trigger.queryMethod} ${trigger.queryPath} at ${trigger.queriedAt}); ` +
+      `initiated by: ${initiator}`
+    );
   }
 
   /**
@@ -1124,6 +1252,18 @@ export interface TargetReleaseTrigger {
  * R-9：弱读数拒绝所依据的事实 —— 与目标驱动的释放同一个触发器，另加让这份答案不可放行的两件事：它的
  * 种类与工具的去重声明。
  */
+/**
+ * v1.25.0: the facts a settle row is built from — the same trigger as a target-driven release, with
+ * the one answer that converges the ledger the other way (`executed`).
+ *
+ * v1.25.0：落定行所依据的事实 —— 与目标驱动的释放同一个触发器，只把让账收敛的答案换成另一个方向
+ *（`executed`）。
+ */
+export interface TargetSettleTrigger extends Omit<TargetReleaseTrigger, 'conclusion'> {
+  /** The answer that converges the ledger to settled. / 让账收敛为已落定的答案。 */
+  conclusion: 'executed';
+}
+
 export interface TargetWeakReadingTrigger extends TargetReleaseTrigger {
   /** `current_state`, `null` (undeclared), or `receipt` — only the last two never reach here. / 种类。 */
   basis: TargetStatusBasis | null;

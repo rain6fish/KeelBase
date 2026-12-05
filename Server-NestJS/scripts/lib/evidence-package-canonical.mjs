@@ -10,7 +10,9 @@
  * **This is a fixed key order, not `canonicalJSON`.** The signed bytes have always been produced by
  * plain `JSON.stringify` over this literal; sorting the keys would change every stored signature.
  * Keep the literal shape and order exactly as written. `/5` adds `compliance` (as `/2` does) and
- * the signed `releaseReadings` section; `/1` and `/2` keep their historical bytes.
+ * the signed `releaseReadings` section; `/8` keeps the same key order and adds the frozen R-15
+ * statements **inside** each entry, so the section (not the key list) is what changed; `/1` and `/2`
+ * keep their historical bytes.
  *
  * `/1` / `/2` / `/5` 证据包签名的规范串，由离线验证侧与期间报告渲染件共用。两处原本各带一份同样的
  * 对象字面量；导出侧（`src/governance-shared/services/audit-evidence.service.ts`）仍手写一份 —— Nest
@@ -27,7 +29,7 @@ export function evidencePackageCanonical(pkg) {
     effectDiffs: pkg.report?.effectDiffs,
     ...(pkg.format === 'keelbase-audit-evidence/1' ? {} : { compliance: pkg.compliance }),
     chain: pkg.chain,
-    ...(pkg.format === 'keelbase-audit-evidence/5' ? { releaseReadings: pkg.releaseReadings } : {}),
+    ...(pkg.format === 'keelbase-audit-evidence/5' || pkg.format === 'keelbase-audit-evidence/8' ? { releaseReadings: pkg.releaseReadings } : {}),
     exportedAt: pkg.exportedAt,
   });
 }
