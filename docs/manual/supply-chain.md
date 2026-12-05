@@ -177,7 +177,7 @@ The first two need network access.
 | Step | Line | What it does |
 |---|---|---|
 | `npm ci` | `:761` | lockfile and `package.json` must agree |
-| `npm audit --omit=dev --audit-level=high` | `:763-764` | Server-NestJS only; the pre-existing line, kept |
+| `node scripts/check-npm-audit.mjs --verbose` | step `依赖漏洞审计（带到期日豁免）` | Server-NestJS production tree; `npm audit` high/critical unless the shared baseline records the finding with a reason, owner and expiry |
 | full-tree CycloneDX SBOM + artifact upload | `:796-806` | `scripts/generate-sbom.sh`: scanner `2.7.0` + sha256 checked before use, `--all-packages --no-ignore`, coverage checked inside the script; uploaded as `keelbase-sbom` |
 | Trivy ignore-list guard | `:813-817` | selftest + the real `.trivyignore.yaml` |
 | dependency scan | `:819-823` | the gate, `--verbose` |
@@ -217,6 +217,10 @@ OSV_SCANNER="../.tools/osv-scanner/osv-scanner.exe" node scripts/check-dependenc
 With neither `OSV_SCANNER` nor an `osv-scanner` on `PATH`, the gate exits **2** and prints
 `未核 (unverified) — osv-scanner could not be run (ENOENT)`. That is neither a pass nor a finding: the
 tree was never scanned. Measured 2026-11-10.
+
+The `npm audit` gate needs only Node and registry access: `node scripts/check-npm-audit.mjs --verbose`.
+`--selftest` runs the red/green/expired fixtures without the network. Exit 2 means the audit itself did
+not complete — treat it as 未核, not as clean.
 
 One operational fact, measured 2026-11-08: `osv-scanner` does not read a tree that lives under a
 `.claude/` directory. A lockfile placed under `…/.probe-plain/` was read (1 package); the same file under
@@ -322,10 +326,21 @@ stage.
 
 ## 5. Recorded exceptions — the baseline and its obligations
 
-The baseline holds 95 entries — 63 `HIGH`, 32 `CRITICAL` — split by `scope`: 5 production and 90
-dev-only. They are real advisories against the installed versions; most have an upstream fix, `vm2` does
-not. They are recorded so the gate starts green and fails only on new findings
+As read on 2026-12-05, `scripts/dependency-scan-baseline.json` holds 22 entries — 17 `HIGH`, 5
+`CRITICAL` — all `scope: dev`; no production row is recorded today. Earlier revisions of this manual
+recorded 95 entries (63 `HIGH`, 32 `CRITICAL`, 5 production and 90 dev-only); that is a historical
+reading, not the current file. The entries are real advisories against the installed versions, recorded
+so the gate starts green and fails only on new findings
 (`scripts/check-dependency-scan.mjs:27-31`, `scripts/dependency-scan-baseline.json:2`).
+
+**The `npm audit` line reads the same list (2026-12-05).** `scripts/check-npm-audit.mjs` runs
+`npm audit --omit=dev --json`, keeps the same high/critical verdict, and accepts a finding only when
+the baseline records it under `scope: production`, `lockfile: Server-NestJS/package-lock.json`, the
+package name, and the GHSA id. The triage fields and the expiry rule are the same: a missing field or a
+past date fails the run even when no finding fires. A failed audit — no registry, corrupt lockfile, an
+npm error object — exits 2 and is 未核, never a pass. This is the dated-exemption path for the drift
+named in §2: a single advisory published between two pushes becomes recorded debt with an expiry
+instead of reddening a tree that did not change.
 
 **What each entry records:** `scope` (`production` or `dev`, part of the matching key), `lockfile`,
 `package`, `version`, `id`, `severity`, `reason`, `owner`, `expiry` (YYYY-MM-DD, +08).
@@ -366,8 +381,9 @@ which clear only by removing the Taro webpack5 runner.
 ## 6. Stop conditions
 
 - **A production dependency with a `HIGH` or `CRITICAL` finding that the baseline does not record fails
-  the gate** (`:336-343`, exit 1 at `:453-456`). It must not be merged. The remedy is to upgrade, or to
-  record the exception together with the reason in the same change.
+  the gate** (`:336-343`, exit 1 at `:453-456`). The `npm audit` gate applies the same rule against the
+  same baseline (`scripts/check-npm-audit.mjs`). It must not be merged. The remedy is to upgrade, or to
+  record the exception together with the reason, owner and expiry in the same change.
 - **未核 (exit 2) is not a pass and is not an accepted state.** It means the tree was not verified
   (`:83-88`). Do not merge on it, and do not read it as clean.
 - **Moderate and low findings are not stop conditions.** They are counted and printed. **Dev-only
@@ -597,7 +613,7 @@ node scripts/check-sbom-coverage.mjs [--selftest] [--sbom <path>] [--scan-log <p
 | 步骤 | 行 | 做什么 |
 |---|---|---|
 | `npm ci` | `:761` | 锁文件与 `package.json` 必须一致 |
-| `npm audit --omit=dev --audit-level=high` | `:763-764` | 仅 Server-NestJS；项目原有的那条线，保留 |
+| `node scripts/check-npm-audit.mjs --verbose` | 步骤 `依赖漏洞审计（带到期日豁免）` | 仅 Server-NestJS 生产树；`npm audit` 的 high/critical 判红，除非共用基线已登记该发现并带理由、责任人与到期日 |
 | 全仓 CycloneDX SBOM + 产物上传 | `:796-806` | `scripts/generate-sbom.sh`：扫描器 `2.7.0` + sha256 使用前校验，带 `--all-packages --no-ignore`，覆盖检查在脚本内跑；以 `keelbase-sbom` 上传 |
 | Trivy 例外清单守卫 | `:813-817` | 自检 + 真实的 `.trivyignore.yaml` |
 | 依赖扫描 | `:819-823` | 门禁本体，带 `--verbose` |
@@ -634,6 +650,9 @@ OSV_SCANNER="../.tools/osv-scanner/osv-scanner.exe" node scripts/check-dependenc
 既没有 `OSV_SCANNER`、`PATH` 上也没有 `osv-scanner` 时，门禁以 **2** 退出并打印
 `未核 (unverified) — osv-scanner could not be run (ENOENT)`。它既不是通过也不是发现：这棵树根本没被扫过。
 2026-11-10 实测。
+
+`npm audit` 门禁只需要 Node 与 registry 访问：`node scripts/check-npm-audit.mjs --verbose`。
+`--selftest` 用红/绿/过期夹具在无网络下跑。退出码 2 表示审计本身没有完成 —— 按未核处理，不要读成干净。
 
 一条 2026-11-08 实测的操作事实：`osv-scanner` 不读位于 `.claude/` 目录之下的树。放在
 `…/.probe-plain/` 下的锁文件被读到（1 个包），同一份放在 `…/.claude/probe-plain/` 下则没被读到
@@ -727,9 +746,18 @@ Dockerfile 钉的是 `sha256:3f4d…630a` —— 标签动了、被钉住的镜�
 
 ## 5. 已登记的例外 —— 基线与其义务
 
-基线共 95 条 —— 63 条 `HIGH`、32 条 `CRITICAL` —— 按 `scope` 分为 5 条生产与 90 条仅开发期。它们
-是针对已安装版本的真实公告；多数上游已有修复，`vm2` 没有。登记它们是为了让门禁从绿起步、只对新
-发现判红（`scripts/check-dependency-scan.mjs:27-31`、`scripts/dependency-scan-baseline.json:2`）。
+按 2026-12-05 的读法，`scripts/dependency-scan-baseline.json` 共 22 条 —— 17 条 `HIGH`、5 条
+`CRITICAL` —— 全部是 `scope: dev`，今天没有生产条目。本手册较早的版本记录过 95 条（63 条 `HIGH`、
+32 条 `CRITICAL`，5 条生产与 90 条仅开发期）；那是历史读数，不是当前文件。这些是针对已安装版本的
+真实公告，登记它们是为了让门禁从绿起步、只对新发现判红
+（`scripts/check-dependency-scan.mjs:27-31`、`scripts/dependency-scan-baseline.json:2`）。
+
+**`npm audit` 那条线读同一份清单（2026-12-05）。** `scripts/check-npm-audit.mjs` 跑
+`npm audit --omit=dev --json`，沿用同一 high/critical 判定；只有当基线以 `scope: production`、
+`lockfile: Server-NestJS/package-lock.json`、包名与 GHSA 编号登记该发现时才接受。triage 字段与到期规则
+相同：缺字段或日期已过，即便当前没有发现触发也判红。审计本身失败 —— 没有 registry、锁文件损坏、
+npm 返回 error 对象 —— 以 2 退出、记为未核，绝不写成通过。这是 §2 所述漂移的带到期日处置：两次推送之间
+新发布的一条公告，变成带到期日的已登记债，而不是把一字节未变的树压红。
 
 **每条记录什么：** `scope`（`production` 或 `dev`，并入匹配键）、`lockfile`、`package`、`version`、
 `id`、`severity`、`reason`、`owner`、`expiry`（YYYY-MM-DD，+08）。
@@ -767,7 +795,8 @@ Dockerfile 钉的是 `sha256:3f4d…630a` —— 标签动了、被钉住的镜�
 ## 6. 停止条件
 
 - **生产依赖里出现基线未登记的 `HIGH` 或 `CRITICAL`，门禁判红**（`:336-343`，在 `:453-456` 以 1 退出）。
-  **不得合并。** 处理方式是升级该依赖，或在同一次改动里登记例外并写明理由。
+  `npm audit` 门禁按同一条规则、读同一份基线判红（`scripts/check-npm-audit.mjs`）。**不得合并。**
+  处理方式是升级该依赖，或在同一次改动里登记例外并写明理由、责任人与到期日。
 - **未核（退出码 2）不是通过，也不是可接受的状态。** 它的意思是这棵树没有被核过（`:83-88`）。
   不要凭它合并，也不要把它读成干净。
 - **中危与低危发现不是停止条件。** 它们会被计数并打印。**仅开发依赖的高危/严重发现自 2026-11-10 起是
