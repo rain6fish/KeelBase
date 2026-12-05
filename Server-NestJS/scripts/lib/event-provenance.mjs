@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
+ * R-12 offline derivation: accepted / applied / reversed from the **signed** package sections.
+ *
+ * Why a second implementation beside `src/governance-core/target-event-provenance*.ts`: this script's
+ * whole point is that a third party can verify without KeelBase — it imports only Node built-ins and
+ * implements the protocol algorithms **independently of the reference implementation** (the file
+ * header's existing claim; canonical does the same). The two implementations are pinned to the same
+ * vectors (`event-provenance.test.mjs` here and `target-event-provenance-package.spec.ts` in src), so a
+ * drift on either side turns one of them red.
+ *
  * R-12 离线事件推导：从**入签**的证据包段推出 accepted / applied / reversed。
  *
  * 为什么与 `src/governance-core/target-event-provenance*.ts` 各写一份：本脚本的门槛就是「第三方不装
@@ -15,15 +24,6 @@
  * `reversed`：`/1`–`/6` 都不携带撤销态（副作用段只有 `{id, toolName, before, after}`），故离线只能
  * 报 `unknown` + `revoke-status-not-carried` —— 绝不是 `no-revocation-by-us`，那会把格式的沉默说成
  * 我方撤销路径上的事实。未来带撤销态的格式（提案 v1.25.0）传进来即可，规则已经在这里。
- *
- * R-12 offline derivation: accepted / applied / reversed from the **signed** package sections.
- *
- * Why a second implementation beside `src/governance-core/target-event-provenance*.ts`: this script's
- * whole point is that a third party can verify without KeelBase — it imports only Node built-ins and
- * implements the protocol algorithms **independently of the reference implementation** (the file
- * header's existing claim; canonical does the same). The two implementations are pinned to the same
- * vectors (`event-provenance.test.mjs` here and `target-event-provenance-package.spec.ts` in src), so a
- * drift on either side turns one of them red.
  */
 
 export const ACCEPTED_VALUE = { ACCEPTED: 'accepted', NOT_ACCEPTED: 'not_accepted', UNKNOWN: 'unknown' };

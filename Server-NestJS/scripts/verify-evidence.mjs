@@ -505,14 +505,14 @@ else {
   }
 }
 
-// ── R-12：由**入签**读数离线推出事件三元组 ──
-//
 // accepted / applied come straight out of the signed readings (`/6` targetStatusReadings or `/5`
 // releaseReadings) — the signature has just proven those bytes, so the derivation is checkable by
 // anyone holding the package. `reversed` is the one event these formats cannot prove offline: the
 // effect section carries no revoke state, and the derivation says `revoke-status-not-carried` instead
 // of claiming "we never revoked it". This is reported, never folded into PASS/FAIL: there is no
 // second source in the package to contradict.
+//
+// ── R-12：由**入签**读数离线推出事件三元组 ──
 //
 // R-12：accepted / applied 直接出自**入签**读数（`/6` 的 targetStatusReadings 或 `/5` 的
 // releaseReadings）—— 签名刚证明了那几个字节，故这份推导任何持包的人都能复核。`reversed` 是这两个

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
+ * The vector table for the R-12 offline derivation — the same expectations as the TS spec in src. The
+ * two implementations are independent on purpose and pinned by this table; a drift on either side
+ * turns one of them red.
+ *
  * R-12 离线推导的向量表 —— 与 `src/governance-core/target-event-provenance-package.spec.ts` 同一组
  * 期望值。两份实现（应用内 TS、离线 JS）各自独立，靠这张表钉住；任一份漂了，这里或那边就红。
  *
  * 跑法：node --test Server-NestJS/scripts/lib/event-provenance.test.mjs
- *
- * The vector table for the R-12 offline derivation — the same expectations as the TS spec in src. The
- * two implementations are independent on purpose and pinned by this table; a drift on either side
- * turns one of them red.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

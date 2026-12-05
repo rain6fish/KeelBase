@@ -284,10 +284,10 @@ function warrantClause(reading: ReadingKindFacts): string {
     // internal names», and those are internal identifiers. They travel as data in the frozen column
     // and in the evidence packages; the Action and Initiator columns already say who and by which
     // tool, in product words.
+    // A purpose this module has no words for is not guessed at — the cell says it cannot name it.
     // 窗口与用途用读者能据以行动的话说出。目标身份（工具、目的地、主体 id）刻意不进这一格：导出的
     // 验收是「0 内部名」，而那些是内部标识符。它们作为数据留在冻结列与证据包里；Action 与 Initiator
     // 两列已经用产品词说了「谁、用什么工具」。
-    // A purpose this module has no words for is not guessed at — the cell says it cannot name it.
     // 本模块没有其措辞的用途不去猜 —— 这一格如实说它叫不出名字。
     const purpose =
       scope.purpose === 'resolve-outcome'
