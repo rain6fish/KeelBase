@@ -8,8 +8,8 @@
  *          docs/official-video/shot-timing.json（计划时间轴，毫秒）
  * 产物：docs/manual/official-demo-video-subtitles.{zh,en}.srt
  *
- * 录制后用 align-subtitles.mjs 按 shot-log.json 的真时间轴重排（本脚本产出的是**计划**轴）。
  * 用法：node scripts/video/build-subtitles.mjs
+ * 录制后用 align-subtitles.mjs 按 shot-log.json 的真时间轴重排（本脚本产出的是**计划**轴）。
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';

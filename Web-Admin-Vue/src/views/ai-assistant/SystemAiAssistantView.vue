@@ -215,8 +215,8 @@ async function send() {
             if (match && match.kind === 'tool') {
               match.toolEnd = ev.toolEnd
             } else if (ev.toolEnd.explanation) {
-              // 门控段拒绝没有 tool_start；仍要为这次拒绝建一个步骤。
               // Gate refusals have no `tool_start`; still create a step for the refusal.
+              // 门控段拒绝没有 tool_start；仍要为这次拒绝建一个步骤。
               items.value.push({ kind: 'denied', toolEnd: ev.toolEnd })
             }
             void scrollBottom()
@@ -256,8 +256,8 @@ async function onApprove(item: AssistantItem & { kind: 'confirmation' }, trustTo
   try {
     await confirmTool(item.confirmation.token, 'approve', trustTool)
   } catch (err) {
-    // 404 的 `explanation` 已归一为 reason/nextStep ⇒ 错误卡呈现「为什么 + 怎么解决」。
     // The 404 explanation is normalized into reason/nextStep, so the snackbar shows both.
+    // 404 的 `explanation` 已归一为 reason/nextStep ⇒ 错误卡呈现「为什么 + 怎么解决」。
     snackbar.error(err instanceof ApiError ? err : t('confirmFailed'))
     item.status = 'pending'
     item.result = undefined

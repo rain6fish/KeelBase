@@ -4,8 +4,8 @@
  * P0-9e `ref` (relation) field tests (node:test, zero dependency).
  * Run: node --test scripts/ref-field.test.mjs
  *
- * P0-9e `ref`（关联）字段单测（node:test，零依赖）。
  * 运行：node --test scripts/ref-field.test.mjs
+ * P0-9e `ref`（关联）字段单测（node:test，零依赖）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

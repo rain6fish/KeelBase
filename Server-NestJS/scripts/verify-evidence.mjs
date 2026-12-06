@@ -333,8 +333,8 @@ if (
   bad('格式版本', ev.format ?? '(缺失)');
 }
 
-// /4 与 /6 的整段要点是「一份包**不能**省略它看不了什么」⇒ 缺了就不是那一档，在这里失败而不是放过。
 // `/4` and `/6` exist to state what they cannot show; missing that section means it is not that format.
+// /4 与 /6 的整段要点是「一份包**不能**省略它看不了什么」⇒ 缺了就不是那一档，在这里失败而不是放过。
 if (isV4) {
   const c = ev.coverage;
   if (!c || typeof c !== 'object') {

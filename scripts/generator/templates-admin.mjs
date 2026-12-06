@@ -319,8 +319,8 @@ export function adminI18nKeys(ctx) {
       enumEn[enumLabelGetter(ctx, f.name, opt)] = f.enumLabels[opt].en;
     }
   }
-  // 撤销附件是模块专属文案；没有附件字段就不发这两个 key（§15.3）。
   // Only a module with attachments gets the revoke labels.
+  // 撤销附件是模块专属文案；没有附件字段就不发这两个 key（§15.3）。
   const revokeZh =
     attachmentFields(ctx.fields).length === 0
       ? {}

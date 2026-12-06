@@ -2,6 +2,13 @@
 
 // SPDX-License-Identifier: Apache-2.0
 /**
+ * `--worktree` exists because the committed range is the only thing CI can see, but the local run is the
+ * look taken *before* a push: a semantic source edited but not yet committed is invisible to
+ * `git diff <base>...HEAD`, so the local gate would report PASS on a tree that fails CI minutes later. The
+ * flag is opt-in so the gate's default output and exit code stay exactly as they were; the local npm
+ * script passes it, CI does not. A working-tree hit cannot be exempted by the trailer — there is no commit
+ * to carry it — so the message says to commit (with the contract pin or the trailer) and re-run.
+ *
  * 单源规则执行化闸（roadmap CE-1 C1）：**触及 tool/治理/审计/事件语义的实现改动，须同批落契约** ——
  * 即「先落契约再改代码」（CE-1 L3）。「落契约」在**契约出仓前**= 改本仓 `specs/protocol/` 内的向量/金样本/schema；
  * **出仓后**= 契约仓先提交、**本仓同批推进子模块指针**（本仓能观测到的契约动作就这一个，详见 CONTRACT_DIRS 注释）。
@@ -16,13 +23,6 @@
  *   node scripts/check-semantic-single-source.mjs --files "a b"  # 直接给变更文件（CI/测试）
  *   node scripts/check-semantic-single-source.mjs --list         # 打印语义源/契约目录清单
  * 无可用 base（首推/shallow/无 git）→ 跳过（exit 0），不误伤。
- *
- * `--worktree` exists because the committed range is the only thing CI can see, but the local run is the
- * look taken *before* a push: a semantic source edited but not yet committed is invisible to
- * `git diff <base>...HEAD`, so the local gate would report PASS on a tree that fails CI minutes later. The
- * flag is opt-in so the gate's default output and exit code stay exactly as they were; the local npm
- * script passes it, CI does not. A working-tree hit cannot be exempted by the trailer — there is no commit
- * to carry it — so the message says to commit (with the contract pin or the trailer) and re-run.
  *
  * `--worktree` 的理由：已提交区间是 CI 唯一看得见的东西，而本地这一跑是**推送之前**看的那一眼 ——
  * 语义源改了但还没提交时，`git diff <base>...HEAD` 看不见它，本地闸于是对一棵几分钟后会让 CI 红的树报 PASS。

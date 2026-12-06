@@ -8,8 +8,8 @@
  * template map. Adding a type to the closed set without adding it to all four
  * maps throws at generation time, and a spec-level gate would never catch it.
  *
- * P0-9f decimal 字段单测（node:test，零依赖）。
  * 运行：node --test scripts/decimal-field.test.mjs
+ * P0-9f decimal 字段单测（node:test，零依赖）。
  *
  * 含一条通用守卫：`FIELD_TYPES` 里的每个类型都必须在**每个模板映射**里存在。
  * 往闭集加类型却漏了某个映射，会在生成时直接抛错，而 spec 级门禁永远发现不了。

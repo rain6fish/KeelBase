@@ -10,8 +10,8 @@
  * A version that widened the query would leak other people's rows, and a version that searched a
  * different column set than the manifest publishes would be two answers to one question.
  *
- * P0-9a ① —— 生成物列表端点的 `?q=` 过滤（node:test，零依赖）。
  * 运行：node --test scripts/list-search.test.mjs
+ * P0-9a ① —— 生成物列表端点的 `?q=` 过滤（node:test，零依赖）。
  *
  * 这里钉的不是「那串字在不在」，而是让这个过滤安全的**两条规则**：匹配的列就是清单为搜索公布的那些
  * （同一个函数，故两者不会漂），以及过滤是**相乘进**行级范围、不是替换它。放宽查询的版本会漏出别人的

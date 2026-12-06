@@ -75,15 +75,15 @@ function insertAfter(content, anchor, insertion, marker) {
 }
 
 /**
+ * The admin-pages gate diffs `views/` against that line. The generator used to leave it stale, so every
+ * generated module turned that gate red until a human edited the doc — and `create_module_apply` only runs
+ * the CLI, so it could not. Wiring it belongs to generating.
+ *
  * 把模块目录追加进 CLAUDE.md §13「生成与示例模块」那一行。
  *
  * `check:admin-pages` 拿 `Web-Admin-Vue/src/views/` 下的目录与那一行对账；生成器此前**不碰它**，
  * 于是每生成一个模块，那道门就红一次、直到有人手工补上 —— 而 `create_module_apply` 只跑 CLI，
  * 做不到这件事 ⇒ **助手造出来的模块会留下一道红门**（复制模块实测）。补它是接线的一部分，不是人的活。
- *
- * The admin-pages gate diffs `views/` against that line. The generator used to leave it stale, so every
- * generated module turned that gate red until a human edited the doc — and `create_module_apply` only runs
- * the CLI, so it could not. Wiring it belongs to generating.
  */
 function wireClaudeModuleList(content, name) {
   const marker = '**生成与示例模块**(';
@@ -348,11 +348,11 @@ export async function wireFrontend(ctx, root = '') {
     ),
   );
 
-  // 字段占位符 getter 单独一段，守卫是**第一个字段的 getter**、不是上面那个 `<plural>Title`：老模块
-  // 的页面块早就注入了（同守卫会让这半步永远补不上），而页面现在**读**这些 getter（CLAUDE.md §3.3）。
   // The placeholder getters get their own block, guarded by the first field's getter rather than the
   // one above: a module generated before this existed already has that block, and the page reads these
   // now — a shared guard would leave every such module permanently half short.
+  // 字段占位符 getter 单独一段，守卫是**第一个字段的 getter**、不是上面那个 `<plural>Title`：老模块
+  // 的页面块早就注入了（同守卫会让这半步永远补不上），而页面现在**读**这些 getter（CLAUDE.md §3.3）。
   if (ctx.fields.length > 0) {
     const firstGetter = fieldLabelGetter(ctx.plural, ctx.fields[0].name);
     results.push(
@@ -525,6 +525,13 @@ export async function wireAdmin(ctx, root = '') {
     );
   }
 
+  // The backend navigation map needs an entry too: System AI Assistant's `navigate_admin_page` reads
+  // this table, so wiring only the two frontend places leaves a page that exists but that the AI
+  // cannot reach — and the navigation-parity gate calls that an orphan. Anchored on the base
+  // `data-import` page (the same anchor as the two frontend edits: it exists in every KeelBase app,
+  // whereas a sample module like `notes` can be deleted). The prompt's page list is generated from
+  // this table, so it needs no separate edit.
+  //
   // 4) 后端导航映射：ADMIN_PAGE_ROUTES 也要加一条 —— System AI Assistant 的 navigate_admin_page
   //    靠这张表认页；只写前端两处（路由 + 菜单）而漏了它，页面就在管理台里活着、AI 却到不了，
   //    而 navigation-parity 门禁会因此判「孤页」。锚点取 base 页 `data-import`（与前端那两处同一个
@@ -536,13 +543,6 @@ export async function wireAdmin(ctx, root = '') {
   //    键名** —— 判据若带引号，一条手工补的、没带引号的同名条目就躲过检查，于是插出第二份、编译期
   //    报 TS1117「object literal cannot have multiple properties with the same name」（实测就是这么
   //    撞上的：`followup_plans`）。路由串两种写法都一样，故拿它当判据。
-  //
-  // The backend navigation map needs an entry too: System AI Assistant's `navigate_admin_page` reads
-  // this table, so wiring only the two frontend places leaves a page that exists but that the AI
-  // cannot reach — and the navigation-parity gate calls that an orphan. Anchored on the base
-  // `data-import` page (the same anchor as the two frontend edits: it exists in every KeelBase app,
-  // whereas a sample module like `notes` can be deleted). The prompt's page list is generated from
-  // this table, so it needs no separate edit.
   //
   // Two deliberate details: the key is **unquoted** (a module name is always `[a-z][a-z0-9_]*`, hence
   // already a legal identifier — the generated entries already in this table read the same way), and

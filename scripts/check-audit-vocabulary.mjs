@@ -133,10 +133,10 @@ for (const [locale, rel] of Object.entries(DICTS)) {
   }
 }
 
-// ── 环节 4：覆盖声明的缺口 id 也要在两个字典里取得到 ─────────────────────────────
 // The coverage statement renders `gaps[].id` through the dictionary and falls back to the English
 // `statement`. Without this link a new gap added to the registry would reach a Chinese reader in
 // English — silently, because the fallback is a correct-looking sentence, not an error.
+// ── 环节 4：覆盖声明的缺口 id 也要在两个字典里取得到 ─────────────────────────────
 // 覆盖声明按 `gaps[].id` 取字典、没有词条时回落英文 `statement`。少了这一节，往登记表里加一条缺口，
 // 中文读者会看到一句**英文** —— 而且是**静默**的，因为那句回落读起来是一句通顺的话，不是错误。
 const gapSrc = read('Server-NestJS/src/governance-core/coverage-gaps.ts');

@@ -2,6 +2,18 @@
 
 // SPDX-License-Identifier: Apache-2.0
 /**
+ * Prereq: the module is generated and the back end is up, and the write tool can actually be driven.
+ * Two environments qualify. A real LLM: the default trigger sentence is enough, since it picks the
+ * tool by meaning. The deterministic demo provider (no API key) routes to a generic write tool only
+ * when ALL THREE hold, so the trigger sentence must satisfy all three — set it via TRIGGER_MSG:
+ *   ① a creation verb — `创建` / `新增` / `建立` / `录入` / `create` / `add`;
+ *   ② explicit `field=value` tokens whose field names start with a letter;
+ *   ③ those tokens covering the tool's EVERY required param.
+ * The gate itself is `decideGeneratedCreate` in `Server-NestJS/src/ai/providers/demo-provider.ts`.
+ * The default trigger has a verb but no `=`, so under the demo provider it does NOT drive a generic
+ * write tool. The created record is located via MARKER_FIELD (default `title`); a module with no
+ * `title` column must name the field that actually holds the marker.
+ *
  * 生成模块 AI 治理链验收：`keelbase init` 生成的模块，其自带 AI 写工具能否走完整治理闭环。
  *
  * 一条链验到底（对齐 Trust 叙事）：
@@ -17,18 +29,6 @@
  *   WRITE_TOOL    写工具名，缺省按 MODULE 推导 create_<singular>
  *   TITLE_MARKER  用于在列表里认出本次记录，缺省自动生成
  *   BASE_URL / BENCH_USER / BENCH_PASS / BENCH_ADMIN_USER / BENCH_ADMIN_PASS / GATE_TIMEOUT
- *
- * Prereq: the module is generated and the back end is up, and the write tool can actually be driven.
- * Two environments qualify. A real LLM: the default trigger sentence is enough, since it picks the
- * tool by meaning. The deterministic demo provider (no API key) routes to a generic write tool only
- * when ALL THREE hold, so the trigger sentence must satisfy all three — set it via TRIGGER_MSG:
- *   ① a creation verb — `创建` / `新增` / `建立` / `录入` / `create` / `add`;
- *   ② explicit `field=value` tokens whose field names start with a letter;
- *   ③ those tokens covering the tool's EVERY required param.
- * The gate itself is `decideGeneratedCreate` in `Server-NestJS/src/ai/providers/demo-provider.ts`.
- * The default trigger has a verb but no `=`, so under the demo provider it does NOT drive a generic
- * write tool. The created record is located via MARKER_FIELD (default `title`); a module with no
- * `title` column must name the field that actually holds the marker.
  *
  * 前置：模块已由 keelbase init 生成、后端已起，且该写工具**确实能被驱动**。两类环境都算：真实 LLM
  * （默认触发语即可，它按语义选工具），或确定性演示 Provider（无 API key —— 只有**三件同时成立**才会

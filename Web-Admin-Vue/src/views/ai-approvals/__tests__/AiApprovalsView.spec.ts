@@ -30,9 +30,9 @@ vi.mock('@/stores/snackbar', () => ({
 
 // AW-2: the view reads `auth.isAdmin`; default to admin so the existing decision-path assertions still
 // exercise the admin UI, and flip it to test the auditor's read-only rendering.
-// AW-2：视图读 `auth.isAdmin`；默认 admin 让既有裁决路径断言照旧，翻转后测审计读者的只读渲染。
 // `user.id` is the number the view compares against `operatorId` (a string on the wire); the existing
 // fixtures use non-numeric operator ids, so they stay other people's rows.
+// AW-2：视图读 `auth.isAdmin`；默认 admin 让既有裁决路径断言照旧，翻转后测审计读者的只读渲染。
 const authState = vi.hoisted(() => ({
   isAdmin: true,
   isAuditor: false,

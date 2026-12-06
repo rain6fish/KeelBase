@@ -20,10 +20,10 @@ import {
 import { evidencePackageCanonical } from './evidence-package-canonical.mjs';
 
 /**
+ * 返回 { ok, mode, chainValid, brokenAt?, recomputed, signatureState, structural, embeddedValid }
  * 期间包验证（判定与渲染分离）：结构 + 包内 hashChain + 可选 --key 全量重算与签名验证。
  * 与 verify-evidence.mjs /1|/2 路径同语义；包签名 canonical 二者共用
  * `evidence-package-canonical.mjs`（Q-2 起单源，此前两处各写一份相同的对象字面量）。
- * 返回 { ok, mode, chainValid, brokenAt?, recomputed, signatureState, structural, embeddedValid }
  *
  * `chainHash` 由调用方传入（协议算法单源在契约仓，本件刻意不 import 仓外任何东西——见文件头「零新依赖」）。
  * 只在 keys 非空时用到；不传而给了 keys 会当场抛错，而不是静默跳过验签。
@@ -84,8 +84,8 @@ export function periodFingerprint(pkg) {
 const defaultHref = (item) => (item?.id === undefined || item?.id === null ? null : `./${item.id}.report.html`);
 
 /**
- * D-1：期间审计报告整页。
  * verdict = verifyPeriodPackage(...) 的返回；opts = { lang, pkgName, actionReportHref? }
+ * D-1：期间审计报告整页。
  */
 export function renderPeriodHtml(pkg, verdict, opts = {}) {
   const lang = opts.lang ?? 'both';

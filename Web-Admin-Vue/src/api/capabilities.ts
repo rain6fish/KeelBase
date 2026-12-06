@@ -16,8 +16,8 @@ export interface AiStatus {
 }
 
 /**
- * 展示参数（契约 v2）：由服务端下发，取代前端自己的常量。
  * Display parameters (contract v2): published by the server, replacing the front end's own constant.
+ * 展示参数（契约 v2）：由服务端下发，取代前端自己的常量。
  */
 export interface AppDisplay {
   currencySymbol: string

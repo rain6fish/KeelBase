@@ -1634,8 +1634,8 @@ const zh = {
   todos: '待办',
   projects: '项目',
   tasks: '任务',
-  // 回收站类型标签：服务端从实体元数据派生类型集合，这里只是把认得的那几个译过来
   // Trash type labels: the server derives the set from entity metadata; these are the ones we have words for.
+  // 回收站类型标签：服务端从实体元数据派生类型集合，这里只是把认得的那几个译过来
   trashTypeContract: '合同',
   trashTypeNote: '笔记',
   trashTypeBook: '书籍',
@@ -1731,10 +1731,10 @@ const zh = {
   coverageNoGaps: '本口径下没有已知缺口',
   coverageRegistry: '缺口登记表版本 {rev}',
   coverageUnavailable: '覆盖声明取不到 —— 别把这份视图读成完整',
+  // No Markdown emphasis in these: they land in a plain text node, and `**` shows up literally.
   // 缺口正文。id 由后端 `coverage-gaps.ts` 铸造；往那里加一条，这里要跟着加一条（漏了由
   // `check:audit-vocabulary` 拦，它**按根缩进**查，故放错层级也会红）。
   // 措辞里**不用 Markdown 强调**：这些字符串进的是纯文本节点，`**` 会原样显示出来。
-  // No Markdown emphasis in these: they land in a plain text node, and `**` shows up literally.
   'coverageGap_chain-tail-deletion':
     '哈希链验过只说明已记的行自洽；它证明不了尾部没有被删掉的行',
   'coverageGap_audit-granularity-off':

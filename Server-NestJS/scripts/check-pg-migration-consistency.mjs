@@ -131,13 +131,13 @@ async function main() {
     // exercises sqlite's. `migration:revert` reverts whatever ran last (today that is
     // 1850000000000-AddAiToolResultBodies), and re-running proves the same connection can recreate it.
     //
-    // 最后一条迁移的 `down()` 必须在 postgres 方言下真跑一遍：jest 单测只覆盖 sqlite 的。
-    // `migration:revert` 回滚最后执行的那条（当前即 1850000000000-AddAiToolResultBodies），随后的重跑
-    // 证明同一连接能把它重新建起来。
     // Destructive: `migration:revert` drops the table the newest migration created. That is safe
     // against the container this script provisions and against CI's throwaway service container,
     // but not against a database the caller actually uses (the `useExisting` path). It runs there
     // only on explicit opt-in.
+    // 最后一条迁移的 `down()` 必须在 postgres 方言下真跑一遍：jest 单测只覆盖 sqlite 的。
+    // `migration:revert` 回滚最后执行的那条（当前即 1850000000000-AddAiToolResultBodies），随后的重跑
+    // 证明同一连接能把它重新建起来。
     // 破坏性：`migration:revert` 会删掉最新迁移建的表。对本脚本自起的容器与 CI 的一次性 service
     // 容器安全，但对调用方真实在用的库（`useExisting` 路径）不安全。该路径下仅在显式开启时执行。
     const canRevert =

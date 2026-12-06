@@ -51,10 +51,10 @@ export interface IdentityChain {
 }
 
 /**
- * P0-20：解释面上**那一个**状态。与后端 `audit-explanation-state.ts` 同源；视图只用它选标签与颜色。
- *
  * P0-20: the one state the explanation surface shows. Same vocabulary as the back end's
  * `audit-explanation-state.ts`; the view only uses it to pick a label and a colour.
+ *
+ * P0-20：解释面上**那一个**状态。与后端 `audit-explanation-state.ts` 同源；视图只用它选标签与颜色。
  */
 export type ExplanationState =
   | 'awaiting_confirmation'
@@ -68,6 +68,8 @@ export type ExplanationState =
   | 'result_unknown'
 
 /**
+ * §internal.16 A-4 interpreter + P0-20 single-event explanation.
+ *
  * §internal.16 A-4 审计解释器 + P0-20 单事件解释面。
  *
  * <p>⚠ 这里曾经写错过一次，且值得记下：本接口原写作 `{ summary: {sentence,…}, stats }`，而线上
@@ -75,8 +77,6 @@ export type ExplanationState =
  * `summary.sentence` 恰好读得到，`stats` 却**恒为 `undefined`** ⇒「查看证据 / 决策证据」整块
  * **静默不渲染**（`v-if` 短路，连错都不报），而「为什么允许」的直接证据正住在那一块里。形状现按
  * 线上改平，`stats` 移到它真正的住处。
- *
- * §internal.16 A-4 interpreter + P0-20 single-event explanation.
  *
  * <p>This interface was wrong once, and that is worth recording: it claimed `{ summary: {sentence,…},
  * stats }` while the wire answers `{ row, summary, conversation }`, where `summary` **is** that (flat)
@@ -289,15 +289,15 @@ export interface AuditReviewStatus {
 }
 
 /**
- * U1：六问导出矩阵。`headers` 与 `rows` 里的每一格**已经是产品词** —— 服务端的词表是唯一把内部
- * 令牌翻成文字的地方，且它绝不回显不认识的令牌。控制台只负责把它们写进 CSV。
- *
- * `match.statement` 是「有没有匹配」那句白话；没有匹配时读者看到的是它，而不是一个空文件。
- *
  * U1: the six-answer export matrix. Every cell in `headers` and `rows` is **already a product word**
  * — the server's vocabulary is the only place an internal token becomes text, and it never echoes an
  * unknown one. The console only writes them into a CSV. `match.statement` is the plain sentence about
  * whether anything matched; on no match the reader sees it instead of an empty file.
+ *
+ * U1：六问导出矩阵。`headers` 与 `rows` 里的每一格**已经是产品词** —— 服务端的词表是唯一把内部
+ * 令牌翻成文字的地方，且它绝不回显不认识的令牌。控制台只负责把它们写进 CSV。
+ *
+ * `match.statement` 是「有没有匹配」那句白话；没有匹配时读者看到的是它，而不是一个空文件。
  */
 export interface AuditAnswerMatrix {
   headers: string[]
@@ -315,11 +315,11 @@ export interface AuditAnswerMatrix {
 }
 
 /**
- * 0-B：某条 `tool_call` 审计行背后的留存正文。链外、已脱敏；`bodyState: 'expired'` 时文本为空、
- * 哈希与大小仍在（墓碑就是剩下的证据）。
- *
  * 0-B: the retained body behind one `tool_call` audit row. Off-chain and masked; with `bodyState:
  * 'expired'` the text is gone and the hashes/sizes remain — the tombstone is the evidence.
+ *
+ * 0-B：某条 `tool_call` 审计行背后的留存正文。链外、已脱敏；`bodyState: 'expired'` 时文本为空、
+ * 哈希与大小仍在（墓碑就是剩下的证据）。
  */
 export interface ToolResultBody {
   auditRowId: number

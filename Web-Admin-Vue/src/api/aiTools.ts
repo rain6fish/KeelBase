@@ -14,11 +14,11 @@ export const aiToolsApi = {
     return api.get<AdminAiTool[]>('/ai/tools')
   },
   /**
-   * AW-16：某时刻哪些调用在途（主应用 —— 占位行写在业务库，治理库没有这些行）。
-   * 只读；返回工具名与 `args_hash`，**不回显参数明文**。
-   *
    * AW-16: which calls are in flight (main app — claims are written to the business database, the
    * governance database holds none of them). Read-only; tool name and `args_hash`, never arguments.
+   *
+   * AW-16：某时刻哪些调用在途（主应用 —— 占位行写在业务库，治理库没有这些行）。
+   * 只读；返回工具名与 `args_hash`，**不回显参数明文**。
    */
   inFlightClaims(
     params: {

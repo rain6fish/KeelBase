@@ -7,9 +7,9 @@
  *   - `.keelbase/manifest.json`（若存在）→ manifest.schema.json
  *   - `Server-NestJS/src/<module>/.keelbase-provenance.json`（若存在）→ module-provenance.schema.json
  *
+ * 零依赖（node:fs + node:path + scripts/generator/schema-validate.mjs）；CI: npm run check:app-model
  * 存在的意义：specs/ 下的 spec 此前只在生成时被 validate.mjs 逐行手查，**已提交的真实 spec
  * 本身无门禁**；manifest 只被 doctor 逐字段手查；模块生成证明**从不被任何检查读取**。
- * 零依赖（node:fs + node:path + scripts/generator/schema-validate.mjs）；CI: npm run check:app-model
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';

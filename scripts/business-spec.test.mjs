@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Business Spec → Module Protocol 映射器单测（node:test，零依赖）。
  * 运行：node --test scripts/business-spec.test.mjs
+ * Business Spec → Module Protocol 映射器单测（node:test，零依赖）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

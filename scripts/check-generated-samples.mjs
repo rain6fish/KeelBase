@@ -69,9 +69,9 @@ const EXEMPT = new Map([
 ]);
 
 /**
- * 生成物不带许可头（那是后处理加的），比对前先摘掉；行尾也统一，免得 CRLF 制造假红。
  * The committed file carries a license header the generator does not emit; drop it (and the blank line
  * after it) before comparing, and normalize line endings so CRLF cannot fake a mismatch.
+ * 生成物不带许可头（那是后处理加的），比对前先摘掉；行尾也统一，免得 CRLF 制造假红。
  */
 const normalize = (s) => {
   const lines = s.replace(/\r\n/g, '\n').split('\n');
@@ -125,16 +125,16 @@ for (const entry of fs.readdirSync(specDir).sort()) {
     }
   }
 
-  // Provenance：这个生成模块目录里的 .keelbase-provenance.json 必须仍是生成器会写出的那份**身份**。
-  // 缺席 = 出生证明被删；身份不符（版本 / spec / 协议变了却没重生成）= 陈旧 —— 两者都让闸在此先红，
-  // 而不是等它悄悄漂过 CI。`generatedAt` 是唯一**不**参与比对的字段：它是写入时刻、天然每次都不同
-  // （正是它曾让「重跑同一 spec」把树弄脏，见 manifest.mjs writeModuleProvenance）。
-  //
   // The generated module's provenance file must still carry the *identity* the generator would write.
   // Absence = the birth certificate was dropped; a mismatch = it is stale (the spec / version / protocol
   // moved and the module was not regenerated). Both go red here rather than drifting through CI. Only
   // `generatedAt` is excluded: it is a write time, different by construction (and it was the very field
   // that dirtied the tree on a same-spec rerun — see manifest.mjs writeModuleProvenance).
+  //
+  // Provenance：这个生成模块目录里的 .keelbase-provenance.json 必须仍是生成器会写出的那份**身份**。
+  // 缺席 = 出生证明被删；身份不符（版本 / spec / 协议变了却没重生成）= 陈旧 —— 两者都让闸在此先红，
+  // 而不是等它悄悄漂过 CI。`generatedAt` 是唯一**不**参与比对的字段：它是写入时刻、天然每次都不同
+  // （正是它曾让「重跑同一 spec」把树弄脏，见 manifest.mjs writeModuleProvenance）。
   const provRel = `Server-NestJS/src/${ctx.plural}/.keelbase-provenance.json`;
   checked++;
   let prov = null;

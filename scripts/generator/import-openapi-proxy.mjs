@@ -246,8 +246,8 @@ export function summarizeRiskPreview(proxy) {
  * OpenAPI spec → ai_proxy_tools config (baseUrl/audience injected by the caller).
  * Returns { baseUrl, audience, tools, riskBases, skipped, available }; invalid spec / no paths → { error }.
  *
- * OpenAPI spec → ai_proxy_tools 配置（baseUrl/audience 由调用方注入）。
  * 返回 { baseUrl, audience, tools, riskBases, skipped, available }；spec 无效/无 paths 时 { error }。
+ * OpenAPI spec → ai_proxy_tools 配置（baseUrl/audience 由调用方注入）。
  */
 export function parseOpenApiProxy(spec, opts = {}) {
   if (!spec || typeof spec !== 'object') return { error: '无效的 OpenAPI JSON' };

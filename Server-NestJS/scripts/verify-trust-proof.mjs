@@ -13,12 +13,12 @@
  *   S5 撤销：本人撤销 AI 副作用 → 软删（可经回收站恢复）
  *   S6 Java 存量系统：引导到 java-starter 独立验证（verify-crm-e2e.mjs）
  *
+ * 报告：docs/benchmark/trust-proof-<ts>.json
  * 用法：
  *   node scripts/verify-trust-proof.mjs
  * 环境变量：BASE_URL（默认 http://localhost:3000/api/v1）· ALICE_PASS / ADMIN_PASS
  *           PROVIDER=demo（默认，确定性；配真实 LLM 时也可用 deepseek 等）
  * 前置：后端已启动（含 delete_customer R5 工具 + demo provider）；alex/admin 账号存在（首启自动 seed）。
- * 报告：docs/benchmark/trust-proof-<ts>.json
  */
 import { writeFileSync, readFileSync, mkdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

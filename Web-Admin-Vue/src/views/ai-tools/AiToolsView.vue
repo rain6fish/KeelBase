@@ -656,11 +656,11 @@ const claimHeaders = computed(() => [
 ])
 
 /**
- * AW-16 F-63：可释放 = 滞留（服务端只接受已过阈值的行）且尚未关闭，且当前账号是管理员。
- * 这里不重算「是否滞留」—— `stale` 是服务端的读数；前端只决定要不要放出这个入口。
- *
  * A release is offered only for a stale, not-yet-closed hold, and only to an admin. The staleness
  * cut is the server's reading (`stale`); the front end only decides whether to show the entry point.
+ *
+ * AW-16 F-63：可释放 = 滞留（服务端只接受已过阈值的行）且尚未关闭，且当前账号是管理员。
+ * 这里不重算「是否滞留」—— `stale` 是服务端的读数；前端只决定要不要放出这个入口。
  */
 function canRelease(item: InFlightClaim): boolean {
   return canEdit.value && item.stale && item.decisionState !== 'closed_unknown'
@@ -972,12 +972,12 @@ async function onSaveContentSafety() {
 }
 
 /**
- * AW-16：拉一次「此刻在途」的只读快照。服务端已经决定了行范围与滞留判据，前端只做渲染 ——
- * 这里没有第二套「哪些算在途」的规则（状态既不落定也不释放，读数不改事实）。
- *
  * AW-16: one read-only snapshot of "in flight right now". The server owns both the row scope and the
  * staleness cut; the front end only renders — there is no second definition of "in flight" here, and
  * reading changes nothing (a stale row is neither settled nor released by being looked at).
+ *
+ * AW-16：拉一次「此刻在途」的只读快照。服务端已经决定了行范围与滞留判据，前端只做渲染 ——
+ * 这里没有第二套「哪些算在途」的规则（状态既不落定也不释放，读数不改事实）。
  */
 async function loadInFlight() {
   claimsLoading.value = true
@@ -1001,12 +1001,12 @@ async function loadInFlight() {
 }
 
 /**
- * AW-16 F-63：释放滞留占位。前端只收集**证据**（说明 + 可选引用）并提交；「是否滞留 / 是否可释放 /
- * 释放后状态」全由服务端判定。成功后重拉同一视图 —— 已释放的行会从「未关闭」里消失。
- *
  * AW-16 F-63: release a stuck hold. The front end collects the **evidence** (note + optional ref) and
  * submits it; whether the row is stale / releasable, and what state follows, are the server's calls.
  * On success the same view is reloaded — a released row disappears from the "not closed" reading.
+ *
+ * AW-16 F-63：释放滞留占位。前端只收集**证据**（说明 + 可选引用）并提交；「是否滞留 / 是否可释放 /
+ * 释放后状态」全由服务端判定。成功后重拉同一视图 —— 已释放的行会从「未关闭」里消失。
  */
 const showRelease = ref(false)
 const releaseTarget = ref<InFlightClaim | null>(null)

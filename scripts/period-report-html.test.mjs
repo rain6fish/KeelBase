@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
+ * 运行：node --test scripts/*.test.mjs（npm run cli:test，CI cli-test job）。
  * D-1 期间审计报告测试（docs/period-audit-report.spec.md §7）。
  * 覆盖：无外链（放行相对 .html 链接）/ 七问段齐 / 结论正确（PASS·FAIL·篡改定位·签名三态）/
  * 样本诚实「明细样本 N / 总数 M」/ 逐条链接与缺失降级 / i18n 中英并列 / 确定性 / 无新依赖 / 拒绝 /3。
- * 运行：node --test scripts/*.test.mjs（npm run cli:test，CI cli-test job）。
  */
 
 import { test } from 'node:test';

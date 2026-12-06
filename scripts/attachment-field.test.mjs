@@ -4,8 +4,8 @@
  * P0-9h `attachment` field tests (node:test, zero dependency).
  * Run: node --test scripts/attachment-field.test.mjs
  *
- * P0-9h `attachment` 字段单测（node:test，零依赖）。
  * 运行：node --test scripts/attachment-field.test.mjs
+ * P0-9h `attachment` 字段单测（node:test，零依赖）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

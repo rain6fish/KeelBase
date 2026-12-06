@@ -4,8 +4,8 @@
  * P0-9i `pii` declaration tests (node:test, zero dependency).
  * Run: node --test scripts/pii-field.test.mjs
  *
- * P0-9i `pii` 声明单测（node:test，零依赖）。
  * 运行：node --test scripts/pii-field.test.mjs
+ * P0-9i `pii` 声明单测（node:test，零依赖）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -41,14 +41,14 @@ export async function readManifest(root = '') {
 }
 
 /**
- * 幂等合并：modules 追加去重（排序保证确定性）；schema/identity/protocol 固定，generatorVersion 随当前 CLI。
- * 版本化防护：现有清单 schema 与当前不匹配 → 返回 null（拒绝覆盖，防更新版本创建的数据丢失）。
- *
  * `searchableModules` rides here too, and for the same reason: whether a module is searchable — and
  * **which of its columns** the search may touch — is a property of its **spec**, not of the generated
  * code, and the runtime already reads this file (`/app/provenance`). Putting it here means the global
  * search needs no hand-maintained list and no generator insertion into hand-written source — a module
  * generated tomorrow is searchable by construction.
+ *
+ * 幂等合并：modules 追加去重（排序保证确定性）；schema/identity/protocol 固定，generatorVersion 随当前 CLI。
+ * 版本化防护：现有清单 schema 与当前不匹配 → 返回 null（拒绝覆盖，防更新版本创建的数据丢失）。
  *
  * The columns are **declared, not derived**: `fields` is the spec's string/text fields, written here
  * by the generator. Deriving them at runtime from the entity instead would mean asking the column

@@ -325,9 +325,9 @@ describe('证据根契约（KB-3，当前 /6）', () => {
   });
 
   /**
-   * ⑦ R-10b：目标状态读数的种类随 `/6` 包带走，且**进签名 canonical**——改一个种类即破签。
    * ⑦ R-10b: the target-status reading kinds travel with the `/6` package and are **inside the
    * signed canonical** — flipping one kind breaks the signature.
+   * ⑦ R-10b：目标状态读数的种类随 `/6` 包带走，且**进签名 canonical**——改一个种类即破签。
    */
   it('⑦ 入签附段：/6 带走两次读数及其种类（current_state / receipt），改种类 ⇒ 验签 FAIL', async () => {
     expect(writeKey).toBeTruthy();

@@ -607,12 +607,12 @@ export const isRequired = (f) =>
   REQUIRED_BY_DEFAULT.has(f.type) ? f.required !== false : f.required === true;
 
 /**
- * 协议 JSON spec.fields → 结构化字段：保留 name/type/enum，并透传 required（required:true=必填；
- * 缺省/required:false=可选）。此前丢弃 required 会让 string/enum 误按必填生成（#3 陌生人实测卡点）。
- *
  * enumLabels is carried through unchanged when present, so the generated front
  * ends can render human labels instead of raw identifiers. Dropping it here
  * would silently strip the labels before any template ever sees them.
+ *
+ * 协议 JSON spec.fields → 结构化字段：保留 name/type/enum，并透传 required（required:true=必填；
+ * 缺省/required:false=可选）。此前丢弃 required 会让 string/enum 误按必填生成（#3 陌生人实测卡点）。
  *
  * 存在 enumLabels 时原样透传，供生成的三端渲染人类标签而非裸标识符。
  * 在此丢弃会让标签在到达任何模板之前就被静默剥掉。
@@ -630,31 +630,31 @@ export function normalizeSpecFields(fields) {
     // decimal 专属键必须与 enumLabels 同理活着穿过归一化：在此丢掉就永远到不了模板，且无声。
     ...(Number.isInteger(f.scale) ? { scale: f.scale } : {}),
     ...(typeof f.currency === 'boolean' ? { currency: f.currency } : {}),
-    // pii 同理必须活着穿过归一化：在此丢掉，管理端就不会掩码，而调用方无从察觉。
     // pii must survive normalisation for the same reason: dropped here, the admin
     // list stops masking and nothing tells the caller.
+    // pii 同理必须活着穿过归一化：在此丢掉，管理端就不会掩码，而调用方无从察觉。
     ...(typeof f.pii === 'boolean' ? { pii: f.pii } : {}),
-    // ref 的三键同理必须活着穿过归一化（丢掉 = 关联静默退化成普通列）。
     // The three ref keys must survive for the same reason: dropped, the relation
     // silently degrades into a plain column.
+    // ref 的三键同理必须活着穿过归一化（丢掉 = 关联静默退化成普通列）。
     ...(typeof f.target === 'string' ? { target: f.target } : {}),
     ...(typeof f.display === 'string' ? { display: f.display } : {}),
     ...(typeof f.onDelete === 'string' ? { onDelete: f.onDelete } : {}),
     ...(typeof f.required === 'boolean' ? { required: f.required } : {}),
-    // label 同理：它在全仓**只有** `templates-ai.mjs` 消费（AI 工具的参数描述），丢掉不报错、只是那道
-    // 描述悄悄退回字段名 —— 而仓里已提交的样例**带着标签**，于是「重新生成」与「已提交的样本」不再相等，
-    // `check:generated-samples` 正是这么把它抓出来的（2026-10-12）。
     // label must survive for the same reason: it is consumed only by `templates-ai.mjs`（the AI tools'
     // parameter descriptions）, so dropping it is silent — except that the committed samples carry labels,
     // which makes a regeneration differ from what is in the repository（caught by `check:generated-samples`）.
+    // label 同理：它在全仓**只有** `templates-ai.mjs` 消费（AI 工具的参数描述），丢掉不报错、只是那道
+    // 描述悄悄退回字段名 —— 而仓里已提交的样例**带着标签**，于是「重新生成」与「已提交的样本」不再相等，
+    // `check:generated-samples` 正是这么把它抓出来的（2026-10-12）。
     ...(typeof f.label === 'string' ? { label: f.label } : {}),
   }));
 }
 
 /**
- * Protocol 2.0 aiTools 声明校验（可选；缺省 = 生成默认 query R1 + create R3 确认，兼容旧协议）。
  * 形态：{ enabled?: boolean, query?: false | { riskLevel?: 'R0'-'R5', requiresConfirmation?: boolean },
  *        create?: false | { riskLevel?: 'R0'-'R5', requiresConfirmation?: boolean } }
+ * Protocol 2.0 aiTools 声明校验（可选；缺省 = 生成默认 query R1 + create R3 确认，兼容旧协议）。
  */
 export function validateAiTools(aiTools) {
   if (aiTools == null) return null;

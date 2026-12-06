@@ -13,8 +13,8 @@
  *     node scripts/benchmark/agent-benchmark.mjs
  *   # 可选：CATEGORY=normal（只跑一类）；FLAGSHIP=crm（只跑一旗舰）；DRY_RUN=1（只打印用例不调 LLM）
  *
- * 前置：后端已启动（AI 功能可用）；seed 三旗舰数据。
  * 报告：docs/benchmark/agent-benchmark-<ts>.md + JSON。
+ * 前置：后端已启动（AI 功能可用）；seed 三旗舰数据。
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';

@@ -54,8 +54,8 @@ import ElementPlus from 'element-plus'
 import { ApiError } from '@/api/client'
 import AiAuditView from '../AiAuditView.vue'
 
-// PageHeader stub：渲染默认插槽，使页头里的「导出」按钮在测试里可点（真 stub 会吞掉插槽）。
 // PageHeader stub: renders the default slot so the header's export button is clickable in tests.
+// PageHeader stub：渲染默认插槽，使页头里的「导出」按钮在测试里可点（真 stub 会吞掉插槽）。
 const PageHeaderStub = defineComponent({
   name: 'PageHeader',
   template: '<div class="page-header-stub"><slot /></div>',
@@ -120,8 +120,8 @@ describe('AiAuditView', () => {
     // 初始 load：主日志查询不带 denied（errorLogs 并行调用是 limit:5 的 isError 查询，用 limit:50 区分）
     expect(logsMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, denied: undefined }))
 
-    // 选择行为类型「denied」→ 点筛选按钮 → load 携带 denied=true
     // The first select is the business-object picker; the behaviour filter is the second.
+    // 选择行为类型「denied」→ 点筛选按钮 → load 携带 denied=true
     // 第一个下拉是业务对象选择器；行为过滤是第二个。
     await wrapper.findAllComponents({ name: 'ElSelect' })[1].vm.$emit('update:modelValue', 'denied')
     await wrapper.find('button.el-button--primary').trigger('click')
@@ -456,8 +456,8 @@ describe('AiAuditView', () => {
     })
   })
 
-  // 0-B：留存正文三态 + 「未留存」与「读不了」两句不同的话。
   // 0-B: the three retention states, and the two sentences «nothing kept» vs «could not read».
+  // 0-B：留存正文三态 + 「未留存」与「读不了」两句不同的话。
   describe('0-B 留存正文', () => {
     const base = {
       auditRowId: 1,

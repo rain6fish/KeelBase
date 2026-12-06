@@ -227,8 +227,8 @@ async function send(raw: string) {
             if (match && match.kind === 'tool') {
               match.toolEnd = ev.toolEnd
             } else if (ev.toolEnd.explanation) {
-              // 门控段拒绝没有 tool_start；仍要为这次拒绝建一个步骤。
               // Gate refusals have no `tool_start`; still create a step for the refusal.
+              // 门控段拒绝没有 tool_start；仍要为这次拒绝建一个步骤。
               items.value.push({ kind: 'denied', toolEnd: ev.toolEnd })
             }
             scrollBottom()
