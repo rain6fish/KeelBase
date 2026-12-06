@@ -249,7 +249,7 @@ against the registry and a smoke build when it was pinned.
 
 | Reference | Digest | Where |
 |---|---|---|
-| `node:22-alpine` | `sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202` | `Dockerfile:24`, `:41`, `:70`; `Dockerfile.single:32`, `:53`, `:63` |
+| `node:22-alpine` | `sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694` | `Dockerfile:24`, `:41`, `:70`; `Dockerfile.single:32`, `:53`, `:63` |
 | `alpine:3.24` | `sha256:3f4d6b32e26703c6082839234f43769d5046b3ac7c910033911d1e71d8cd630a` | `Dockerfile:92` |
 
 `FROM scratch` (`Dockerfile:65`, `Dockerfile.single:49`) is the reserved empty base for the pre-built
@@ -678,7 +678,7 @@ OSV_SCANNER="../.tools/osv-scanner/osv-scanner.exe" node scripts/check-dependenc
 
 | 引用 | 摘要 | 位置 |
 |---|---|---|
-| `node:22-alpine` | `sha256:0e1754758c2df4cfa3e68d59e2e1b7374bb7fd9ea6328eaaacf15cc934af8202` | `Dockerfile:24`、`:41`、`:70`；`Dockerfile.single:32`、`:53`、`:63` |
+| `node:22-alpine` | `sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694` | `Dockerfile:24`、`:41`、`:70`；`Dockerfile.single:32`、`:53`、`:63` |
 | `alpine:3.24` | `sha256:3f4d6b32e26703c6082839234f43769d5046b3ac7c910033911d1e71d8cd630a` | `Dockerfile:92` |
 
 `FROM scratch`（`Dockerfile:65`、`Dockerfile.single:49`）是给预先构建好的 Flutter 产物用的保留空基础，无法钉摘要。
