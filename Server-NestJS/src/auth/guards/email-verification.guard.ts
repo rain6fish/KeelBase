@@ -13,7 +13,8 @@ const WRITE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 /**
  * 邮箱验证守卫：已登录用户执行写操作前要求邮箱已验证（emailVerified）。
- * - GET / @Public / @SkipEmailVerification / 无 user 放行
+ *
+ * - GET 请求 / @Public / @SkipEmailVerification / 无 user 放行
  * - admin 视为已验证（避免锁死管理操作）
  * - 未验证 → 403（提示去验证邮箱）
  */
