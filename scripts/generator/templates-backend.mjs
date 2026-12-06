@@ -468,10 +468,10 @@ export function serviceTemplate(ctx) {
   // 自登记写在**服务**文件里，不是模块文件 —— 因为consume它的是服务，而单元测试只 import 服务。
   // 写在模块里时测试跑的是「未登记」的路（组织分支不触发），当真跑生成物自己的 spec 才暴露出来。
   const scopeRegister = scoped
-    ? `// 协议 scope 声明 → 本模块参与行级数据范围：登记自己的列，并按缺省走「本人或同组织」。\n` +
-      `// 列名固定（与生成实体一致）；未声明 scope 的模块不登记，也就仍是仅本人 —— 绝不静默放宽。\n` +
-      `// Protocol scope declaration → this module takes part in row-level data scope: it registers its\n` +
+    ? `// Protocol scope declaration → this module takes part in row-level data scope: it registers its\n` +
       `// own columns and defaults to "own or same organisation". Undeclared modules stay owner-only.\n` +
+      `// 协议 scope 声明 → 本模块参与行级数据范围：登记自己的列，并按缺省走「本人或同组织」。\n` +
+      `// 列名固定（与生成实体一致）；未声明 scope 的模块不登记，也就仍是仅本人 —— 绝不静默放宽。\n` +
       `registerScopeColumns('${ctx.singlePascal}', { owner: 'userId', org: 'orgId'${
         (ctx.scope ?? []).includes('dept') ? `, dept: 'deptId'` : ''
       } });\n` +
