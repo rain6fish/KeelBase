@@ -4,6 +4,10 @@ import { DataSource, QueryRunner } from 'typeorm';
 import { AddOperationIdentity1849000000000 } from '../1849000000000-AddOperationIdentity';
 
 /**
+ * **This file must stay under `src/migrations/__tests__/`** (the globs are non-recursive). AW-20's
+ * changes are half index semantics, so the test builds the real partial index: uniqueness binds
+ * in-flight rows only, a settled row frees the operation, and pre-existing rows are left untouched.
+ *
  * **本文件必须留在 `src/migrations/__tests__/`**：迁移 glob（sqlite `../migrations/*{.ts,.js}` 与
  * postgres 的 `POSTGRES_MIGRATION_GLOBS` 通配项）是**非递归**的，只有放进子目录才能既与迁移同处、
  * 又不被 TypeORM 当迁移加载（见 1829 迁移测试头注释）。
@@ -11,10 +15,6 @@ import { AddOperationIdentity1849000000000 } from '../1849000000000-AddOperation
  * AW-20 的两处改动各有一半是**索引语义**，所以这里用真 QueryRunner 建真索引来验，而不是只查列名：
  * - `operation_key` 上的**部分唯一索引**只绑 `claimed` 行 —— 在途唯一、落定后允许同参数再来一次；
  * - `possible_duplicate` 是可空注解列，旧行不被回填。
- *
- * **This file must stay under `src/migrations/__tests__/`** (the globs are non-recursive). AW-20's
- * changes are half index semantics, so the test builds the real partial index: uniqueness binds
- * in-flight rows only, a settled row frees the operation, and pre-existing rows are left untouched.
  */
 const PRE_STATE_CLAIMS = `CREATE TABLE "ai_write_claims" (
   "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,

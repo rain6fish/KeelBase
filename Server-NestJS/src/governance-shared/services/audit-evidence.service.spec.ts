@@ -10,12 +10,12 @@ import { AuditStatsService } from './audit-stats.service';
 import { deriveOutcome, deriveTool, BackfillRow } from './audit-outcome';
 
 /**
- * AW-3：`/4` 的 `coverage` 段由 `CoverageService` 装配。本 spec 关心的不是它怎么算（那是
- * `coverage-gaps.spec.ts` 的事），而是它**出现在包里、且进了 canonical** —— 故这里只给一个固定的桩。
- *
  * AW-3: the `/4` `coverage` section is assembled by `CoverageService`. What this spec cares about is not
  * how it is computed (that is `coverage-gaps.spec.ts`) but that it is **in the package, and in the
  * canonical** — so a fixed stub is all this needs.
+ *
+ * AW-3：`/4` 的 `coverage` 段由 `CoverageService` 装配。本 spec 关心的不是它怎么算（那是
+ * `coverage-gaps.spec.ts` 的事），而是它**出现在包里、且进了 canonical** —— 故这里只给一个固定的桩。
  */
 const coverageStub = () => ({
   // AW-17: the deployment fact the `/4` statement now has to carry. Fixed here, because this spec
@@ -38,17 +38,17 @@ const coverageStub = () => ({
 });
 
 /**
- * C-3：报表 / 证据面现在**按列**读 `outcome` 与 `tool`，所以夹具行必须带这两列——行是从库里读出来的，
- * 库里就有它们。用**生产**规则（与那支回填迁移共用）从行自己已有的三个值推出来，于是夹具**说不出**
- * 写入方写不出的形状：要造一个 `blocked` 行，就得像真实行那样带上 `authorization` 里那条
- * `risk_policy`，而不是只在 `errorMessage` 里写「blocked」——后者正是 `C-3` 拆掉的那种读法。
- *
  * C-3: the report / evidence surface reads `outcome` and `tool` as columns now, so a fixture row has to
  * carry them — rows come out of the database and the database has them. They are derived with the
  * production rules (shared with the backfill migration) from the three values the row already has, so
  * a fixture cannot state a shape no writer could produce: a `blocked` row has to carry the
  * `risk_policy` reason the way a real one does, rather than spelling "blocked" in `errorMessage` —
  * which is the reading C-3 removed.
+ *
+ * C-3：报表 / 证据面现在**按列**读 `outcome` 与 `tool`，所以夹具行必须带这两列——行是从库里读出来的，
+ * 库里就有它们。用**生产**规则（与那支回填迁移共用）从行自己已有的三个值推出来，于是夹具**说不出**
+ * 写入方写不出的形状：要造一个 `blocked` 行，就得像真实行那样带上 `authorization` 里那条
+ * `risk_policy`，而不是只在 `errorMessage` 里写「blocked」——后者正是 `C-3` 拆掉的那种读法。
  */
 const rows = <T extends Record<string, any>>(rs: T[]) =>
   rs.map((r) => {
@@ -113,9 +113,9 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
       ]),
     } as any;
     const governancePolicy = opts.governancePolicy ?? (undefined as any);
-    // AW-17：目标状态读数存储。`undefined` = 降级装配（治理台没有这张表），数组 = 在场。
     // AW-17: the target-status reading store. `undefined` = degraded assembly (the governance
     // runtime has no such table), an array = present.
+    // AW-17：目标状态读数存储。`undefined` = 降级装配（治理台没有这张表），数组 = 在场。
     const lookupsRepo = opts.lookupRows === undefined
       ? undefined
       : {
@@ -235,16 +235,16 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
       effect: out.effect,
       chains: out.chains,
       root: out.root,
-      // AW-3：`coverage` **进 canonical** —— 覆盖声明必须被签住，否则它可以事后被改写成更漂亮的版本
-      // 而不破签，那这一段就是装饰。本行与 `scripts/verify-evidence.mjs` 的键序逐字对应。
       // AW-3: `coverage` is part of the canonical — the statement has to be signed, or it could be
       // rewritten after the fact without breaking the signature and the section would be decoration.
+      // AW-3：`coverage` **进 canonical** —— 覆盖声明必须被签住，否则它可以事后被改写成更漂亮的版本
+      // 而不破签，那这一段就是装饰。本行与 `scripts/verify-evidence.mjs` 的键序逐字对应。
       coverage: out.coverage,
-      // R-10b：`targetStatusReadings` 自 `/6` 起**进 canonical** —— 种类被改动会破签。
       // R-10b: `targetStatusReadings` is part of the canonical since `/6` — a flipped kind breaks the signature.
+      // R-10b：`targetStatusReadings` 自 `/6` 起**进 canonical** —— 种类被改动会破签。
       targetStatusReadings: out.targetStatusReadings,
-      // v1.25.0 `/7`：撤销态同样进 canonical —— 翻转它必须破签。
       // v1.25.0 `/7`: the revoke state is signed too — flipping it must break the signature.
+      // v1.25.0 `/7`：撤销态同样进 canonical —— 翻转它必须破签。
       revokeState: out.revokeState,
       exportedAt: out.exportedAt,
       ...(out.summary ? { summary: out.summary } : {}),
@@ -328,8 +328,8 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
     const { service } = build({ effect, viewer: '42', convRows: [convRow], lookupRows: lookups });
     const out = await service.getEvidenceRoot('crm_task', 7, '42', false);
 
-    // 两种读数在包本身可区分；顺序最近在前（与查询读面一致）。
     // The two kinds are distinguishable inside the package itself; newest first, like the lookups read face.
+    // 两种读数在包本身可区分；顺序最近在前（与查询读面一致）。
     expect(out.targetStatusReadings?.map((r) => [r.id, r.basis])).toEqual([
       [2, 'receipt'],
       [1, 'current_state'],
@@ -864,9 +864,9 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
         // payload 与写入侧一致（feedback/businessEvent 恒 null，供离线重算）
         expect(out.chain[0].payload).toMatchObject({ userId: '42', action: 'tool_call', completionTokens: 5, feedback: null, businessEvent: null, evidence: null });
         expect(out.signature?.hmac).toMatch(/^[0-9a-f]{64}$/);
-        // ② 绑定：证据包(/8)键集 == evidence-package v8 契约的 /8 分支
         // The `/8` branch names every top-level key the export emits, `releaseReadings` included:
         // exact equality is now the contract check (no off-chain exception).
+        // ② 绑定：证据包(/8)键集 == evidence-package v8 契约的 /8 分支
         // `/8` 分支逐一点名导出会发出的顶层键，含 `releaseReadings`：现在是精确相等（不再有链外例外）。
         const pkgSchema = JSON.parse(
           readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v8/evidence-package.schema.json'), 'utf8'),
@@ -1267,8 +1267,8 @@ describe('AuditEvidenceService.getInterpretation（P0-20 单事件解释面）',
     expect(res.approval).toBeNull();
     expect(res.operationAudit).toEqual([]);
     expect(res.state).toBe('executed');
-    // 不猜的判据：没有占位行时**根本没去问**业务那一腿。
     // The no-guessing criterion: with no claim it does not even ask the business leg.
+    // 不猜的判据：没有占位行时**根本没去问**业务那一腿。
     expect(operationAudit.chainRowsByTarget).not.toHaveBeenCalled();
   });
 

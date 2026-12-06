@@ -423,13 +423,13 @@ describe('OperationAuditInterceptor', () => {
   });
 
   /**
+   * PII declared per resource. The pair below pins the boundary: the same `name` key is masked on a
+   * customer and left alone on a contract.
+   *
    * 按**资源**声明的 PII：管理台「工具与副作用」列表与操作审计的 requestBody 会带出 CRM 客户的
    * `name` / `company`，而全局键集只覆盖 `email` / `phone`。取舍是**不**把 `name` 加进全局键集
    * （十五个实体都有这个键），改由资源自己声明 —— 下面这对用例钉的正是这条界：同一个 `name` 键，
    * 在客户上打码、在合同上不打码。
-   *
-   * PII declared per resource. The pair below pins the boundary: the same `name` key is masked on a
-   * customer and left alone on a contract.
    */
   describe('按资源声明的 PII（客户的 name / company）', () => {
     const interceptorWithEmptyRepo = () =>

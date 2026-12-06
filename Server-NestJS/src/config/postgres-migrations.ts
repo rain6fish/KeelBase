@@ -121,23 +121,23 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   // AW-15：占位行的判定依据（角色 + 策略 revision）—— postgres 侧同样需要，否则实体要的
   // decided_role/policy_revision 在 pg 上不存在。
   '*AddClaimDecisionBasis*',
-  // AW-17：目标状态查询证据表（实体在、pg 侧也要有，否则实体↔迁移漂移）
   // AW-17: the target-status lookup evidence table (the entity exists, so postgres needs it too).
+  // AW-17：目标状态查询证据表（实体在、pg 侧也要有，否则实体↔迁移漂移）
   '*AddTargetStatusLookups*',
-  // AW-20：操作身份列 + 在途租约部分唯一索引 + 副作用行的 possible_duplicate 标记（实体在，pg 侧也要有）
   // AW-20: the operation identity column, its partial unique lease index, and the side effect's
   // possible_duplicate marker (the entities exist, so postgres needs them too).
+  // AW-20：操作身份列 + 在途租约部分唯一索引 + 副作用行的 possible_duplicate 标记（实体在，pg 侧也要有）
   '*AddOperationIdentity*',
-  // P0-19 ⑧：确认行的签发时放行依据（postgres 侧同样需要，否则实体要的 authorization 列在 pg 上不存在）
   // P0-19 ⑧: the confirmation row's issue-time allow basis — postgres needs the column too.
+  // P0-19 ⑧：确认行的签发时放行依据（postgres 侧同样需要，否则实体要的 authorization 列在 pg 上不存在）
   '*AddConfirmationAuthorization*',
-  // AW-16 F-64：占位行的治理处置（窗口到期 / 待裁 / 已释放但结论未知）—— pg 侧同样需要，
-  // 否则实体要的 decision_state 在 pg 上不存在。
   // AW-16 F-64: the claim row's governance disposition — postgres needs it too, or the entity's
   // decision_state has no column there.
+  // AW-16 F-64：占位行的治理处置（窗口到期 / 待裁 / 已释放但结论未知）—— pg 侧同样需要，
+  // 否则实体要的 decision_state 在 pg 上不存在。
   '*AddClaimDecisionState*',
-  // 0-B 留存：工具结果正文独立表（实体在，pg 侧也要有，否则实体↔迁移漂移）
   // 0-B retention: the tool-result body table (the entity exists, so postgres needs it too).
+  // 0-B 留存：工具结果正文独立表（实体在，pg 侧也要有，否则实体↔迁移漂移）
   '*AddAiToolResultBodies*',
   '*AddAiAuditReleaseLookups*',
   // R-1: the lookup evidence's basis column (the entity exists, so postgres needs it too).

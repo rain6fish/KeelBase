@@ -91,9 +91,9 @@ export const TOOL_METADATA: Readonly<Record<string, ToolMetadata>> = {
   create_supplier: { label: 'Create supplier', event: 'SupplierCreated' },
   query_tags: { label: 'Query tags' },
   create_tag: { label: 'Create tag', event: 'TagCreated' },
-  // 生成模块与导航 / generated module and navigation
   // No event: R1 dry-run (create-module.tool.ts declares no side effect) — not a write action, so
   // there is no business event to name.
+  // 生成模块与导航 / generated module and navigation
   // 无事件：R1 dry-run（create-module.tool.ts 声明无副作用）—— 不是写动作，没有业务事件可命名。
   create_module: { label: 'Create module' },
   create_module_apply: { label: 'Apply generated module', event: 'ModuleApplied' },

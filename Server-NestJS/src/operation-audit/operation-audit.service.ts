@@ -77,19 +77,19 @@ export class OperationAuditService {
    * DB 级串行（internal-roadmap §internal.10 B）：事务内锁 audit_chain_lock id=1 行，跨实例串行化写链（替代进程内 _tail）。
    */
   async log(entry: OperationAuditEntry): Promise<void> {
-    // §internal.16 A-1：changes/businessEvent 是链外注解列（字段 diff + 业务事件，展示用非写操作本身事实）——
-    // hash payload 不含它们；存库时保留
-    //
     // §internal.16 A-1: changes/businessEvent are off-chain annotation columns (a field diff and a
     // business event — display material, not facts about the write itself). They are not part of the
     // hash payload; the row keeps them.
     //
-    // 截断发生在**落库前**，不属于「哪些字段进 payload」这个决定，故留在调用点；payload 的形状由
-    // `payload.ts` 单源给出（写入与两条读路径同一个函数）。
-    //
     // Truncation happens *before the row is stored* and is not part of the "which fields enter the
     // payload" decision, so it stays at the call site; the payload's shape comes from the single
     // source in `payload.ts`, which the write path and both read paths share.
+    //
+    // §internal.16 A-1：changes/businessEvent 是链外注解列（字段 diff + 业务事件，展示用非写操作本身事实）——
+    // hash payload 不含它们；存库时保留
+    //
+    // 截断发生在**落库前**，不属于「哪些字段进 payload」这个决定，故留在调用点；payload 的形状由
+    // `payload.ts` 单源给出（写入与两条读路径同一个函数）。
     const hashPayload = buildOperationPayload({
       ...entry,
       requestBody: entry.requestBody ? entry.requestBody.slice(0, 2000) : null,

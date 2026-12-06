@@ -26,13 +26,13 @@ import type {
 } from './tool-effects.types';
 
 /**
+ * The seam back to the host for the revoke cluster: three things stay on the service, declared here as an
+ * interface rather than handing over the whole service.
+ *
  * 撤销 / 补偿的**宿主接缝**：这一簇要用到三样留在服务上的东西，故以接口显式声明、而不是把整份服务
  * 递进来（拆分第七批为登记那一簇开的先例，这里照办）：
  * - `resolveSnapshotClass` —— A / 投影 / 撤销三簇共用的档位快照解析；
  * - `loadTarget` —— 投影与撤销共用的目标状态读取。
- *
- * The seam back to the host for the revoke cluster: three things stay on the service, declared here as an
- * interface rather than handing over the whole service.
  */
 export interface RevokeHostSeam extends HostHelpers {
   /**
@@ -62,13 +62,13 @@ export interface RevokeHostSeam extends HostHelpers {
 /** 可回写的撤销态列 —— 声明在 `tool-effects.types.ts`（撤销与争议两侧同一份）。 */
 
 /**
- * 撤销 / 补偿。**从 `ai-tool-effects.service.ts` 分两片搬出**（2026-10-11）：这一片是**支撑件** ——
- * 派生的引用读数、漂移措辞、跨组分裂检出、跨组主张、跳过判据与档位解析；下一片是状态机本身。
- * 实现一字未改，只把几个私有名去掉下划线（它们本来就被状态机那一半与投影读）。
- *
  * The revoke / compensation cluster, moved out in two pieces: this one is the support around the state
  * machine — derived-reference readings, drift wording, split detection, cross-group claims, the skip
  * predicate and the tier lookup.
+ *
+ * 撤销 / 补偿。**从 `ai-tool-effects.service.ts` 分两片搬出**（2026-10-11）：这一片是**支撑件** ——
+ * 派生的引用读数、漂移措辞、跨组分裂检出、跨组主张、跳过判据与档位解析；下一片是状态机本身。
+ * 实现一字未改，只把几个私有名去掉下划线（它们本来就被状态机那一半与投影读）。
  */
 export class EffectRevoke {
   /** ⚠ 日志名沿用搬动前那一个：拆分不该让运维看到的日志前缀变样（同前三个 store）。 */
@@ -276,6 +276,11 @@ export class EffectRevoke {
 
   /** 撤销跳过判据（单条/批量共用）：已软删 revoked / 结果未知 compensating；revoke_failed 视为可重试 */
   /**
+   * PRE-3: after local compensation started recording its intent first, `compensating` no longer belongs
+   * to the external path alone — it also says "the local soft-delete landed, but its terminal state could
+   * not be recorded", i.e. the outcome is unknown. Returning `'compensating'` (not `null`) is the point:
+   * "don't know" reads as unknown / do not re-trigger, **never as "not revoked"**.
+   *
    * 幂等判据：**这一行到底做完了没有**。
    *
    * ARC-1：此前只看 `revokeStatus === 'revoked'`，而读侧 `isRestored` 要求「revoked **且** 目标仍未软删」
@@ -293,11 +298,6 @@ export class EffectRevoke {
    * PRE-3：`compensating` 自本地补偿引入意图写之后**不再只属于外部**——它同样表示「本地软删已执行、
    * 终态未能落库」这种**结果未知**。这里对它返回 `'compensating'`（而不是 `null`）正是关键：
    * 「不知道」读作「未知 / 不重试」，**不读作「未撤销」**。
-   *
-   * PRE-3: after local compensation started recording its intent first, `compensating` no longer belongs
-   * to the external path alone — it also says "the local soft-delete landed, but its terminal state could
-   * not be recorded", i.e. the outcome is unknown. Returning `'compensating'` (not `null`) is the point:
-   * "don't know" reads as unknown / do not re-trigger, **never as "not revoked"**.
    */
   async skipReason(
     effect: AiToolSideEffect,
@@ -325,15 +325,15 @@ export class EffectRevoke {
     effect: AiToolSideEffect,
     reason: 'already_revoked' | 'compensating',
   ): RevokeResult {
+    // PRE-3: `external` comes from the **tier**, not from `compensating` — a local compensation whose
+    // terminal write failed also stays `compensating`, and labelling it `external:true` would tell the
+    // caller a story about an external system that this operation never called.
+    //
     // 幂等语义（单条）：已撤销 = 终态已达成 → revoked:true（HTTP DELETE 幂等成功），仅 skipped 标记不重复触发；
     // 补偿中 = 结果未知 → 如实 revoked:false（KB-6：不得显示为已撤销）。
     //
     // PRE-3：`external` 由**档位**决定，而不是由 `compensating` 推断 —— 本地补偿的终态未落库同样会
     // 停在 `compensating`，把它标成 `external:true` 会在结果里说一句关于外部系统、而这次根本没外呼的话。
-    //
-    // PRE-3: `external` comes from the **tier**, not from `compensating` — a local compensation whose
-    // terminal write failed also stays `compensating`, and labelling it `external:true` would tell the
-    // caller a story about an external system that this operation never called.
     const alreadyRevoked = reason === 'already_revoked';
     return {
       revoked: alreadyRevoked,
@@ -680,11 +680,11 @@ export class EffectRevoke {
         });
         continue;
       }
+      // A `none` member declares there is no compensation endpoint — that is not a failure. Recording it
+      // as skipped keeps it out of the `failed` tally; otherwise the whole group reports revoke_failed.
       // KB-6 `none` 档位：**不参与补偿**（没有补偿端点），而那是**声明**、不是失败。按 `skipped` 记它 ——
       // 与 §5.3 对「已请求补偿的外部成员」的处理同形。否则它会落进外部那一堆、被汇总计成 `failed`，
       // 整组于是报 `revoke_failed`，摘要还谎称「本地成员已整体回滚」（2026-10-11 修）。
-      // A `none` member declares there is no compensation endpoint — that is not a failure. Recording it
-      // as skipped keeps it out of the `failed` tally; otherwise the whole group reports revoke_failed.
       if (this.classOf(m) === 'none') {
         results.push({
           effectId: m.id,
@@ -979,8 +979,8 @@ export class EffectRevoke {
           : compensating
             ? `级联补偿 ${members.length} 条：本地已完成，外部成员补偿已请求、结果以目标系统为准`
             : `级联补偿 ${members.length} 条（同一次业务动作）`;
-    // C8「不被伪装」：按声明不可撤的成员必须**被说出来** —— 否则「级联补偿 N 条」会被读成 N 条全撤了。
     // A `none` member must be named in the summary, or the group reads as if every member were revoked.
+    // C8「不被伪装」：按声明不可撤的成员必须**被说出来** —— 否则「级联补偿 N 条」会被读成 N 条全撤了。
     const notApplicable = results.filter((r) => r.reason === 'revoke_class_none').length;
     const notes = [
       ...(notApplicable > 0
@@ -1259,11 +1259,11 @@ export class EffectRevoke {
       // 外呼返回 = **确认**（对方应答过，含拒绝）：单独记为一个事件，与意图之间留下可读的间隙。
       // KB-6：2xx ≠ 确认回滚——补偿端点 2xx 只证明「已请求」，Java 端结果未知 → 落 compensating 而非 revoked。
       //
-      // PRE-3：这次写入同样不得静默失败。写不进去时该行仍停在意图态（`compensating` + 无确认），
-      // 读数会退成「可能根本没到达」——那是**保守方向的未知**，但结果不得声称一个更确定的态。
       // The same rule on the external path: a failed write leaves the row at `compensating` with no
       // acknowledgement. That reads as "possibly never reached" — a conservative unknown — and the
       // result must not claim a more definite state than the record holds.
+      // PRE-3：这次写入同样不得静默失败。写不进去时该行仍停在意图态（`compensating` + 无确认），
+      // 读数会退成「可能根本没到达」——那是**保守方向的未知**，但结果不得声称一个更确定的态。
       const acknowledged = await this.host.patchRevoke(
         effect,
         {

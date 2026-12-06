@@ -3,8 +3,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * 对齐 ai_agents.name 唯一性与实体定义：AddAiAgents 迁移 postgres 分支手写为
  * UNIQUE CONSTRAINT，而实体用 @Index('UQ_ai_agents_name', { unique: true })（UNIQUE INDEX），
+ * 对齐 ai_agents.name 唯一性与实体定义：AddAiAgents 迁移 postgres 分支手写为
  * CLI 迁移一致性校验（migration:generate）据此报漂移。已执行的 AddAiAgents 不可改，
  * 故用本修正迁移把 postgres 端换成与实体一致的 UNIQUE INDEX。
  */

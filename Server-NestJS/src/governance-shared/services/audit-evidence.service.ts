@@ -22,13 +22,13 @@ import { ToolResultBodyStore } from './tool-result-body.store';
 import { AiToolSideEffect } from '../../governance-shared/entities/ai-tool-side-effect.entity';
 // ACT-5（消费者①）：占位行 —— 证据根据此把 effect 配到**它自己**那条触发行（无则退回保守规则）
 import { AiWriteClaim } from '../entities/ai-write-claim.entity';
-// AW-17：目标状态读数（链外表）—— `/4` 的附段从这张表按占位键读出，不解析任何散文。
 // AW-17: target-status readings (an off-chain table) — the `/4` attached section reads it by the
 // hold's key, never by parsing prose.
+// AW-17：目标状态读数（链外表）—— `/4` 的附段从这张表按占位键读出，不解析任何散文。
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
 import { AiConfirmationRequest } from '../../governance-shared/entities/ai-confirmation-request.entity';
-// P0-20：单事件解释面。`revokeWindow` 复用 governance-core 的那一份，不再自己推一遍。
 // P0-20: the single-event explanation. `revokeWindow` is reused from governance-core rather than re-derived here.
+// P0-20：单事件解释面。`revokeWindow` 复用 governance-core 的那一份，不再自己推一遍。
 import { revokeWindow } from '../../governance-core/revoke-staleness';
 import { REVOKE_STATUS, type RevokeStatus } from '../../governance-core/revoke-status';
 import {
@@ -505,8 +505,8 @@ export class AuditEvidenceService {
 
   /** HS-11：沿 id 升序校验审计哈希链完整性。返回含逐行链明细（切片，供 E-2 哈希链可视化）。60s 缓存（消除 action-report 二次全表扫描）。 */
   async verifyChain(): Promise<ChainVerification & { chain: AuditChainNode[]; tableRows: number }> {
-    // AW-5：键带数据库身份 —— 否则一个库的结论会被当另一个库的答案发出（见 cache-keys.ts）。
     // AW-5: the key carries the database identity — otherwise one database's verdict is served for another.
+    // AW-5：键带数据库身份 —— 否则一个库的结论会被当另一个库的答案发出（见 cache-keys.ts）。
     const cacheKey = auditVerifyCacheKey(this.dataSource);
     const cached = await this.cacheService?.get<ChainVerification & { chain: AuditChainNode[]; tableRows: number }>(cacheKey);
     if (cached) return cached;
@@ -562,8 +562,8 @@ export class AuditEvidenceService {
     fresh = false,
     reader?: AuditReaderContext,
   ): Promise<ActionReport> {
-    // E-3 聚合缓存：60s TTL；证据包导出（fresh）绕缓存直算（hashChain 必须当前）
     // AW-2: the scope is part of the key, so one reader's counts are never served to another.
+    // E-3 聚合缓存：60s TTL；证据包导出（fresh）绕缓存直算（hashChain 必须当前）
     // AW-2：范围是键的一部分，故一个读者的计数绝不会发给另一个读者。
     const scope = await resolveAuditReaderScope(reader, this.orgService);
     const sinceDay = options.since ? options.since.toISOString().slice(0, 10) : 'all';
@@ -578,14 +578,14 @@ export class AuditEvidenceService {
     if (options.userId) where.userId = options.userId;
     if (options.since) where.createdAt = Between(options.since, new Date());
     applyAuditScopeToWhere(where, scope);
-    // E-3 列投影：只载聚合所需列。
-    // §internal.16 A-6 合规：补 businessEvent/evidence/agentId（Decision Evidence + 责任链）。
-    // C-3：`outcome` / `tool` 进投影 —— 下面的四个计数按这两列读，不再解析 `detail`。
-    //
     // E-3 column projection: only the columns the aggregation reads.
     // §internal.16 A-6: `businessEvent` / `evidence` / `agentId` for the decision-evidence chain.
     // C-3: `outcome` and `tool` join the projection — the four counters below read them instead of
     // parsing `detail`.
+    //
+    // E-3 列投影：只载聚合所需列。
+    // §internal.16 A-6 合规：补 businessEvent/evidence/agentId（Decision Evidence + 责任链）。
+    // C-3：`outcome` / `tool` 进投影 —— 下面的四个计数按这两列读，不再解析 `detail`。
     const logs = await this.logRepo.find({
       where,
       order: { createdAt: 'DESC' },
@@ -859,12 +859,12 @@ export class AuditEvidenceService {
     const candidates = convRows.filter(
       (l) => l.action === 'tool_call' && !l.isError && (l.tool ?? null) === effect.toolName,
     );
-    // ACT-5（消费者①）：**先问执行身份**。副作用行与占位行由**同一个键**相连 —— 副作用行的
-    // `compensationGroup ?? idempotencyKey` 构造上就等于占位行的 `idempotency_key`（两者都出自同一个
-    // `buildKey`）—— 而占位行又记着这次调用写下的那条审计行，于是 effect 配到的是**它自己**的触发行。
     // The effect's compensation group and its idempotency key are the same value when the former is
     // absent; both come from `buildKey`, which is also the lookup table's key. Name it once so the
     // claim lookup and the readings lookup cannot drift onto two different keys.
+    // ACT-5（消费者①）：**先问执行身份**。副作用行与占位行由**同一个键**相连 —— 副作用行的
+    // `compensationGroup ?? idempotencyKey` 构造上就等于占位行的 `idempotency_key`（两者都出自同一个
+    // `buildKey`）—— 而占位行又记着这次调用写下的那条审计行，于是 effect 配到的是**它自己**的触发行。
     // 补偿组缺席时，副作用行的补偿组与幂等键是同一个值；两者都出自 `buildKey`，而 `buildKey` 也是
     // 查询表的键。在这里命名一次，占位查询与读数查询便不会漂到两个不同的键上。
     const writeKey = effect.compensationGroup ?? effect.idempotencyKey;
@@ -1000,11 +1000,11 @@ export class AuditEvidenceService {
       }
     }
 
-    // AW-3 /4：这份包自己看不了什么。单动作包的事实**手上就有**（effect 行 + trigger 行 + 两条链的条数），
-    // 故不重查一遍库 —— 那既更慢，又是同一组事实的第二份定义。
     // AW-3 /4: what this package cannot show. An action-scoped package already holds its rows (the
     // effect, the trigger, and the two chains' counts), so re-querying would be slower and would make a
     // second definition of the same facts.
+    // AW-3 /4：这份包自己看不了什么。单动作包的事实**手上就有**（effect 行 + trigger 行 + 两条链的条数），
+    // 故不重查一遍库 —— 那既更慢，又是同一组事实的第二份定义。
     const granularity = this.governancePolicy
       ? await this.governancePolicy.getAuditGranularity()
       : // `governancePolicy` is `@Optional` (degraded assembly in tests/scripts only); Nest always
@@ -1067,12 +1067,12 @@ export class AuditEvidenceService {
       },
     });
 
-    // /4 canonical（与 scripts/verify-evidence.mjs 严格一致）：v3 的键 + coverage。
-    // **coverage 进 canonical** 是有意的：否则覆盖声明可以在事后被改写成更漂亮的版本而不破签，
-    // 那这一段就是装饰。
     // /4 canonical (kept strictly in step with scripts/verify-evidence.mjs): the v3 keys + `coverage`.
     // Signed on purpose — otherwise the coverage statement could be rewritten after the fact without
     // breaking the signature, which would make the section decoration.
+    // /4 canonical（与 scripts/verify-evidence.mjs 严格一致）：v3 的键 + coverage。
+    // **coverage 进 canonical** 是有意的：否则覆盖声明可以在事后被改写成更漂亮的版本而不破签，
+    // 那这一段就是装饰。
     const canonicalObj: Record<string, unknown> = {
       action,
       authorization: identity?.authorization ?? null,
@@ -1247,12 +1247,12 @@ export class AuditEvidenceService {
       : [];
     const summary = summarizeAudit(row, convRows as unknown as AuditInterpretationRow[]);
 
-    // ── P0-20：把四点接到**这一行**上 ─────────────────────────────────────────
-    //
     // The claim is the only precise bridge between an audit row and what it caused: it records both
     // `auditRowId` (this row) and `effectId` (what landed), and its `authorizationRef` is the
     // confirmation's token. Every step below degrades to null rather than guessing — an action that
     // produced no effect, or went through no confirmation, is a real answer and not a gap.
+    //
+    // ── P0-20：把四点接到**这一行**上 ─────────────────────────────────────────
     //
     // 占位行是审计行与「它引起了什么」之间**唯一精确**的桥：它同时记着 `auditRowId`（这一行）与
     // `effectId`（落下去的是什么），而它的 `authorizationRef` 就是确认的 token。下面每一步都**降级为
@@ -1321,11 +1321,11 @@ export class AuditEvidenceService {
             revokeClass: effectRow.revokeClass ?? null,
             revokeStatus: effectRow.revokeStatus ?? null,
             revokeWindow: window,
-            // 原样回**字符串**（不是解析后的对象）：视图那侧的 `FieldDiff` 契约就是 JSON 串，
-            // 为它把共享组件改成收对象是更大的动作；快照本来就以串存着，直接给。
             // Handed back as the stored **string**, not a parsed object: the view's `FieldDiff` takes
             // JSON strings, and widening a shared component to accept objects would be a larger change
             // than the problem. The snapshots are stored as strings already.
+            // 原样回**字符串**（不是解析后的对象）：视图那侧的 `FieldDiff` 契约就是 JSON 串，
+            // 为它把共享组件改成收对象是更大的动作；快照本来就以串存着，直接给。
             before: effectRow.beforeSnapshot ?? null,
             after: effectRow.afterSnapshot ?? null,
           }

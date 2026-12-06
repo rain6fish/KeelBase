@@ -67,10 +67,10 @@ export interface AuditInterpretationRow {
 }
 
 /**
- * 结果码 → 本文件句子所用的词。**只在这一处翻译**：两个词表各自服务谁很清楚，混在一处读才会乱。
- *
  * The result code → the word this file's sentence is written against. This is the only place the
  * translation happens; keeping the two vocabularies apart is what keeps each of them readable.
+ *
+ * 结果码 → 本文件句子所用的词。**只在这一处翻译**：两个词表各自服务谁很清楚，混在一处读才会乱。
  */
 const CONFIRMATION_SENTENCE: Record<string, 'approve' | 'decline' | 'pending_approval' | 'timeout'> = {
   approved: 'approve',

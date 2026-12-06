@@ -13,6 +13,11 @@ export const WRITE_CLAIM_STATUS = {
 } as const;
 
 /**
+ * The governance disposition of a claim — orthogonal to `status`. `status` is the execution ledger's
+ * fact; this column answers whether the stuck hold has an owner and how far that has gone. Expiry only
+ * moves `open → awaiting_decision`; a human release moves it to `closed_unknown` while `status` stays
+ * `claimed`, so the key remains occupied and the same call is never silently retried.
+ *
  * 占位行的**治理处置**（AW-16 F-64）—— 与 `status` 正交：`status` 说的是执行账本的事实
  * （占住 / 已执行 / 确认未执行），本列说的是这份滞留**有没有人管、管到什么程度**。
  *
@@ -21,11 +26,6 @@ export const WRITE_CLAIM_STATUS = {
  *   回答能移动它。
  * - `closed_unknown`：人已释放这份滞留，**结论仍未知**（`status` 保持 `claimed`，键仍被占住）。
  *   这正是「释放不等于允许静默重试」：同一次调用不会因为释放而悄悄重跑。
- *
- * The governance disposition of a claim — orthogonal to `status`. `status` is the execution ledger's
- * fact; this column answers whether the stuck hold has an owner and how far that has gone. Expiry only
- * moves `open → awaiting_decision`; a human release moves it to `closed_unknown` while `status` stays
- * `claimed`, so the key remains occupied and the same call is never silently retried.
  */
 export const WRITE_CLAIM_DECISION_STATE = {
   /** 在途窗口内 / within the in-flight window */

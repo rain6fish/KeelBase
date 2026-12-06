@@ -29,14 +29,14 @@ export type RevokePatcher = (
 ) => Promise<boolean>;
 
 /**
+ * The declaration-vs-held dispute: marking it, reading it, explaining it, and acknowledging it. Moved out
+ * of the service as one piece. `_patchRevoke` stays on the service and arrives here as a callback, so the
+ * one implementation of that write is still one.
+ *
  * REV-1 / REV-4 / REV-5 / ARC-6：**声明与持有不一致**这件事的标记、读取、说明与确认。
  * **从 `ai-tool-effects.service.ts` 整段搬出**（2026-10-11 拆分第六批），实现一字未改 ——
  * 只是几个私有名去掉下划线（它们本来就被别的簇读），`logger` 换成自己的，`this._patchRevoke` 换成注入的
  * `patchRevoke`（那处实现留在服务上：撤销侧也在用，单一实现是这次拆分的纪律）。
- *
- * The declaration-vs-held dispute: marking it, reading it, explaining it, and acknowledging it. Moved out
- * of the service as one piece. `_patchRevoke` stays on the service and arrives here as a callback, so the
- * one implementation of that write is still one.
  */
 export class EffectDisputeStore {
   /** ⚠ 日志名沿用搬动前那一个：拆分不该让运维看到的日志前缀变样（同 `write-claim.store.ts`）。 */

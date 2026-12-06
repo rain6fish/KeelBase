@@ -19,6 +19,11 @@ export interface ChainVerification {
 }
 
 /**
+ * Limitation: a **tail deletion is not detected** — `verifyChain` starts from `prevHash = null`, so
+ * `A → B → C` truncated to `A → B` is a valid prefix and still passes. What answers "was there more" is
+ * the external anchor (`ai/audit/evidence-anchor.ts`, given an out-of-domain receiver); long-term
+ * preservation (WORM) is a third, separate thing this repository does not build. See spec §6.1.
+ *
  * HS-11 审计哈希链：每条审计记录存 prev_hash（前一条的 hash）+ hash（本条内容 HMAC）。
  * - 防篡改：改任何业务字段 → 重算 hash 不匹配；改 hash → 破坏下一条 prevHash 连续性。
  * - 可验证：GET /audit/logs/verify（admin）沿 id 顺序重算整条链。
@@ -34,11 +39,6 @@ export interface ChainVerification {
  * 照样通过 —— 链本身答不出「后面本来还有没有」。挡住尾部的是**外部锚**（`ai/audit/evidence-anchor.ts`，
  * 前提是有域外接收方），长期保全（WORM）是第三件独立的事、本仓不做。三层各证明什么见
  * `docs/hs11-audit-chain.spec.md` §6.1。
- *
- * Limitation: a **tail deletion is not detected** — `verifyChain` starts from `prevHash = null`, so
- * `A → B → C` truncated to `A → B` is a valid prefix and still passes. What answers "was there more" is
- * the external anchor (`ai/audit/evidence-anchor.ts`, given an out-of-domain receiver); long-term
- * preservation (WORM) is a third, separate thing this repository does not build. See spec §6.1.
  */
 @Injectable()
 export class AuditChainService {

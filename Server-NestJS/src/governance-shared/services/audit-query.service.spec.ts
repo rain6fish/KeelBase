@@ -233,11 +233,11 @@ describe('AuditQueryService（从 AuditService 拆出的查询域）', () => {
   });
 
   /**
-   * AW-2 的「组织 / 期间范围」。这里钉的是**查询被施加了什么约束**；真实的行级读数是
-   * `test/audit-reader-scope.e2e-spec.ts`（真 DI + 真库），因为「越界看不到」不是替身能证明的事。
-   *
    * What the query is constrained by is pinned here; the actual row-level reading is the e2e suite,
    * because a double cannot prove "a row outside the scope is not visible".
+   *
+   * AW-2 的「组织 / 期间范围」。这里钉的是**查询被施加了什么约束**；真实的行级读数是
+   * `test/audit-reader-scope.e2e-spec.ts`（真 DI + 真库），因为「越界看不到」不是替身能证明的事。
    */
   describe('AW-2 审计读者的组织 / 期间范围', () => {
     function mockQb() {

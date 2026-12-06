@@ -56,11 +56,11 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
     for (const named of ['ACT-8', 'HS-9', 'REV-6', 'D28④', 'D42']) {
       expect(origins.some((o) => o.includes(named))).toBe(true);
     }
+    // D49⑤ is deliberately absent — JV-65 must first settle whether it still holds. An unverified
+    // gap is worse than none: it would attach a false caveat to every package.
     // D49⑤（副作用行显示不了「谁」）**有意不在表里** —— JV-65 要先核定它是否仍成立：
     // 本仓 `SideEffect` 实体是带 owner 的，那句读数可能只是「实体有、端点不透」。
     // 一条**未经核实**的缺口比没有更糟：它会给每一份包挂上一句假的告诫。
-    // D49⑤ is deliberately absent — JV-65 must first settle whether it still holds. An unverified
-    // gap is worse than none: it would attach a false caveat to every package.
     expect(origins.some((o) => o.includes('D49'))).toBe(false);
   });
 
@@ -86,8 +86,8 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
     const always = COVERAGE_GAPS.filter((g) => g.appliesWhen.length === 0);
     for (const gap of always) expect(applicableGaps(CLEAN)).toContainEqual(gap);
 
-    // granularity=off 与 write 是两条互斥的条目，不该同时出现。
     // granularity=off and write are two mutually exclusive entries; they must not both fire.
+    // granularity=off 与 write 是两条互斥的条目，不该同时出现。
     const off = applicableGaps(facts({ auditGranularity: 'off' })).map((g) => g.id);
     const write = applicableGaps(facts({ auditGranularity: 'write' })).map((g) => g.id);
     expect(off).toContain('audit-granularity-off');
@@ -122,8 +122,8 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
   });
 
   it('**今天没有外部锚的包一律判 unknown —— 这是有意的**', () => {
-    // 尾部删除检不出：链本身关不掉这个缺口，只有外部锚能。见 hs11-audit-chain.spec。
     // A tail deletion is undetectable: the chain cannot close this gap, only an external anchor can.
+    // 尾部删除检不出：链本身关不掉这个缺口，只有外部锚能。见 hs11-audit-chain.spec。
     expect(deriveVerdict(facts({ packageHasExternalAnchor: false }))).toBe('unknown');
     expect(deriveVerdict(CLEAN)).toBe('complete');
   });

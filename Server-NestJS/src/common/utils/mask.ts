@@ -394,14 +394,14 @@ function startsKeyValue(input: string, from: number): boolean {
 const NO_EXTRA_KEYS: ReadonlySet<string> = new Set();
 
 /**
- * 把一个**声明来的**字段名清单规范成可查的小写集合 —— `isSensitiveKey` 的比较一向下标不敏感。
- * 空清单复用同一个空集合，故「没有额外声明」的调用点不因此多一次分配。
- *
  * Normalize a declared field-name list into a lowercase set; `isSensitiveKey` compares
  * case-insensitively. An empty list reuses one shared empty set, so callers with nothing to declare
  * pay no allocation. The declared names are what a *resource* says about itself — a customer's
  * `name` / `company` — and they are deliberately not merged into the global list: `name` is a key on
  * fifteen entities, and masking it everywhere would blank out contracts, projects and departments too.
+ *
+ * 把一个**声明来的**字段名清单规范成可查的小写集合 —— `isSensitiveKey` 的比较一向下标不敏感。
+ * 空清单复用同一个空集合，故「没有额外声明」的调用点不因此多一次分配。
  */
 export function lowerKeySet(keys: readonly string[]): ReadonlySet<string> {
   return keys.length > 0 ? new Set(keys.map((k) => k.toLowerCase())) : NO_EXTRA_KEYS;

@@ -148,13 +148,13 @@ describe('CE-1 wire Schema 冻结（specs/protocol/schemas v1/v2/v3 + registry�
   });
 
   it('registry：声明的 schema 由**声明版本**提供（防同名 $id 解析到别的版本）', () => {
+    // v2 writes `schema` as the file name under the entry's own version, so it is resolved by path.
+    // Do not read it as an `$id`: in this corpus the two are not always equal, and keying by `$id`
+    // lands the entry on another version's file without saying so.
     // v2 的 `schema` 是**文件名**、落在条目自己的版本目录下，故解析按路径做。
     // ⚠ 别把它当 `$id`：同一份语料里两者**不总是相等**（`sse-event.schema.json` 的 `$id` 是
     // `sse-event-v2.schema.json`，`side-effect-revoke` 的是 `v2/side-effect-revoke.schema.json`）——
     // 按 `$id` 取用会让条目**静默落到另一个版本的文件**上，这正是本断言要挡的错配。
-    // v2 writes `schema` as the file name under the entry's own version, so it is resolved by path.
-    // Do not read it as an `$id`: in this corpus the two are not always equal, and keying by `$id`
-    // lands the entry on another version's file without saying so.
     for (const o of registry.objects) {
       const path = resolve(SPECS, registry.schemasDir, o.version, o.schema);
       check(existsSync(path), `${o.id}: schema ${o.version}/${o.schema} 缺失`);
@@ -184,10 +184,10 @@ describe('CE-1 wire Schema 冻结（specs/protocol/schemas v1/v2/v3 + registry�
 
   it('样例：每份代表样例通过其对象 schema（draft-07）', () => {
     for (const o of registry.objects) {
-      // ajv 按 `$id` 注册，而 v2 的 `schema` 是**文件名** —— 两者在这份语料里**不总是相等**，故键从文件里
-      // 读、不从字段里假定（`sse-event` 与 `side-effect-revoke` 就是不相等的两例）。
       // ajv registers by `$id` and v2's `schema` is a file name; they are not always equal here, so the
       // key is read out of the file rather than assumed from the field.
+      // ajv 按 `$id` 注册，而 v2 的 `schema` 是**文件名** —— 两者在这份语料里**不总是相等**，故键从文件里
+      // 读、不从字段里假定（`sse-event` 与 `side-effect-revoke` 就是不相等的两例）。
       const file = JSON.parse(
         readFileSync(resolve(SPECS, registry.schemasDir, o.version, o.schema), 'utf8'),
       ) as { $id?: string };

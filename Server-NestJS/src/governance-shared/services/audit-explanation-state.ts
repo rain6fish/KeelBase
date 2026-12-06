@@ -142,15 +142,15 @@ export function explainState(input: ExplanationStateInput): ExplanationState {
   // `not_executed` had already been moved ahead of the fallback for the same reason (a timeout row
   // is still `isError`); this extends the same rule to the other specific words.
   //
+  // The whole "nobody decided, nothing ran" shape is one set: `not_executed` on a tool call and
+  // `timeout` on a confirmation row say the same fact (contract v2), and both rows still carry
+  // `isError: true`, so the set has to sit ahead of the fallback. That is why the input needs no
+  // `action`: the word alone is unambiguous.
   // 具名结局压过 `isError` 这条兜底：每个词都是具体事实，而 `isError` 只是 `outcome` 列出现之前那些行
   // 的形状。这不是理论问题 —— 被风险策略挡下的行就是**同时**带 `isError: true` 与
   // `outcome: 'blocked'`，于是把 `isError` 判在「被拒」集合之前的写法，会把每一次被挡下的动作报成
   // **失败**。`not_executed` 早已出于同一理由挪到兜底之前（超时行 `isError` 仍为真）；这里把同一条
   // 规则延到其余具名词上。
-  // The whole "nobody decided, nothing ran" shape is one set: `not_executed` on a tool call and
-  // `timeout` on a confirmation row say the same fact (contract v2), and both rows still carry
-  // `isError: true`, so the set has to sit ahead of the fallback. That is why the input needs no
-  // `action`: the word alone is unambiguous.
   //
   // 整个「没人裁决、什么都没跑」的形状是一个集合：工具调用行上的 `not_executed` 与确认行上的
   // `timeout` 说的是同一件事（契约 v2），而两种行的 `isError` 仍为真，故这个集合必须排在兜底之前。

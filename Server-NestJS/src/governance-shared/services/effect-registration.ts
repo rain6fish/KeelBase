@@ -14,6 +14,11 @@ import type { RevokeClass } from './revoke-class';
 import type { SideEffectSnapshot, WriteToolContext } from './tool-effects.types';
 
 /**
+ * The registration cluster — `record`, `recordGroup`, and the two things they need — moved out as one
+ * piece. It is the first slice that needs a seam back to the host: it asks `_resolveSnapshotClass`, which
+ * three clusters share and which therefore stays on the service, and that one question arrives as a
+ * callback rather than as the whole service.
+ *
  * 副作用**登记**：单条 `record` 与复合组 `recordGroup`，以及配套的两件事 ——
  * REV-10「账上没有的写」的序列化，和 D2-3c 的治理台上报。
  * **从 `ai-tool-effects.service.ts` 整段搬出**（2026-10-11 拆分第七批），实现一字未改。
@@ -21,11 +26,6 @@ import type { SideEffectSnapshot, WriteToolContext } from './tool-effects.types'
  * ⚠ **这一簇是第一片需要「宿主接缝」的**：它要用链写入器与争议判定（两样都已各自成模块，直接注入），
  * 还要问一句 `_resolveSnapshotClass`（A / 投影 / 撤销三簇共用，留在服务上）—— 那一件事以**一个回调**
  * 注入，而不是把整份服务递进来。后面撤销那一簇会照同一条办。
- *
- * The registration cluster — `record`, `recordGroup`, and the two things they need — moved out as one
- * piece. It is the first slice that needs a seam back to the host: it asks `_resolveSnapshotClass`, which
- * three clusters share and which therefore stays on the service, and that one question arrives as a
- * callback rather than as the whole service.
  */
 export class EffectRegistration {
   /** ⚠ 日志名沿用搬动前那一个：拆分不该让运维看到的日志前缀变样（同前两个 store）。 */

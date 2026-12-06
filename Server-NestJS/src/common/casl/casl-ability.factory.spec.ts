@@ -177,9 +177,9 @@ describe('CaslAbilityFactory', () => {
    */
   describe('auditor (AW-2 审计读者：只读，且只在审计 / 治理读面上)', () => {
     const auditor = { sub: 5, username: 'aud', role: UserRole.AUDITOR };
-    // AW-2 第二半逐面放宽的读面。增删一个面必须同时改这里与种子清单 —— 两边不一致就有一侧是假的。
     // The read surfaces widened in AW-2's second half. Adding or removing one must touch this list and
     // the seed list together — if the two disagree, one of them is lying.
+    // AW-2 第二半逐面放宽的读面。增删一个面必须同时改这里与种子清单 —— 两边不一致就有一侧是假的。
     const READ_SURFACES = [
       'AuditLog',
       'OperationAudit',

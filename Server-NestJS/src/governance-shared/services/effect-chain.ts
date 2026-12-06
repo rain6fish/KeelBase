@@ -5,13 +5,13 @@ import { AiToolSideEffect } from '../../governance-shared/entities/ai-tool-side-
 import type { AuditChainService } from '../../common/audit-chain/audit-chain.service';
 
 /**
+ * Module-level rather than a method: this is the contract of which columns are on the chain, it needs no
+ * instance, and a gate should be able to pin it directly instead of reaching into a private member.
+ *
  * G-3 副作用链 canonical payload（稳定字段；AuditChainService canonical 排序键 → 写入/校验一致）。
  *
  * **放在模块级而不是类里**：它是「链上到底有哪些列」这个**契约**，与任何实例无关，而门禁要能直接钉住它
  * —— 「新增的链外注解列不得进白名单」这类断言此前只能靠 `as any` 伸手去够实例的私有方法。
- *
- * Module-level rather than a method: this is the contract of which columns are on the chain, it needs no
- * instance, and a gate should be able to pin it directly instead of reaching into a private member.
  */
 export function chainPayload(row: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -28,15 +28,15 @@ export function chainPayload(row: Record<string, unknown>): Record<string, unkno
 }
 
 /**
+ * The hash-chain write path and its verification, moved out of the service as one piece. Exactly one
+ * instance may exist: the in-process serialization queue below must be shared by registration and
+ * revocation, or the single-writer path ends up with two queues and loses updates.
+ *
  * G-3 副作用哈希链的写入口与校验。**从 `ai-tool-effects.service.ts` 整段搬出**（2026-10-11 拆分第三批），
  * 只把 `this.effectsRepo` / `this.auditChain` / `this.dataSource` 换成本类自己的字段，实现一字未改。
  *
  * ⚠ **只能有一份实例**：下面那个 `_chainTail` 是**进程内串行队列**，登记与撤销必须共用同一个 writer ——
  * 两个 writer 就是两条队列，单写者（sqlite）那条路上链会丢更新。
- *
- * The hash-chain write path and its verification, moved out of the service as one piece. Exactly one
- * instance may exist: the in-process serialization queue below must be shared by registration and
- * revocation, or the single-writer path ends up with two queues and loses updates.
  */
 export class EffectChainWriter {
   /** G-3 链写入串行队列（sqlite 等单写者；postgres 走 DB 锁，不依赖此队列） */

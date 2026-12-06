@@ -4,15 +4,15 @@ import { DataSource, QueryRunner } from 'typeorm';
 import { AddEffectComparabilityHistory1836000000003 } from '../1836000000003-AddEffectComparabilityHistory';
 
 /**
+ * This file must stay in `src/migrations/__tests__/`: the migration globs are non-recursive, so putting it
+ * beside the migrations would make TypeORM load it as one. It drives the migration class through a real
+ * QueryRunner rather than restating the SQL, so the test cannot drift from the migration.
+ *
  * **本文件必须留在 `src/migrations/__tests__/`**：迁移 glob（sqlite `../migrations/*{.ts,.js}` 与
  * postgres 的 `POSTGRES_MIGRATION_GLOBS` 通配项）是**非递归**的，只有放进子目录才能既与迁移同处、
  * 又不被 TypeORM 当迁移加载（放进 `migrations/` 下会让迁移链整体崩，2026-09-16 四个 CI job 同因失败）。
  *
  * 用真实 QueryRunner（better-sqlite3）驱动迁移类本身——不手抄 SQL，避免测试与迁移漂移。
- *
- * This file must stay in `src/migrations/__tests__/`: the migration globs are non-recursive, so putting it
- * beside the migrations would make TypeORM load it as one. It drives the migration class through a real
- * QueryRunner rather than restating the SQL, so the test cannot drift from the migration.
  */
 const TABLE = 'ai_tool_effect_comparability';
 const EFFECT_INDEX = 'IDX_08b03bd0b778a85035c4e4a30e';

@@ -73,8 +73,8 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
   /** F-85b: the lookup evidence rows the release row must summarise. / 释放行须概括的查询证据行。 */
   const lookups = () => ds.getRepository(TargetStatusLookupRow);
   /** The read side over the same rows — so "disappeared from the list" is asserted on the real query. */
-  // AW-17 合并后 `lookupsRepo` 是必选注入（缺它会把「问过」读成「没问过」）⇒ 这里给一个空历史。
   // After the AW-17 merge `lookupsRepo` is a required injection; an empty history is enough here.
+  // AW-17 合并后 `lookupsRepo` 是必选注入（缺它会把「问过」读成「没问过」）⇒ 这里给一个空历史。
   const query = () =>
     new WriteClaimQueryService(
       repo(),

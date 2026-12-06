@@ -71,8 +71,8 @@ describe('explainState（单事件解释面的那一个状态）', () => {
   });
 
   it('⚠ 没发生 ≠ 失败：outcome=not_executed 压过 isError 兜底', () => {
-    // 超时行 isError 仍为真（它确实是一次没有完成的动作），但「没发生」是更具体的事实。
     // A timed-out row still carries `isError`, but "nothing ran" is the more specific fact.
+    // 超时行 isError 仍为真（它确实是一次没有完成的动作），但「没发生」是更具体的事实。
     expect(explainState({ outcome: 'not_executed' })).toBe('not_executed');
     expect(explainState({ outcome: 'not_executed', isError: true })).toBe('not_executed');
   });
@@ -129,8 +129,8 @@ describe('explainState（单事件解释面的那一个状态）', () => {
       expect(Object.keys(witness)).toContain(state);
       expect(explainState(witness[state])).toBe(state);
     }
-    // 词表里没有 witness 覆盖不到的成员（反之亦然）—— 两处一起改，漏一处即红。
     // Nothing in the list lacks a witness, and nothing witnessed is outside the list.
+    // 词表里没有 witness 覆盖不到的成员（反之亦然）—— 两处一起改，漏一处即红。
     expect([...EXPLANATION_STATES].sort()).toEqual(Object.keys(witness).sort());
   });
 

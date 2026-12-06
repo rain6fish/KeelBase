@@ -32,9 +32,9 @@ export const AUDIT_VERIFY_CACHE_KEY = 'audit:verify';
  */
 export function auditVerifyCacheKey(dataSource?: DataSource | null): string {
   const options = dataSource?.options as { type?: string; database?: unknown } | undefined;
-  // 无 DataSource（仅见于手工构造的单测/脚本）→ 回落到共享前缀，与加身份之前的行为一致。
   // No DataSource (only hand-built instances in tests / scripts) → fall back to the shared prefix,
   // i.e. the behaviour from before the identity was added.
+  // 无 DataSource（仅见于手工构造的单测/脚本）→ 回落到共享前缀，与加身份之前的行为一致。
   if (!options) return AUDIT_VERIFY_CACHE_KEY;
   return `${AUDIT_VERIFY_CACHE_KEY}:${options.type ?? 'unknown'}:${String(options.database ?? '')}`;
 }

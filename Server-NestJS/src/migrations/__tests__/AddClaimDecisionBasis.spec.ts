@@ -4,18 +4,18 @@ import { DataSource, QueryRunner } from 'typeorm';
 import { AddClaimDecisionBasis1846000000000 } from '../1846000000000-AddClaimDecisionBasis';
 
 /**
+ * **This file must stay under `src/migrations/__tests__/`**: the migration globs are non-recursive, so
+ * a file here sits next to the migrations without being loaded as one. The test drives the migration
+ * class through a real QueryRunner instead of copying its SQL. The point is **no backfill**: rows
+ * written before these columns carry neither fact, neither can be reconstructed, so both stay `null`
+ * and readers report `unknown`.
+ *
  * **本文件必须留在 `src/migrations/__tests__/`**：迁移 glob（sqlite `../migrations/*{.ts,.js}` 与
  * postgres 的 `POSTGRES_MIGRATION_GLOBS` 通配项）是**非递归**的，只有放进子目录才能既与迁移同处、
  * 又不被 TypeORM 当迁移加载（见 1829 迁移测试头注释）。
  *
  * 用真实 QueryRunner 驱动迁移类本身、不手抄 SQL。重点：**不回填** —— 引入这两列之前的占位行没有
  * 「当次按什么角色判定」与「哪一版策略放行」，两者都无法重建，故留 `null`；读侧把它们报成 `unknown`。
- *
- * **This file must stay under `src/migrations/__tests__/`**: the migration globs are non-recursive, so
- * a file here sits next to the migrations without being loaded as one. The test drives the migration
- * class through a real QueryRunner instead of copying its SQL. The point is **no backfill**: rows
- * written before these columns carry neither fact, neither can be reconstructed, so both stay `null`
- * and readers report `unknown`.
  */
 const PRE_STATE_TABLE = `CREATE TABLE "ai_write_claims" (
   "id" integer PRIMARY KEY AUTOINCREMENT NOT NULL,

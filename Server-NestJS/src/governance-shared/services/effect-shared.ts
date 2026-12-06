@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * 纯函数助手：无依赖、被多个簇共用。**从 `ai-tool-effects.service.ts` 原样搬来**（2026-10-11 拆分第一批），
- * 搬动时一字未改 —— `targetKey` / `declarationDiff` 判的是**目标身份集合**（不是声明下标），`sortKeys` 是
- * 幂等键与 args 摘要的共用口径，`isUniqueViolation` 是「只有唯一冲突才可按幂等 skip」那一条。
- *
  * Dependency-free helpers shared by more than one cluster, moved verbatim out of the service. Their wording
  * carries meaning: the target-identity comparison, the stable serialization behind the idempotency key, and the
  * predicate deciding which database errors may be treated as an idempotent skip.
+ *
+ * 纯函数助手：无依赖、被多个簇共用。**从 `ai-tool-effects.service.ts` 原样搬来**（2026-10-11 拆分第一批），
+ * 搬动时一字未改 —— `targetKey` / `declarationDiff` 判的是**目标身份集合**（不是声明下标），`sortKeys` 是
+ * 幂等键与 args 摘要的共用口径，`isUniqueViolation` 是「只有唯一冲突才可按幂等 skip」那一条。
  */
 import { createHash } from 'crypto';
 import { sortKeys } from '../../common/canonical-json';
