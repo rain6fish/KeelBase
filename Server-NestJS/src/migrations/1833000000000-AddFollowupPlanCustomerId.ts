@@ -3,17 +3,17 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * followup_plans 的客户维（业务规格补录的派生取值，见 `.keelbase/interview/followup-plans.md` Q9）。
- *
- * 列名是 `customerId`（camelCase）而不是下划线 —— 生成器对**关联字段**（`relation`）走的是这条路径，
- * 与其它列（`user_id` / `created_at`）不同。这里**照生成物原样**落库，不去手改：改了这一处，
- * 下一次重生成会把实体改回去，而迁移里留着旧名字 —— 那才是真的漂移。
- *
  * The file must NOT be named `AddFollowupPlans...`: that substring is a postgres glob for the create-table
  * migration, and matching it here would run this sqlite-dialect migration on postgres too.
  * 命名注意：本文件**不要**叫 `AddFollowupPlans...` —— `POSTGRES_MIGRATION_GLOBS` 里有
  * `*AddFollowupPlans*`（给建表那条用的通配子串），文件名里带上它会让本迁移被 postgres 链也加载，
  * 于是 sqlite 方言的 `DROP INDEX` 在 pg 上失败、整条 pg 迁移链回滚。
+ *
+ * followup_plans 的客户维（业务规格补录的派生取值，见 `.keelbase/interview/followup-plans.md` Q9）。
+ *
+ * 列名是 `customerId`（camelCase）而不是下划线 —— 生成器对**关联字段**（`relation`）走的是这条路径，
+ * 与其它列（`user_id` / `created_at`）不同。这里**照生成物原样**落库，不去手改：改了这一处，
+ * 下一次重生成会把实体改回去，而迁移里留着旧名字 —— 那才是真的漂移。
  */
 export class AddFollowupPlanCustomerId1833000000000 implements MigrationInterface {
     name = 'AddFollowupPlanCustomerId1833000000000'

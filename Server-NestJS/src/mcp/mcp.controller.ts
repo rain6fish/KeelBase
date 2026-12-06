@@ -104,7 +104,7 @@ function toMcpTool(tool: McpToolGovernance) {
 /**
  * HS-10 MCP 出口（HTTP JSON-RPC 子集）：
  * - POST /api/v1/mcp，JWT 认证（JwtAuthGuard 全局默认）
- * - initialize / ping / tools/list / tools/call
+ * - 四个方法：initialize / ping / tools/list / tools/call
  * - 工具执行走 ToolExposureService.executeToolForExternal（权限门控 → 确认规则 → 执行）
  * - 每次调用落 AI 审计（provider=mcp），写工具返回需确认不自动执行
  */

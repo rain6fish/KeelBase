@@ -30,20 +30,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const BE = resolve(__dirname, '../Server-NestJS');
 
 /**
- * 基线：当前测试文件的类型错误数。**只许下调**（修好一批就把这个数改小）。
- * 若要上调，请在提交信息里说明为什么必须接受新的债务。
- *
- * 2026-09-28 由 212 下调至 **195**：`ai.service.spec.ts` 清掉了两族存量债 —— 13 处对 `AsyncIterable`
- * 调 `.next()`（改按声明的接口取迭代器，不加类型断言）、4 处把半截对象当 `AiTool` 传（改用一个满足该
- * 接口的 `mockTool` 助手）。下调即**锁住**这次改善：同样的债再回来会立刻被这道闸拦住。
- *
- * **⚠ 同一批里先犯过一次，写在这儿免得再犯**：第一版把 `const it = stream[Symbol.asyncIterator]()`
- * 直接套在**同时还会 `for await` 那 6 个块**上 —— `AsyncIterator` 本身不再可取迭代器，于是新增了
- * **6 条 TS2504 + 1 条 TS7053**；而当时**只看了条数（12）没看错误码**，就把基线从 212 下调到 202，
- * 等于**把自己新造的错误洗进了基线**（棘轮「不比基线多」照样满足，闸门是绿的）。
- * ⇒ **规程：先列错误码确认没有新增，再动这个数。** 现在两个句柄各司其职（`stream` 供 `for await`、
- * `it` 供 `.next()`），基线 195 才是诚实的读数。
- *
  * The admin user view was collapsed into one implementation, retiring two TS2339s; the
  * code-by-code diff showed no additions, only those two removals.
  * **195 → 193（2026-10-02）**：管理端用户视图收敛到单一实现（`sanitizeUserForAdmin`）时，
@@ -79,17 +65,31 @@ const BE = resolve(__dirname, '../Server-NestJS');
  * `77b510ca`（最后推送的 main）上也是 178，且普查逐项相同——同样的错误、按错误码与按文件的计数都
  * 一致。可见少的这十条是 2026-10-20 以来的漂移，不是某一次改动所致；Taro 客户端的移除也不是原因：
  * 本闸只统计 `Server-NestJS/{src,test}`，`Front-Taro/` 从不在这棵树里。基线降到 178，锁住当前读数。
+ *
+ * 基线：当前测试文件的类型错误数。**只许下调**（修好一批就把这个数改小）。
+ * 若要上调，请在提交信息里说明为什么必须接受新的债务。
+ *
+ * 2026-09-28 由 212 下调至 **195**：`ai.service.spec.ts` 清掉了两族存量债 —— 13 处对 `AsyncIterable`
+ * 调 `.next()`（改按声明的接口取迭代器，不加类型断言）、4 处把半截对象当 `AiTool` 传（改用一个满足该
+ * 接口的 `mockTool` 助手）。下调即**锁住**这次改善：同样的债再回来会立刻被这道闸拦住。
+ *
+ * **⚠ 同一批里先犯过一次，写在这儿免得再犯**：第一版把 `const it = stream[Symbol.asyncIterator]()`
+ * 直接套在**同时还会 `for await` 那 6 个块**上 —— `AsyncIterator` 本身不再可取迭代器，于是新增了
+ * **6 条 TS2504 + 1 条 TS7053**；而当时**只看了条数（12）没看错误码**，就把基线从 212 下调到 202，
+ * 等于**把自己新造的错误洗进了基线**（棘轮「不比基线多」照样满足，闸门是绿的）。
+ * ⇒ **规程：先列错误码确认没有新增，再动这个数。** 现在两个句柄各司其职（`stream` 供 `for await`、
+ * `it` 供 `.next()`），基线 195 才是诚实的读数。
  */
 const BASELINE = 178;
 
 /**
- * 一行 tsc 输出是否属于「测试文件」：`路径(行,列): error TSxxxx: ...`
- *
  * Matches the predicate documented above: `*.spec.ts`, `*.e2e-spec.ts`, and anything under
  * `test/` — including helper files such as `test/ai-service.testbed.ts`, which a spec-only
  * pattern silently counted as production code.
  * 与上面的判据一致：`*.spec.ts`、`*.e2e-spec.ts`、`test/` 下的全部文件——包括
  * `test/*.testbed.ts` 这类辅助文件；只认 `.spec.ts` 时它们会被默默算进「生产文件」。
+ *
+ * 一行 tsc 输出是否属于「测试文件」：`路径(行,列): error TSxxxx: ...`
  */
 const isTestFileError = (line) =>
   /\.spec\.ts\(\d+,\d+\): error TS/.test(line) || /(^|[\\/])test[\\/][^(]*\(\d+,\d+\): error TS/.test(line);

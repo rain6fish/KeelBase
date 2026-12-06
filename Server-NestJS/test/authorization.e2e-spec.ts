@@ -17,7 +17,7 @@ import { CreateFollowupTaskTool } from '../src/ai/tools/create-followup-task.too
  *           注：NestJS ValidationPipe 在控制器前执行，故修改操作须发送合法 body，
  *               保证所有权检查（403/404）先于任何校验错误触发。
  *
- * 覆盖实体：events / todos / crm-customers / pm-projects / approval-requests /
+ * 覆盖实体（清单如下）：events / todos / crm-customers / pm-projects / approval-requests /
  *           suppliers / contracts（生成模块）。
  * 覆盖操作：GET :id / PUT·PATCH :id / DELETE :id + 列表隔离（B 的列表不含 A 的数据）。
  *

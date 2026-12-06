@@ -499,7 +499,7 @@ export class OAuthService {
    *  1. 动态发现：GET {issuer}/.well-known/openid-configuration
    *  2. token 交换：POST token_endpoint（authorization_code）
    *  3. id_token 签名验证（issuer + audience + JWKS，安全硬门槛）
-   *  4. userinfo：Bearer access_token → sub/email/name
+   *  4. userinfo：以 Bearer access_token 取 sub/email/name
    */
   private async verifyOidc(code: string, redirectUri?: string): Promise<OAuthUserInfo> {
     const issuer = this.configService.get<string>('OIDC_ISSUER', '');

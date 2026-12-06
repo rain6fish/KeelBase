@@ -10,7 +10,7 @@
  *
  * 审阅侧工具：由**被验物**产出报告，服务端不进可信链（spec §6）。不新增端点/表/链。
  *
- * 用法：node scripts/render-period-report.mjs <export.json> [--key <AUDIT_HMAC_KEY[,PREVIOUS...]>] [--lang zh|en] [--out <file>]
+ * 用法：使用 node 运行本脚本 scripts/render-period-report.mjs <export.json> [--key <AUDIT_HMAC_KEY[,PREVIOUS...]>] [--lang zh|en] [--out <file>]
  * 输出：单文件 HTML；stdout 结论；退出码 PASS?0:1
  */
 import { readFileSync, writeFileSync } from 'node:fs';

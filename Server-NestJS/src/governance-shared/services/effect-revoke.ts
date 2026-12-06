@@ -1256,14 +1256,14 @@ export class EffectRevoke {
         };
       }
       const r = await this.externalRevoker.revoke(effect.toolName, effect.resultId, effect.userId);
-      // 外呼返回 = **确认**（对方应答过，含拒绝）：单独记为一个事件，与意图之间留下可读的间隙。
-      // KB-6：2xx ≠ 确认回滚——补偿端点 2xx 只证明「已请求」，Java 端结果未知 → 落 compensating 而非 revoked。
-      //
       // The same rule on the external path: a failed write leaves the row at `compensating` with no
       // acknowledgement. That reads as "possibly never reached" — a conservative unknown — and the
       // result must not claim a more definite state than the record holds.
       // PRE-3：这次写入同样不得静默失败。写不进去时该行仍停在意图态（`compensating` + 无确认），
       // 读数会退成「可能根本没到达」——那是**保守方向的未知**，但结果不得声称一个更确定的态。
+      //
+      // 外呼返回 = **确认**（对方应答过，含拒绝）：单独记为一个事件，与意图之间留下可读的间隙。
+      // KB-6：2xx ≠ 确认回滚——补偿端点 2xx 只证明「已请求」，Java 端结果未知 → 落 compensating 而非 revoked。
       const acknowledged = await this.host.patchRevoke(
         effect,
         {
