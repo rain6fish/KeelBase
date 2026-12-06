@@ -443,6 +443,11 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
   });
 
   /**
+   * AW-19: whether a query may be attempted is decided by the tool's **declaration**, not by the
+   * incidental shape of the config. Three reverse cases: `yes` → `no` sends nothing and the
+   * conclusion stays `unknown`; `yes` with nothing to ask records the gap and never reports success;
+   * a tool that declares nothing is not asked either.
+   *
    * AW-19：允不允许去问，由工具的**声明**决定，而不是由配置碰巧长什么样。
    *
    * 下面三条是任务书里的反向判据：
@@ -450,11 +455,6 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
    * - 声明 `yes` 但目标实际不提供（这里：没有可用的状态端点）⇒ 记成缺口（`target-status-unavailable`），
    *   **不得**报成功；
    * - 什么都没声明 ⇒ 同样不问。
-   *
-   * AW-19: whether a query may be attempted is decided by the tool's **declaration**, not by the
-   * incidental shape of the config. Three reverse cases: `yes` → `no` sends nothing and the
-   * conclusion stays `unknown`; `yes` with nothing to ask records the gap and never reports success;
-   * a tool that declares nothing is not asked either.
    */
   describe('AW-19 能力声明把门（statusLookup）', () => {
     /** A proxy tool whose config *has* a status endpoint but which declares it must not be used. */

@@ -24,6 +24,13 @@ import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import type { AppAbility } from '../common/casl/casl-ability.factory';
 
 /**
+ * 0-C: this module is a **single-person limit check** — the requester submits, the AI tiers by
+ * policy, and the same person confirms (`decide` looks the row up by `requesterId`). It is **not**
+ * organizational multi-level approval; that lives in R4 (`src/ai/approvals/`) and FLOW (`src/flows/`).
+ * The canonical path is now `/api/v1/my-requests/*`; `/api/v1/approval/*` stays as a compatibility
+ * alias on the same controller. Entity/table names, DTOs, AI tool names and the audit vocabulary are
+ * unchanged because they are part of the cross-client and audit contract.
+ *
  * AI Approval 旗舰应用：审批请求（AI 预审 + 人工复核）+ 审批政策。
  *
  * 0-C 口径：本模块是**单人额度校验** —— 申请人提交、AI 按政策分级、本人确认（`decide` 只按
@@ -33,13 +40,6 @@ import type { AppAbility } from '../common/casl/casl-ability.factory';
  * 0-C 改名：对外主路径改为 `/api/v1/my-requests/*`；`/api/v1/approval/*` 保留为**兼容别名**
  * （同一控制器挂在两个前缀上），旧客户端不必同时升级。实体/表名（`app_requests`）、DTO、AI 工具名
  * 与审计词表**不改** —— 那些是跨端与审计契约的一部分。
- *
- * 0-C: this module is a **single-person limit check** — the requester submits, the AI tiers by
- * policy, and the same person confirms (`decide` looks the row up by `requesterId`). It is **not**
- * organizational multi-level approval; that lives in R4 (`src/ai/approvals/`) and FLOW (`src/flows/`).
- * The canonical path is now `/api/v1/my-requests/*`; `/api/v1/approval/*` stays as a compatibility
- * alias on the same controller. Entity/table names, DTOs, AI tool names and the audit vocabulary are
- * unchanged because they are part of the cross-client and audit contract.
  */
 @ApiTags('My Requests')
 @ApiBearerAuth()

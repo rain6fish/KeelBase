@@ -261,11 +261,11 @@ export class UsersService {
   }
 
   /**
-   * 管理端视图脱敏（原则 1：管理页面不出现用户填写的个人数据）。
-   * username/ID 保留用于识别；email/phone 掩码；bio/生日/名姓/头像等隐私字段不返回。
-   *
    * The projection itself lives in one place — `sanitizeUserForAdmin` — because the admin detail
    * endpoint used to carry its own copy and the two drifted.
+   *
+   * 管理端视图脱敏（原则 1：管理页面不出现用户填写的个人数据）。
+   * username/ID 保留用于识别；email/phone 掩码；bio/生日/名姓/头像等隐私字段不返回。
    *
    * 投影本身只有一处实现 —— `sanitizeUserForAdmin` —— 因为管理端详情端点过去自带一份副本，两者已经漂移。
    */

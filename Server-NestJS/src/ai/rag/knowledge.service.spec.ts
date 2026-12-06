@@ -13,8 +13,8 @@ import { UploadSignService } from '../../upload/upload-sign.service';
 import { EncryptionService } from '../../common/utils/encryption';
 import { detectDocType, parseDocument, MAX_DOC_CHARS } from './document-parser';
 
-// 确定性 hmac，供 UploadSignService.signUrl / verify 走同一密钥往返（与 upload-sign.service.spec 同口径）
 // Deterministic hmac so signUrl and verify share one key for a real round-trip (same as upload-sign.service.spec).
+// 确定性 hmac，供 UploadSignService.signUrl / verify 走同一密钥往返（与 upload-sign.service.spec 同口径）
 const signCrypto = { hmac: (v: string) => `hmac:${v}` } as unknown as EncryptionService;
 
 jest.mock('./document-parser', () => ({
@@ -78,8 +78,8 @@ describe('KnowledgeService', () => {
       embed: jest.fn(),
       ...embeddingsOverrides,
     };
-    // 真实签名服务：读侧现签 + verify 往返，才证得了「新鲜签名」而非「原样传递」
     // A real signer: signing on read + a verify round-trip proves "freshly signed", not pass-through.
+    // 真实签名服务：读侧现签 + verify 往返，才证得了「新鲜签名」而非「原样传递」
     uploadSign = new UploadSignService(signCrypto);
     jest.clearAllMocks();
 
@@ -557,12 +557,12 @@ describe('KnowledgeService', () => {
     });
   });
 
-  // 登记项「两条 RAG 检索路径对同一篇文章返回的字段不一致」：向量路径的裸 SQL 曾漏选整份实体的
-  // 四个文档列（sourceFile / fileUrl / docType / chunkCount），同一问题在向量可用/不可用时字段集不同。
-  // 两条路径都必须交回同一组字段，且签名口径一致。
   // Registered item "the two RAG search paths disagree on which fields they return": the vector path's
   // raw SQL omitted four entity columns (sourceFile / fileUrl / docType / chunkCount), so the same
   // question produced different field sets. Both paths must hand back the same field set, signed alike.
+  // 登记项「两条 RAG 检索路径对同一篇文章返回的字段不一致」：向量路径的裸 SQL 曾漏选整份实体的
+  // 四个文档列（sourceFile / fileUrl / docType / chunkCount），同一问题在向量可用/不可用时字段集不同。
+  // 两条路径都必须交回同一组字段，且签名口径一致。
   describe('向量 / 全文两条检索路径字段一致', () => {
     const storedBare = '/uploads/doc.pdf';
     const stored = {
@@ -577,8 +577,8 @@ describe('KnowledgeService', () => {
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-01T00:00:00.000Z',
     };
-    // 向量 SQL 曾漏掉的四个文档列；key-set 断言把它们全部纳进来，不只 fileUrl。
     // The four document columns the vector SQL used to omit; the key-set assertion covers all of them.
+    // 向量 SQL 曾漏掉的四个文档列；key-set 断言把它们全部纳进来，不只 fileUrl。
     const documentColumns = ['sourceFile', 'fileUrl', 'docType', 'chunkCount'] as const;
 
     it('同一篇文章：两路都带全部文档列、fileUrl 现签，且库中仍是裸引用（不回写）', async () => {
@@ -633,9 +633,9 @@ describe('KnowledgeService', () => {
     });
   });
 
-  // CR-21 stage C（知识库面）：库里存裸引用、读侧现签；旧行为是原样把裸引用交出去，严格模式下 403。
   // CR-21 stage C (knowledge surface): the store keeps the bare reference and the read side signs it;
   // the old behaviour handed the bare reference straight out, which strict mode rejects.
+  // CR-21 stage C（知识库面）：库里存裸引用、读侧现签；旧行为是原样把裸引用交出去，严格模式下 403。
   describe('CR-21 stage C：知识库读侧现签 /uploads 引用', () => {
     const storedBare = '/uploads/doc.pdf'; // 库中存的值：裸引用，无 e/s
 
@@ -654,9 +654,9 @@ describe('KnowledgeService', () => {
     };
 
     it('红：修复前「原样把库存裸引用交出去」正是严格模式拒收的值（signUrl 缺省、verify=false）', () => {
-      // 旧读侧没有任何签名：库存的是什么就交什么。裸引用不带 e/s ⇒ verify 直接 false ⇒ 取文件 403。
       // The old read path signed nothing: it handed the stored value out verbatim. A bare ref carries no
       // e/s, so verify is false and the fetch 403s under UPLOAD_REQUIRE_SIGN=1.
+      // 旧读侧没有任何签名：库存的是什么就交什么。裸引用不带 e/s ⇒ verify 直接 false ⇒ 取文件 403。
       expect(storedBare).not.toContain('?e=');
       expect(uploadSign.verify(storedBare)).toBe(false);
     });
@@ -705,9 +705,9 @@ describe('KnowledgeService', () => {
       });
 
       assertFreshlySigned(out.fileUrl);
-      // 出库签名，入库仍裸 —— 否则 storageService.delete(fileUrl) 会拿错值，且签名会在上传时冻结。
       // Signed on the way out, bare on the way in — else delete(fileUrl) gets the wrong value and the
       // signature would freeze at upload time.
+      // 出库签名，入库仍裸 —— 否则 storageService.delete(fileUrl) 会拿错值，且签名会在上传时冻结。
       expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ fileUrl: storedBare }));
     });
 

@@ -48,8 +48,6 @@ import { actorContext } from '../../governance-shared/actor-context';
 import { withWriteCapture } from '../../common/write-capture/write-capture';
 
 /**
- * B 路径：外部写无目标 id 时，用它作为副作用的 resultId（正整数，48bit）。
- *
  * The id names **this external write by this user**, not "that tool with those arguments". Both
  * properties are load-bearing, and both are about stability rather than secrecy: without the user
  * dimension, two users calling the same tool with the same arguments land on one
@@ -57,6 +55,8 @@ import { withWriteCapture } from '../../common/write-capture/write-capture';
  * order, two spellings of one logical call yield two ids and split a single effect across two
  * identities, while the idempotency key — which already serialises through `sortKeys` — counts them
  * as one.
+ *
+ * B 路径：外部写无目标 id 时，用它作为副作用的 resultId（正整数，48bit）。
  *
  * B 路径：外部写无目标 id 时，用它作为副作用的 resultId（正整数，48bit）。
  * 该 id 命名的是「**这个用户的这一次外部写**」，不是「那个工具加那些参数」。两条性质都是承重的，
@@ -239,13 +239,13 @@ export class ToolExecutionService {
         policyRevision: basis.policyRevision,
       });
       if (!claim.won) {
-        // 已有人持有这次执行 ⇒ **绝不重复执行**。如实报「未执行 + 为什么」——不谎报成功，也不谎报失败。
-        // 对**外部写**尤其要紧：目标系统那边发生了什么我们本来就不掌握，重发一次可能是真双写。
-        //
         // AW-20: `operation_in_flight` is the cross-session case — the **same operation** (same user,
         // tool and canonicalised arguments) is already in flight under another conversation/worker.
         // The claim key could not see it (it carries the conversation); the operation lease does, and
         // this is where a retry from a second session stops instead of becoming a second real write.
+        //
+        // 已有人持有这次执行 ⇒ **绝不重复执行**。如实报「未执行 + 为什么」——不谎报成功，也不谎报失败。
+        // 对**外部写**尤其要紧：目标系统那边发生了什么我们本来就不掌握，重发一次可能是真双写。
         //
         // AW-20：`operation_in_flight` 是跨会话那一支 —— **同一次操作**（同用户、同工具、同规范化参数）
         // 已在另一会话/worker 中执行中。会话级幂等键看不见它（键里带着会话），操作租约看得见；这就是
@@ -475,6 +475,10 @@ export class ToolExecutionService {
   }
 
   /**
+   * Where the audit row comes from: this method writes **none** — its caller does
+   * (`AiService._agentStepExecutor`), mirroring how the main loop audits its own read tool calls.
+   * This seam's job is only to close the authorization bypass.
+   *
    * NC-3 plan/子代理只读执行器：注入 plan-execute 与 sub-agent（同 gate + 只读强制）。
    * - 与主循环同 gate：_assertToolAllowed（R5 / 治理策略 enabled / 角色白名单 / featureFlag / adminOnly）
    * - 只读强制：写/需确认工具（R3/R4，含外部非只读）直接拒——子代理/plan 不得绕过确认与副作用登记执行写工具
@@ -482,10 +486,6 @@ export class ToolExecutionService {
    *
    * 落点：**本方法自己一行审计都不写**——行由调用方写（`AiService._agentStepExecutor`，§22.19 AU-2 余项，
    * 2026-10-01 落地），与主链路的只读工具调用「由调用方记审计」同构。此处只堵授权旁路。
-   *
-   * Where the audit row comes from: this method writes **none** — its caller does
-   * (`AiService._agentStepExecutor`), mirroring how the main loop audits its own read tool calls.
-   * This seam's job is only to close the authorization bypass.
    */
   async executeAgentRead(
     toolName: string,

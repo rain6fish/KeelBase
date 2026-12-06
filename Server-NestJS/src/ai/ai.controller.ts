@@ -248,10 +248,10 @@ export class AiController {
   }
 
   /**
-   * R4 双人审批：待审批列表（管理员审批页）
-   *
    * AW-2 second half: reading the queue is judged `read ApprovalQueue`. Approving / deciding /
    * retrying execution stay `manage all` below — an auditor reads the queue, it does not resolve it.
+   *
+   * R4 双人审批：待审批列表（管理员审批页）
    *
    * AW-2 续：读队列判 `read ApprovalQueue`。批准 / 裁决 / 重试执行仍是下面的 `manage all` ——
    * 审计读者**读队列**，不**处理队列**。
@@ -264,9 +264,9 @@ export class AiController {
   }
 
   /**
-   * R4 双人审批：已审批历史（管理员审批页）
-   *
    * Same read as `pending` — it is the queue's other half, so it shares `read ApprovalQueue`.
+   *
+   * R4 双人审批：已审批历史（管理员审批页）
    *
    * 与 `pending` 同属队列的读侧，故共用 `read ApprovalQueue`。
    */
@@ -297,14 +297,14 @@ export class AiController {
   }
 
   /**
+   * P2 retry entry for an approved-but-not-succeeded confirmation. Not audit-skipped (it re-runs a
+   * real business action) and not throttle-skipped (it can write).
+   *
    * P2：重试一条「已批准但未成功执行」的确认（管理员审批页）。
    *
    * 不加 `@SkipAudit()`：这是对真实业务动作的**再次执行**，必须留痕（tool_call 审计行由写管道自己落）。
    * 不加 `@SkipThrottle()`：这是能触发写操作的端点，走全局限流。
    * 拒绝原因由 service 给出：不存在 → 404；仍在执行 / 状态不允许 / 已成功 → 409。
-   *
-   * P2 retry entry for an approved-but-not-succeeded confirmation. Not audit-skipped (it re-runs a
-   * real business action) and not throttle-skipped (it can write).
    */
   @Post('confirmations/:token/retry-execution')
   @CheckPolicies((ability) => ability.can('manage', 'all'))
@@ -320,16 +320,16 @@ export class AiController {
   }
 
   /**
+   * Acknowledge a dispute raised by the declaration/holding disagreement: lifts the "unsettled" verdict
+   * while keeping the evidence as it is, recording who looked and when. 404 when the row is missing,
+   * 409 when there is no dispute to acknowledge.
+   *
    * ARC-6：**确认**一条「声明与持有不一致」的争议（管理台）。
    *
    * 争议标记此前**只写不清** ⇒ 一个「声明变少」的重试就能把组**永久**读成未完成。确认**解除「未了结」**
    * 而**证据原样保留**（另记确认人与时刻）—— 它不假装问题被修好（缺失成员按构造补不上），只记录「有人看过了」。
    *
    * 行不存在 → 404；该行**没有争议**（无从确认）→ 409。
-   *
-   * Acknowledge a dispute raised by the declaration/holding disagreement: lifts the "unsettled" verdict
-   * while keeping the evidence as it is, recording who looked and when. 404 when the row is missing,
-   * 409 when there is no dispute to acknowledge.
    */
   @Post('tool-effects/:id/acknowledge-dispute')
   @CheckPolicies((ability) => ability.can('manage', 'all'))
@@ -457,11 +457,11 @@ export class AiController {
   }
 
   /**
-   * HS-2 工具清单（管理台可见）：展示工具与权限元数据，便于审计/治理
-   *
    * AW-2 second half: judged `read ToolInventory` rather than `manage all` — an auditor has to read
    * what the agent can call. `manage all` implies `read`, so admins are unaffected and a plain user
    * still fails.
+   *
+   * HS-2 工具清单（管理台可见）：展示工具与权限元数据，便于审计/治理
    *
    * AW-2 续：判 `read ToolInventory` 而不是 `manage all` —— 审计读者要读得了「Agent 能调用什么」。
    * `manage all` 蕴含 `read`，故管理员不受影响、普通用户照旧过不去。
@@ -927,10 +927,10 @@ export class AiController {
   }
 
   /**
-   * D2-1d 治理策略（admin）：读当前策略（工具开关/确认/角色白名单/审计粒度），策略中心实时生效。
-   *
    * AW-2 second half: the read is judged `read GovernancePolicy`. The write below (`PUT`) and
    * `apply-preset` remain `manage all` — an auditor reviews the rule set, it does not rule.
+   *
+   * D2-1d 治理策略（admin）：读当前策略（工具开关/确认/角色白名单/审计粒度），策略中心实时生效。
    *
    * AW-2 续：读判 `read GovernancePolicy`。下面的写（`PUT`）与 `apply-preset` 仍是 `manage all` ——
    * 审计读者**复核**规则集，不**制定**规则集。

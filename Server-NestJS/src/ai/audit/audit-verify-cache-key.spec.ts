@@ -86,8 +86,8 @@ describe('AW-5: 审计链校验缓存键带数据库身份', () => {
     const b = await svcB.verifyChain(); // B 必须自算，不得读到 A 的结论
 
     expect(a.valid).toBe(false);
-    // ⚠ 旧实现（单一键 `audit:verify`）此处会拿到 A 缓存的 false —— 这正是本用例要拦住的红。
     // ⚠ Against the old key (a single `audit:verify`) this reads A's cached false — the red this test pins.
+    // ⚠ 旧实现（单一键 `audit:verify`）此处会拿到 A 缓存的 false —— 这正是本用例要拦住的红。
     expect(b.valid).toBe(true);
     expect(b.checked).toBe(2);
 

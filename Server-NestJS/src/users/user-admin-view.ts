@@ -58,9 +58,9 @@ export function sanitizeUserForAdmin(
     if (src[key] !== undefined) out[key] = src[key];
   }
   out.email = maskEmail(user.email);
-  // 与旧实现逐字一致：没有该列 ⇒ 不出现该键；有但为空 ⇒ 原样（null）；有值 ⇒ 掩码。
   // Byte-for-byte the old behaviour: absent stays absent, present-but-empty stays as it is, a
   // stored number is masked.
+  // 与旧实现逐字一致：没有该列 ⇒ 不出现该键；有但为空 ⇒ 原样（null）；有值 ⇒ 掩码。
   if (src.phone !== undefined) {
     out.phone = user.phone ? maskPhone(decryptPhone(user.phone)) : src.phone;
   }

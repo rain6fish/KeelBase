@@ -80,14 +80,14 @@ export class ToolGateService {
   }
 
   /**
+   * The decision itself lives in one place: `decideToolAccess`, the pure predicate shared with the
+   * exposure surface. This method only resolves the facts and maps a denial code back to the existing
+   * message, denial cause and refusal counter; decisions and audit behaviour are unchanged.
+   *
    * HS-2 + HS-9 工具执行前权限门控：按工具声明 + 治理策略检查调用资格。
    *
    * 判定本身只有一处 —— `decideToolAccess`（与可见面共用的纯函数）。本方法只负责解析事实、把拒绝码
    * 换回既有消息/拒绝原因/拒绝计数；放行与拒绝的语义、留痕口径均不变。
-   *
-   * The decision itself lives in one place: `decideToolAccess`, the pure predicate shared with the
-   * exposure surface. This method only resolves the facts and maps a denial code back to the existing
-   * message, denial cause and refusal counter; decisions and audit behaviour are unchanged.
    */
   async assertToolAllowed(
     toolName: string,

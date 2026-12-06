@@ -22,8 +22,8 @@ export type ShowcaseOutcome =
   | 'revoked';
 
 /**
- * 单步治理判定。**由服务端按真实逻辑计算**，前端只负责把它翻成双语标签。
  * Server-computed verdict. The client only maps it to a bilingual label.
+ * 单步治理判定。**由服务端按真实逻辑计算**，前端只负责把它翻成双语标签。
  */
 export type ShowcaseVerdict = 'info' | 'allow' | 'deny' | 'require' | 'block';
 

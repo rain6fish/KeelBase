@@ -758,12 +758,12 @@ beforeEach(installAiServiceTestbed);
       for await (const c of stream) chunks.push(c);
       expect(chunks[chunks.length - 1].type).toBe('done');
 
-      // 2026-10-28：拒绝的那一行**不再冒充失败** —— 它有自己的词（`declined`）。它同时带放行依据，
-      // 回答「凭什么允许它走到确认这一步」；A-8 已按**形状**判别（数组=拒绝理由 / 对象=放行快照），
-      // 故 isError 行上带放行快照不会被读成越权。
       // Since 2026-10-28 the declined row no longer passes for a failure — it has its own word. It also
       // carries the allow basis ("why was it allowed to reach the confirmation step"), which is safe
       // because A-8 now judges by shape.
+      // 2026-10-28：拒绝的那一行**不再冒充失败** —— 它有自己的词（`declined`）。它同时带放行依据，
+      // 回答「凭什么允许它走到确认这一步」；A-8 已按**形状**判别（数组=拒绝理由 / 对象=放行快照），
+      // 故 isError 行上带放行快照不会被读成越权。
       const declinedAudit = (mockAuditService.log as jest.Mock).mock.calls.find(
         (c: any[]) => c[0].action === 'tool_call' && c[0].detail?.startsWith('create_event'),
       );
@@ -1335,11 +1335,11 @@ beforeEach(installAiServiceTestbed);
     });
 
     /**
-     * Trust-grade errors：三类拒绝在**真实流式入口**上都要给出「为什么 + 怎么解决」，
-     * 且成功路径不带这些字段（避免噪音）。
-     *
      * Trust-grade errors: all three refusal classes must expose why + next step on the real stream
      * entry point, and the success path must not carry them.
+     *
+     * Trust-grade errors：三类拒绝在**真实流式入口**上都要给出「为什么 + 怎么解决」，
+     * 且成功路径不带这些字段（避免噪音）。
      */
     it('策略拒绝：tool_end 在 tool_start 之前也发出，并带 explanation（zh）', async () => {
       async function* mockWithTool() {

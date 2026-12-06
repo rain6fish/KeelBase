@@ -109,14 +109,14 @@ describe('MaintenanceTasksService', () => {
         { provide: OperationAuditService, useValue: { verifyChain: jest.fn().mockResolvedValue({ valid: true, checked: 0 }) } },
         // AW-16 F-64：占位窗口到期清扫；本文件只验「被调用」，清扫本身的判据由它的服务用例覆盖
         { provide: WriteClaimDecisionService, useValue: writeClaimDecision },
-        // F-79：同一轮的有界自动重问。判据（档位、上限、跳过）由 `target-status-reconcile.spec.ts` 与
-        // `claim-reconcile-schedule.spec.ts` 覆盖；本文件只验「清扫里真的去问了」。
         // The bounded automatic re-ask. Its criteria live in the two specs named above; here we only
         // pin that the sweep actually calls it.
+        // F-79：同一轮的有界自动重问。判据（档位、上限、跳过）由 `target-status-reconcile.spec.ts` 与
+        // `claim-reconcile-schedule.spec.ts` 覆盖；本文件只验「清扫里真的去问了」。
         { provide: AiToolEffectsService, useValue: toolEffects },
-        // 0-B：到期清理会调用它；本文件只验「被调用」，墓碑语义由 store 的用例覆盖
         // 0-B: the expiry sweep calls it; this file only pins the call, the tombstone semantics live
         // with the store's own spec.
+        // 0-B：到期清理会调用它；本文件只验「被调用」，墓碑语义由 store 的用例覆盖
         { provide: ToolResultBodyStore, useValue: { expireBefore: jest.fn().mockResolvedValue(0) } },
       ],
     }).compile();

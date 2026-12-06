@@ -474,10 +474,10 @@ export class ConfirmationStore {
       },
       { status: nextStatus, decidedAt: new Date() },
     );
-    // 离线裁决是安全热路径：这里**必须**拿到明确的「命中 0 行」才认幂等，
-    // 拿不到 affected 说明底层没给出可判定的结果 —— 宁可拒绝，也不误执行。
     // Zero rows has two causes (already non-pending / window passed before the sweep ran); they are
     // deliberately the same shape, and neither changes the row.
+    // 离线裁决是安全热路径：这里**必须**拿到明确的「命中 0 行」才认幂等，
+    // 拿不到 affected 说明底层没给出可判定的结果 —— 宁可拒绝，也不误执行。
     // 0 行有两种成因（行已非 pending / 窗口已过且清扫未跑），对外同形；两种都**不改状态**。
     if (!res || res.affected === undefined || res.affected === 0) {
       return { ok: false, reason: 'already_decided', status: row.status };

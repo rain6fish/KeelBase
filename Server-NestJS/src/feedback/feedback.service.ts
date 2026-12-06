@@ -35,8 +35,8 @@ export class FeedbackService {
     @Optional() @Inject(WebhookService) private readonly webhookPublisher?: WebhookPublisher,
   ) {}
 
-  // userId 用 number：webhook 投递按 user_id 列（int）限定租户；字符串 "1" 在 Postgres 上根本比不了。
   // userId is numeric because webhook delivery filters on the int user_id column.
+  // userId 用 number：webhook 投递按 user_id 列（int）限定租户；字符串 "1" 在 Postgres 上根本比不了。
   async submit(userId: number, input: FeedbackInput) {
     const admins = await this.usersRepo.find({ where: { role: UserRole.ADMIN } });
     const label = TYPE_LABEL[input.type];

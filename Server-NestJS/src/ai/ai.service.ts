@@ -503,11 +503,11 @@ export class AiService {
   }
 
   /**
-   * 即时确认窗口（秒）—— **单源**。run 聚合与逐条确认两处原本各读一次 Settings，
-   * 任一处口径变了窗口就会不一致；取不到（未注入 Settings）时退回 60s（与拆分前逐字一致）。
-   *
    * The confirmation window in seconds, read in one place. The run aggregation and the per-tool
    * confirmation path each used to read the setting for themselves.
+   *
+   * 即时确认窗口（秒）—— **单源**。run 聚合与逐条确认两处原本各读一次 Settings，
+   * 任一处口径变了窗口就会不一致；取不到（未注入 Settings）时退回 60s（与拆分前逐字一致）。
    */
   private async _confirmationTtlSeconds(): Promise<number> {
     if (!this.settingsService) return 60;
@@ -515,11 +515,11 @@ export class AiService {
   }
 
   /**
-   * 解析本轮会话：给定 id 但会话已不存在（如服务重启清空内存）时自动新建；其余错误（越权等）**照抛不吞**。
-   * 无 id 时直接新建。
-   *
    * Resolve the turn's conversation — the given id when it still exists, otherwise a fresh one.
    * Only a missing conversation triggers the create; any other failure (e.g. forbidden) is rethrown.
+   *
+   * 解析本轮会话：给定 id 但会话已不存在（如服务重启清空内存）时自动新建；其余错误（越权等）**照抛不吞**。
+   * 无 id 时直接新建。
    */
   private async _resolveConversation(
     userId: string,
@@ -548,14 +548,14 @@ export class AiService {
   }
 
   /**
+   * Collect the write tool calls that may be aggregated into a single run-level approval; `null` when
+   * fewer than two qualify. Every parse/registry failure just drops that tool from the aggregation.
+   *
    * 聚合本轮可并入 run 的「即时确认写工具」（docs/run-level-approval.spec.md §2）。
    *
    * 返回 `null` = 不构成 run（可聚合成员不足 2 条），调用方走逐条确认路径。
    * **任何解析 / 注册异常都只是让该工具退出聚合**（留给逐条路径如实报错）—— 绝不因预扫描中断整条 SSE 流。
    * R5、R4（异步审批）、已信任、无摘要、门控未过的成员一律不并入，各自走原路径。
-   *
-   * Collect the write tool calls that may be aggregated into a single run-level approval; `null` when
-   * fewer than two qualify. Every parse/registry failure just drops that tool from the aggregation.
    */
   /**
    * HS-6「本轮不再询问」的**作用域键**（ACT-3）：批准哪一次，就免确认哪一次。
@@ -1174,8 +1174,8 @@ export class AiService {
       // （docs/run-level-approval.spec.md §2：R5/R4/trusted/无摘要均不并入，各自走原路径；run 决策先于逐条 decision）
       let runState: { idxSet: Set<number>; outcome: 'approve' | 'decline' | 'timeout'; runId: string; audiences: Map<number, string> } | undefined;
       {
-        // 聚合交给 `_collectRunCandidates`（分析段）；这里只留「创建 run → 下发确认 → 等决策」的编排。
         // The aggregation is now `_collectRunCandidates`; this block keeps only the orchestration.
+        // 聚合交给 `_collectRunCandidates`（分析段）；这里只留「创建 run → 下发确认 → 等决策」的编排。
         const collected = await this._collectRunCandidates(userId, acc.toolCalls(), trustedScopes);
         if (collected) {
           const { aggregable, runRisk, ttlSeconds } = collected;
@@ -1249,9 +1249,9 @@ export class AiService {
       for (const tc of acc.toolCalls()) {
         let started = false;
         let pendingApproval = false; // R4 高影响动作（已提交审批）——通用 tool_call 审计不算失败
-        // 确认以「没有执行」收场：有人拒绝，或窗口到期无人裁决。两者都**不是失败** —— 一次都没跑。
         // The confirmation ended without an execution: a person declined it, or the window closed with
         // no decision. Neither is a failure — nothing ran.
+        // 确认以「没有执行」收场：有人拒绝，或窗口到期无人裁决。两者都**不是失败** —— 一次都没跑。
         let unconfirmed: 'declined' | 'timeout' | undefined;
         try {
           const parsed = JSON.parse(tc.args);
@@ -1366,11 +1366,11 @@ export class AiService {
                   conversationId,
                   confirmationAudience,
                   singleSummary,
-                  // P0-19 ⑧：把签发时点的依据一并停在确认行上 —— 承载它的审计行要等这次等待解决之后
-                  // 才写，而死在等待里的进程会把两者一起带走，那正是到期时无人答得出「凭什么放行」的原因。
                   // P0-19 ⑧: park the issue-time basis on the confirmation row too — the audit row that
                   // carries it is written only after this wait resolves, and a process that dies inside
                   // the wait takes both away. That is why expiry had no answer to "why was it allowed".
+                  // P0-19 ⑧：把签发时点的依据一并停在确认行上 —— 承载它的审计行要等这次等待解决之后
+                  // 才写，而死在等待里的进程会把两者一起带走，那正是到期时无人答得出「凭什么放行」的原因。
                   buildAllowSnapshot(tc.name, authz),
                 );
                 confirmationToken = token;
@@ -1457,9 +1457,9 @@ export class AiService {
                 },
               };
             } else {
-              // 没跑就是没跑：把「没有执行」这一事实交给审计行的词表，而不是让它冒充「失败」。
               // Nothing ran, so say so: hand the "never executed" fact to the row's vocabulary instead
               // of letting it pass for a failure.
+              // 没跑就是没跑：把「没有执行」这一事实交给审计行的词表，而不是让它冒充「失败」。
               unconfirmed = outcome === 'timeout' ? 'timeout' : 'declined';
               result = {
                 success: false,
@@ -1468,11 +1468,11 @@ export class AiService {
                     ? 'User did not respond in time'
                     : 'User declined the operation',
               };
-              // Trust-grade errors：超时也带「为什么 + 怎么解决」，与 403 / 策略拒绝共用
-              // `explanation` 形状。decline 是用户明确选择，不附指引。
-              //
               // A timeout carries the same `explanation` shape as a 403 / policy refusal. A decline is
               // an explicit user choice, so it gets no guidance.
+              //
+              // Trust-grade errors：超时也带「为什么 + 怎么解决」，与 403 / 策略拒绝共用
+              // `explanation` 形状。decline 是用户明确选择，不附指引。
               const timeoutExplanation =
                 outcome === 'timeout'
                   ? buildDenialExplanation(
@@ -1518,10 +1518,10 @@ export class AiService {
               },
             };
           }
-          // 一份渲染，两处消费：push 给模型的文本与留存面要的完整正文/截断标记。分开算两次会让
-          // 「是否截断」变成可能与模型实际所见相左的第二个判断。
           // One render, two consumers: the model-facing text and what retention needs (full body +
           // truncation flag). Computing twice would let "was truncated" disagree with what was sent.
+          // 一份渲染，两处消费：push 给模型的文本与留存面要的完整正文/截断标记。分开算两次会让
+          // 「是否截断」变成可能与模型实际所见相左的第二个判断。
           const rendered = this.presentation.renderToolResult(result);
           messages.push({
             role: 'tool',
@@ -1544,11 +1544,11 @@ export class AiService {
                 result,
                 // R4 待批不算失败（与下一分支的 errorMessage 同源）
                 pendingApproval,
-                // 「没有执行」的两种收场各有一个词：有人拒绝写 `declined`，窗口到期无人裁决写
-                // `not_executed`（契约 v1.15.0 才有的值）—— 见 tool-call-audit 的 `unconfirmed`。
                 // The two ways a call ends without running each have a word: a decline writes
                 // `declined`, a window that closed with no decision writes `not_executed` (a value the
                 // contract only gained in v1.15.0) — see `unconfirmed` in tool-call-audit.
+                // 「没有执行」的两种收场各有一个词：有人拒绝写 `declined`，窗口到期无人裁决写
+                // `not_executed`（契约 v1.15.0 才有的值）—— 见 tool-call-audit 的 `unconfirmed`。
                 unconfirmed,
                 // §internal.16 A-5 事件时点放行授权依据快照：**这道门放行了它**的行都写 —— 执行成功的、
                 // 被扣下等人的、以及**没发生的**（拒绝/超时）。这三种行回答的是同一个问题：「凭什么允许
@@ -1561,10 +1561,10 @@ export class AiService {
                     : undefined,
               }),
             );
-            // 0-B：留存这一行的结果正文（链外、脱敏、有期限）。审计粒度 off 时根本没有这一行，
-            // 也就不留存 —— 与「这个部署不记 AI 活动」的意图一致。
             // 0-B: retain this row's body (off-chain, masked, TTL'd). With audit granularity off
             // there is no row to anchor to, so nothing is retained — matching the deployment's intent.
+            // 0-B：留存这一行的结果正文（链外、脱敏、有期限）。审计粒度 off 时根本没有这一行，
+            // 也就不留存 —— 与「这个部署不记 AI 活动」的意图一致。
             await this.toolResultRetention?.capture({
               auditRowId: auditRow.id,
               conversationId,
@@ -1583,14 +1583,14 @@ export class AiService {
             }
           }
         } catch (err) {
-          // 已发出 tool_start 则补发失败的 tool_end，避免前端悬空"执行中"卡片。
-          // Trust-grade errors：**授权拒绝即使发生在 tool_start 之前**（策略 / R5 在门控段就拒）
-          // 也要发一条 tool_end —— 否则响应体里只有模型转述，客户端拿不到「为什么 + 怎么解决」。
-          //
           // Close a dangling "executing" card when tool_start was emitted. Trust-grade errors also emit
           // a tool_end when the refusal happened **before** tool_start (policy / R5 are decided in the
           // gate): otherwise the response body carries only the model's paraphrase, and a client cannot
           // read the why + next step.
+          //
+          // 已发出 tool_start 则补发失败的 tool_end，避免前端悬空"执行中"卡片。
+          // Trust-grade errors：**授权拒绝即使发生在 tool_start 之前**（策略 / R5 在门控段就拒）
+          // 也要发一条 tool_end —— 否则响应体里只有模型转述，客户端拿不到「为什么 + 怎么解决」。
           const denied =
             err instanceof AuthorizationDeniedError
               ? { reason: err.message, checks: err.reasons }
@@ -1787,8 +1787,8 @@ export class AiService {
             navigateTo = (resolvedResult.data as any).navigateTo;
           }
 
-          // 同流式路径：一份渲染供模型与留存两处使用。
           // Same as the streaming path: one render for both the model and retention.
+          // 同流式路径：一份渲染供模型与留存两处使用。
           const rendered = this.presentation.renderToolResult(resolvedResult);
 
           // 审计日志：工具调用（HS-9 粒度门控：tool 级在 off 时不记录）
@@ -1817,11 +1817,11 @@ export class AiService {
                 authorization: authz ? buildAllowSnapshot(tc.name, authz) : undefined,
               }),
             );
-            // 0-B：留存这一行的结果正文（链外、脱敏、有期限）。
             // 0-B: retain this row's body (off-chain, masked, TTL'd).
             // A call that never executed has no result to retain: this branch's "result" is a hint
             // for the model, not tool output. The audit row is still written in its existing shape,
             // but its body is not, under either retention scope.
+            // 0-B：留存这一行的结果正文（链外、脱敏、有期限）。
             //
             // 没有执行的调用没有结果可留存：这一支的「结果」只是给模型的提示，不是工具输出。审计行照写
             // （保持既有形状），但正文不落 —— 无论留存范围是 truncated 还是 all。
@@ -1855,11 +1855,11 @@ export class AiService {
             tool_call_id: tc.id,
           });
         } catch (err) {
-          // W5-⑦：非流式路径也透传结构化拒绝原因（此前只流式透传），让模型看到「为何阻止」。
-          // Trust-grade errors：同一份 `explanation` 也交给模型，使最终回答能说出「为什么 + 怎么解决」。
-          //
           // W5-⑦: the non-stream path passes structured deny reasons to the model. Trust-grade errors
           // also hand it the shared `explanation`, so the final reply can state why + the next step.
+          //
+          // W5-⑦：非流式路径也透传结构化拒绝原因（此前只流式透传），让模型看到「为何阻止」。
+          // Trust-grade errors：同一份 `explanation` 也交给模型，使最终回答能说出「为什么 + 怎么解决」。
           const denied = err instanceof AuthorizationDeniedError;
           const deniedMsg = denied ? err.message : `Failed to execute tool "${tc.name}"`;
           const explanation =

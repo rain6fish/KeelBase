@@ -417,10 +417,10 @@ export class KnowledgeService {
     return Array.from(byArticle.values())
       .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
       .slice(0, limit)
-      // 字段与全文路径同口径（整份实体的列，不只检索相关的那几列）；fileUrl 库里是裸引用，
-      // 出口现签（signFileUrl 复制对象，不回写）。
       // Same field set as the full-text path (the entity's columns, not just the search-relevant ones);
       // fileUrl is bare in the store and signed on the way out (signFileUrl copies, so no write-back).
+      // 字段与全文路径同口径（整份实体的列，不只检索相关的那几列）；fileUrl 库里是裸引用，
+      // 出口现签（signFileUrl 复制对象，不回写）。
       .map((r) =>
         this.signFileUrl({
           id: r.id,
@@ -479,8 +479,8 @@ export class KnowledgeService {
       order: { updatedAt: 'DESC' },
       take: limit,
     });
-    // 该路径返回的是库中实体（带裸 fileUrl），与向量路径一样出库即重签。
     // This path returns stored entities (carrying the bare fileUrl); sign on the way out, as the vector path.
+    // 该路径返回的是库中实体（带裸 fileUrl），与向量路径一样出库即重签。
     return rows.map((a) => this.signFileUrl(a));
   }
 }
