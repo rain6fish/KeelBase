@@ -518,9 +518,12 @@ export class ToolExecutionService {
     }
   }
 
-  /** HS-10：工具是否由外部 MCP provider 提供（影响预览与执行路径共用同一判据，防两处漂移）。
-   *  Whether the tool is served by an external MCP provider — the impact preview and the execution
-   *  path must use one predicate, or the card and the registered row would disagree. */
+  /**
+   * Whether the tool is served by an external MCP provider — the impact preview and the execution
+   * path must use one predicate, or the card and the registered row would disagree.
+   *
+   * HS-10：工具是否由外部 MCP provider 提供（影响预览与执行路径共用同一判据，防两处漂移）。
+   */
   isExternalTool(toolName: string): boolean {
     return this.externalTools.current?.isExternal(toolName) ?? false;
   }

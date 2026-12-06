@@ -1249,6 +1249,7 @@ export class AiService {
       for (const tc of acc.toolCalls()) {
         let started = false;
         let pendingApproval = false; // R4 高影响动作（已提交审批）——通用 tool_call 审计不算失败
+
         // The confirmation ended without an execution: a person declined it, or the window closed with
         // no decision. Neither is a failure — nothing ran.
         // 确认以「没有执行」收场：有人拒绝，或窗口到期无人裁决。两者都**不是失败** —— 一次都没跑。

@@ -72,9 +72,12 @@ export function parseCookieHeader(
   return undefined;
 }
 
-/** 读取已有访客标识（cookie 优先，`X-Guest-Id` 兜底）；无 / 不可落库则 undefined。
- *  Read the visitor id already on the request (cookie first, `X-Guest-Id` as fallback);
- *  undefined when absent or unusable (see {@link GUEST_ID_MAX_LENGTH}). */
+/**
+ * Read the visitor id already on the request (cookie first, `X-Guest-Id` as fallback);
+ * undefined when absent or unusable (see {@link GUEST_ID_MAX_LENGTH}).
+ *
+ * 读取已有访客标识（cookie 优先，`X-Guest-Id` 兜底）；无 / 不可落库则 undefined。
+ */
 export function readGuestId(req: Pick<Request, 'headers'>): string | undefined {
   const fromCookie = normalizeGuestId(parseCookieHeader(req.headers.cookie));
   if (fromCookie) return fromCookie;

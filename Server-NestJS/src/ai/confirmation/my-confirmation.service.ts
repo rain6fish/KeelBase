@@ -43,8 +43,11 @@ export interface MyConfirmationItem {
   createdAt: string;
   decidedAt: string | null;
   expiresAt?: string;
-  /** P2 执行轴：非 approved 行为 null（本人批复的写同样可能「批准了但没跑成」）。
-   *  P2 execution axis; null unless approved. 见 wire my-confirmation-item v2。 */
+  /**
+   * P2 execution axis; null unless approved. See wire my-confirmation-item v2.
+   *
+   * P2 执行轴：非 approved 行为 null（本人批复的写同样可能「批准了但没跑成」）。见 wire my-confirmation-item v2。
+   */
   executionState: ExecutionState | null;
   executedAt: string | null;
   executionError: string | null;
