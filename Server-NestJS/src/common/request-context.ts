@@ -31,8 +31,11 @@ export interface RequestContext {
  *  不该在不同表里有不同的宽度。**超长判无效、不截断** —— 截断会把两个客户端折成同一个 id。 */
 const DEVICE_ID_MAX_LENGTH = 64;
 
-/** 读取客户端设备标识（`X-Device-Id` 头）；缺失 / 空 / 超列宽 → undefined。
- *  Read the client's device id; undefined when absent or unusable (see {@link DEVICE_ID_MAX_LENGTH}). */
+/**
+ * Read the client's device id; undefined when absent or unusable (see {@link DEVICE_ID_MAX_LENGTH}).
+ *
+ * 读取客户端设备标识（`X-Device-Id` 头）；缺失 / 空 / 超列宽 → undefined。
+ */
 export function readDeviceId(req: Pick<Request, 'headers'>): string | undefined {
   const header = req.headers['x-device-id'];
   const value = Array.isArray(header) ? header[0] : header;
