@@ -309,11 +309,13 @@ console.log(`证据包：${fileArg}`);
  * the next evidence-root version. `/6` adds a required `targetStatusReadings` section to the signed
  * canonical; `/3` and `/4` keep their historical bytes.
  *
- * 格式号是**共用**的：`/1` `/2` `/5` 是证据包，`/3` `/4` `/6` 是证据根。`/5` 是下一个包版本
- * （不是 `/3` —— 那个号属于证据根），`/6` 是下一个证据根版本。`/6` 在签名 canonical 里加入必填的
- * `targetStatusReadings` 段；`/3` 与 `/4` 保持其历史字节不变。
+ * 格式号是**共用**的：`/1` `/2` `/5` `/8` 是证据包，`/3` `/4` `/6` `/7` 是证据根。`/5` 是下一个包版本
+ * （不是 `/3` —— 那个号属于证据根），`/6` 是下一个证据根版本，`/7` 证据根另带入签的 `revokeState`，
+ * `/8` 证据包在释放条目上另带入签的 R-15 陈述。`/3`–`/6` 保持其历史字节不变。
  */
-const isV6 = ev.format === 'keelbase-audit-evidence/6';
+const isV7 = ev.format === 'keelbase-audit-evidence/7';
+/** `/7` is the `/6` shape plus the signed `revokeState`, so it carries `targetStatusReadings` too. */
+const isV6 = isV7 || ev.format === 'keelbase-audit-evidence/6';
 const isV4 = isV6 || ev.format === 'keelbase-audit-evidence/4';
 /** 证据根形状：/3 /4 /6 **同形**，/4 与 /6 各多一个必填段（coverage / targetStatusReadings）。
  *  Evidence-root shape: `/3` `/4` `/6` are the same shape; `/4` and `/6` each add a required section. */
@@ -326,6 +328,8 @@ if (
     'keelbase-audit-evidence/4',
     'keelbase-audit-evidence/5',
     'keelbase-audit-evidence/6',
+    'keelbase-audit-evidence/7',
+    'keelbase-audit-evidence/8',
   ].includes(ev.format)
 ) {
   ok('格式版本', ev.format);
@@ -352,6 +356,32 @@ if (isV4) {
       bad('coverage.gaps 每条都有 id', '有条目缺 id（消费方无从取词条）');
     } else {
       bad('coverage.gaps 是数组', String(typeof c.gaps));
+    }
+  }
+}
+
+// `/7` exists to carry the revoke state: without it the section is not that format. This is the
+// divide between «no revocation by us» (`revokeStatus: null`) and «this format does not say»
+// (`revoke-status-not-carried`), so a package that lost the section must fail here instead of
+// quietly deriving the honest «not carried».
+//
+// `/7` 的存在理由就是携带撤销态：缺了它就不是那一档。这一道分开「我方没有撤销过」（`revokeStatus: null`）
+// 与「这个格式不说」（`revoke-status-not-carried`）—— 所以少了这一段必须在**这里**失败，而不是悄悄退回
+// 那句诚实的「格式没带」。
+if (isV7) {
+  const r = ev.revokeState;
+  if (!r || typeof r !== 'object') {
+    bad('revokeState 段（/7 必填）', '缺失或不是对象');
+  } else {
+    ok(
+      'revokeState 段（/7 必填）',
+      `revokeStatus=${String(r.revokeStatus)} · targetSoftDeleted=${String(r.targetSoftDeleted)} · observedAt=${r.observedAt ?? '(缺失)'}`,
+    );
+    if (!['revoked', 'compensating', 'revoke_failed', null].includes(r.revokeStatus)) {
+      bad('revokeState.revokeStatus 取值合法', String(r.revokeStatus));
+    }
+    if (!(r.targetSoftDeleted === true || r.targetSoftDeleted === false || r.targetSoftDeleted === null)) {
+      bad('revokeState.targetSoftDeleted 为 true/false/null', String(r.targetSoftDeleted));
     }
   }
 }
@@ -493,6 +523,9 @@ else {
     root: ev.root,
     ...(isV4 ? { coverage: ev.coverage } : {}),
     ...(isV6 ? { targetStatusReadings: ev.targetStatusReadings } : {}),
+    // `/7`: the revoke state is signed like the sections above — flipping it must break the signature.
+    // `/7`：撤销态与上面各段一样入签 —— 改它必须破签。
+    ...(isV7 ? { revokeState: ev.revokeState } : {}),
     exportedAt: ev.exportedAt,
     ...(ev.summary ? { summary: ev.summary } : {}),
     ...(ev.replay ? { replay: ev.replay } : {}),
@@ -519,12 +552,19 @@ else {
 // 格式离线证不了的那个事件：副作用段不携带撤销态，推导说 `revoke-status-not-carried`，而不是声称
 //「我方从未撤销」。它只被陈述，不并入 PASS/FAIL：包里没有第二个来源可供对照。
 let eventProvenance = null;
-if (ev.format === 'keelbase-audit-evidence/6') {
+if (ev.format === 'keelbase-audit-evidence/6' || isV7) {
   const triple = deriveEvidenceRootEvents(ev);
   eventProvenance = { evidenceRoot: triple };
-  console.log('\n═══ R-12 事件三元组（由入签 targetStatusReadings 离线推出）═══');
+  console.log(
+    isV7
+      ? '\n═══ R-12 事件三元组（由入签 targetStatusReadings + revokeState 离线推出）═══'
+      : '\n═══ R-12 事件三元组（由入签 targetStatusReadings 离线推出）═══',
+  );
   console.log(`  ${describeEvents(triple)}`);
-} else if (ev.format === 'keelbase-audit-evidence/5' && Array.isArray(ev.releaseReadings)) {
+} else if (
+  (ev.format === 'keelbase-audit-evidence/5' || ev.format === 'keelbase-audit-evidence/8') &&
+  Array.isArray(ev.releaseReadings)
+) {
   const entries = ev.releaseReadings.map((entry) => ({
     auditRowId: entry.auditRowId,
     ...deriveReleaseEntryEvents(entry),

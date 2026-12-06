@@ -35,11 +35,21 @@ import {
   parseReleaseReadings,
   type ReleaseReading,
 } from '../../governance-core/release-readings';
+import type {
+  ReadingApplicability,
+  ReadingWarrant,
+} from '../../governance-core/reading-warrant';
+// v1.25.0 `/7`: the live target signal comes from the same revoker the list face reads.
+// v1.25.0 `/7`：目标当下的信号读自列表读面用的同一个撤销器。
+import {
+  SIDE_EFFECT_REVOKER,
+  type SideEffectRevoker,
+} from './side-effect-revoker';
 import {
   targetStatusBasisView,
   type TargetStatusLookupBasisView,
 } from '../../governance-core/target-status';
-import { ExplanationState, explainState, releaseRowState } from './audit-explanation-state';
+import { ExplanationState, explainState, releaseRowState, settleRowState } from './audit-explanation-state';
 import { AuditChainService, ChainVerification } from '../../common/audit-chain/audit-chain.service';
 import { CacheService } from '../../common/cache/cache.service';
 import type { AuthorizationExplainerService } from '../../ai/authorization-explainer.service';
@@ -152,11 +162,13 @@ export interface ActionReportExport {
   /** 生成的工具（AUDIT_HMAC_KEY 或 ENCRYPTION_KEY，非空时） */
   generator: string;
   /**
-   * A2: the evidence-package format version (`keelbase-audit-evidence/5` — the A-6 compliance
-   * section plus the signed `releaseReadings` section; `/1`–`/4` are historical).
+   * A2: the evidence-package format version (`keelbase-audit-evidence/8` — the A-6 compliance
+   * section, the signed `releaseReadings` section, and since `/8` each release entry's frozen
+   * `warrant` / `applicability` / `resolvedAt`; `/1`–`/5` are historical).
    *
-   * A2：证据包格式版本（`keelbase-audit-evidence/5` —— A-6 的 compliance 段 + 入签的
-   * `releaseReadings` 段；`/1`–`/4` 为历史版本）。
+   * A2：证据包格式版本（`keelbase-audit-evidence/8` —— A-6 的 compliance 段 + 入签的
+   * `releaseReadings` 段，且自 `/8` 起每个释放条目另带冻结的 `warrant` / `applicability` /
+   * `resolvedAt`；`/1`–`/5` 为历史版本）。
    */
   format: string;
   /** ActionReport 全量（含 hashChain verify） */
@@ -205,16 +217,29 @@ export interface ActionReportExport {
     latest: TargetStatusLookupBasisView | null;
     /** The copied readings, newest first; `null` when the column was present but unreadable. */
     readings: ReleaseReading[] | null;
+    /**
+     * R-15, signed since `/8`: what the deciding reading supports, frozen at decision time. `null`
+     * says «this row records no statement» (a manual release, or a row older than R-15) — never «no
+     * such fact». `dedupState` travels inside each verdict, as the frozen column writes it.
+     *
+     * R-15，自 `/8` 起入签：决定所依据的读数支持什么，在决定时冻结。`null` 表示「本行未记录陈述」
+     * （人工释放，或早于 R-15 的行），绝不是「没有这件事」。`dedupState` 随各判决走，与冻结列的写法一致。
+     */
+    warrant: ReadingWarrant | null;
+    /** R-15: the scope the deciding reading holds under. / 决定读数的适用范围。 */
+    applicability: ReadingApplicability | null;
+    /** R-15: when the frozen destination was resolved (ISO 8601). / 冻结目的地的解析时刻。 */
+    resolvedAt: string | null;
   }>;
   /** 证据包签名（§3 / §11）：{hmac=HMAC-SHA256 应用内快验, sm2=非对称第三方独立验签}；未配任何密钥时为 null */
   signature: EvidenceSignature | null;
 }
 
 /**
- * ① Evidence root (§internal.17 ①, current `keelbase-audit-evidence/6`): the cross-chain evidence
+ * ① Evidence root (§internal.17 ①, current `keelbase-audit-evidence/7`): the cross-chain evidence
  * root of one Business Action (AUDIT-ID), verified as a whole package offline.
  *
- * ① 证据根（§internal.17 ①，当前 `keelbase-audit-evidence/6`）：单条 Business Action 跨链证据根
+ * ① 证据根（§internal.17 ①，当前 `keelbase-audit-evidence/7`）：单条 Business Action 跨链证据根
  * （AUDIT-ID），离线整包验。
  */
 export interface EvidenceRootExport {
@@ -266,6 +291,29 @@ export interface EvidenceRootExport {
     basis: TargetStatusLookupBasisView;
     lookedUpBy: string;
   }> | null;
+  /**
+   * v1.25.0 `/7`: the side-effect row's revoke state and the live target signal, as signed bytes — so
+   * `reversed` is derivable offline instead of defaulting to `unknown`.
+   *
+   * `revokeStatus` mirrors `ai_tool_side_effects.revoke_status`; `null` means «no revocation by us»,
+   * never «still in force». `targetSoftDeleted` is the live signal (`null` = could not be read), so
+   * `revoked` + `false` is `reversal_undone`. `observedAt` says when the state was read. It is a
+   * separate section, not fields on `effect`: the `effect` projection is the side-effect anchor's
+   * digest input, and adding fields there would silently re-anchor every existing package.
+   *
+   * v1.25.0 `/7`：副作用行的撤销态与目标当下的信号，作为入签字节 —— 于是 `reversed` 可离线推出，
+   * 而不再默认 `unknown`。
+   *
+   * `revokeStatus` 镜像 `ai_tool_side_effects.revoke_status`；`null` 表示「我方没有撤销过」，绝不是
+   * 「仍然有效」。`targetSoftDeleted` 是目标当下的信号（`null` = 读不出），故 `revoked` + `false` 是
+   * `reversal_undone`。`observedAt` 说明这份状态读于何时。它是**独立段**，不加在 `effect` 上：`effect`
+   * 投影是副作用锚的摘要输入，给那里加字段会悄悄给每一个既有包换锚。
+   */
+  revokeState: {
+    revokeStatus: RevokeStatus | null;
+    targetSoftDeleted: boolean | null;
+    observedAt: string;
+  };
   root: {
     algorithm: string;
     anchors: Array<{ kind: string; rowId: number; hash: string }>;
@@ -385,6 +433,17 @@ export class AuditEvidenceService {
     @Optional()
     @InjectRepository(TargetStatusLookupRow)
     private readonly lookupsRepo?: Repository<TargetStatusLookupRow>,
+    /**
+     * v1.25.0 `/7`: the live target signal (soft-delete) for the signed `revokeState` section. It is
+     * the same revoker the list face reads through, so the package and the screen cannot disagree
+     * about whether the target is in the recycle bin. Optional like the neighbours: absent, the
+     * section says `targetSoftDeleted: null` («could not be read») rather than inventing `false`.
+     *
+     * v1.25.0 `/7`：供入签 `revokeState` 段使用的目标当下信号（软删）。读的是列表读面经手的同一个
+     * 撤销器，故包与屏幕不会对「目标是否在回收站」各说各的。与邻居一样可选：缺席时段里写
+     * `targetSoftDeleted: null`（「读不出」），而不是编一个 `false`。
+     */
+    @Optional() @Inject(SIDE_EFFECT_REVOKER) private readonly revoker?: SideEffectRevoker,
   ) {}
 
   /**
@@ -704,6 +763,14 @@ export class AuditEvidenceService {
           askUnrecorded: parsed ? parsed.askUnrecorded : null,
           latest: parsed ? parsed.latest : null,
           readings: parsed ? parsed.readings : null,
+          // R-15 signed since `/8`: the decision's frozen statement, projected from the same parsed
+          // column. `null` = this row records no statement (manual release / pre-R-15), never «no
+          // such fact»; the parser drops a malformed statement rather than echoing it.
+          // 自 `/8` 起入签的 R-15 陈述：取自同一份解析结果。`null` = 本行没有记录陈述（人工释放 /
+          // 早于 R-15），不是「没有这件事」；畸形陈述被解析器丢弃，不回显。
+          warrant: parsed?.warrant ?? null,
+          applicability: parsed?.applicability ?? null,
+          resolvedAt: parsed?.resolvedAt ?? null,
         };
       });
     const canonical = JSON.stringify({
@@ -724,10 +791,12 @@ export class AuditEvidenceService {
     return {
       exportedAt,
       generator: 'keelbase-audit-export',
-      // The format namespace is shared with the evidence root, where `/3` and `/4` are already
-      // taken. The next package version is therefore `/5`, not `/3`.
-      // 格式号与证据根共用，而 `/3` `/4` 已被证据根占用；故下一个包版本是 `/5`，不是 `/3`。
-      format: 'keelbase-audit-evidence/5',
+      // `/8` = the `/5` shape whose release entries also carry the frozen `warrant` /
+      // `applicability` / `resolvedAt` (R-15). The format namespace is shared with the evidence
+      // root, where `/7` is taken by the revoke-state root; `/1`–`/5` keep their historical bytes.
+      // `/8` = `/5` 形状，释放条目另带冻结的 `warrant` / `applicability` / `resolvedAt`（R-15）。
+      // 格式号与证据根共用，`/7` 已给带撤销态的证据根；`/1`–`/5` 保持其历史字节。
+      format: 'keelbase-audit-evidence/8',
       report,
       compliance,
       chain,
@@ -738,14 +807,14 @@ export class AuditEvidenceService {
 
   /**
    * ① Evidence root (§internal.17 ①, docs/evidence-root.spec.md): one Business Action
-   * (resultType:resultId) → `keelbase-audit-evidence/6`, the cross-chain evidence root — the
+   * (resultType:resultId) → `keelbase-audit-evidence/7`, the cross-chain evidence root — the
    * authorization snapshot (with policy.revision) + Decision Evidence + AI audit chain rows + the
    * side-effect row + operation_audit chain rows + the cross-chain root anchors.
    * Authorization: the owner (effect.userId === viewer) or an administrator; no side effect → 404,
    * neither owner nor admin → 403.
    *
    * ① 证据根（§internal.17 ①，docs/evidence-root.spec.md）：单条 Business Action（resultType:resultId）→
-   * `keelbase-audit-evidence/6` 跨链证据根 —— 授权快照(含 policy.revision) + Decision Evidence +
+   * `keelbase-audit-evidence/7` 跨链证据根 —— 授权快照(含 policy.revision) + Decision Evidence +
    * AI 审计链行 + 副作用行 + operation_audit 链行 + 跨链根锚。
    * 鉴权：本人（effect.userId===viewer）或管理员；无副作用 404、非本人非 admin 403。
    */
@@ -838,6 +907,21 @@ export class AuditEvidenceService {
           lookedUpBy: r.lookedUpBy,
         }))
       : null;
+
+    // v1.25.0 `/7`: the revoke state, as signed bytes. `revokeStatus` is the row's own column;
+    // `null` means «no revocation by us», never «still in force». `targetSoftDeleted` is the live
+    // signal the list face also reads — `null` when this assembly has no revoker (cannot establish),
+    // never a fabricated `false`. A read failure is the same honest `null`.
+    //
+    // v1.25.0 `/7`：撤销态，作为入签字节。`revokeStatus` 是本行自己的列；`null` 表示「我方没有撤销
+    // 过」，绝不是「仍然有效」。`targetSoftDeleted` 是列表读面也读的当下信号 —— 本装配没有撤销器时为
+    // `null`（无法确证），绝不编 `false`。读取失败同样是诚实的 `null`。
+    const targetSoftDeleted = await this._targetSoftDeleted(effect.resultType, effect.resultId);
+    const revokeState: EvidenceRootExport['revokeState'] = {
+      revokeStatus: effect.revokeStatus ?? null,
+      targetSoftDeleted,
+      observedAt: exportedAt,
+    };
 
     const aiChain: EvidenceChainRow[] = convRows.map((row, i) => ({
       seq: i + 1,
@@ -1001,6 +1085,11 @@ export class AuditEvidenceService {
       // signature. Its source is still an off-chain table; this copy is now attested.
       // 自 `/6` 起入签：本段在 canonical 里，故种类被改动会破签。来源仍是链外表；这份拷贝现在被签名背书。
       targetStatusReadings,
+      // v1.25.0 `/7`: the revoke state is inside the canonical for the same reason — flipping it
+      // must break the signature, or `reversed` would rest on bytes nobody signed.
+      // v1.25.0 `/7`：撤销态出于同一理由进 canonical —— 改它必须破签，否则 `reversed` 就立在没有
+      // 人签过的字节上。
+      revokeState,
       exportedAt,
     };
     if (summary) canonicalObj.summary = summary;
@@ -1010,11 +1099,11 @@ export class AuditEvidenceService {
     return {
       exportedAt,
       generator: 'keelbase-audit-export',
-      // `/6` = the `/4` shape + a signed `targetStatusReadings` section. The shared namespace's
-      // `/5` is the action-report package, so the evidence root's next version is `/6`.
-      // `/6` = `/4` 形状 + 入签的 `targetStatusReadings` 段。共用命名空间里的 `/5` 是 Action Report
-      // 证据包，故证据根的下一个版本是 `/6`。
-      format: 'keelbase-audit-evidence/6',
+      // `/7` = the `/6` shape + a signed `revokeState` section. The shared namespace's `/5` and
+      // `/8` are the action-report packages, so the evidence root's next version is `/7`.
+      // `/7` = `/6` 形状 + 入签的 `revokeState` 段。共用命名空间里的 `/5` 与 `/8` 是 Action Report
+      // 证据包，故证据根的下一个版本是 `/7`。
+      format: 'keelbase-audit-evidence/7',
       coverage,
       action,
       authorization: identity?.authorization ?? null,
@@ -1026,6 +1115,9 @@ export class AuditEvidenceService {
       // 自 `/6` 起入签：本段在 `canonicalObj` **里面**。来源仍是链外表；这份拷贝像 `coverage` 一样
       // 被证据包签名背书。
       targetStatusReadings,
+      // v1.25.0 `/7`: signed inside the canonical, like `targetStatusReadings`.
+      // v1.25.0 `/7`：与 `targetStatusReadings` 一样在 canonical 内入签。
+      revokeState,
       root,
       summary,
       replay,
@@ -1055,6 +1147,24 @@ export class AuditEvidenceService {
    * 而它与那份已经漂移 —— 它有 `pm_project` 而那份没有。现与 operation-audit / business-event /
    * business-history 四处同源。
    */
+  /**
+   * v1.25.0 `/7`: the live soft-delete signal of the packaged effect's target. Read through the same
+   * revoker the list face uses, so the two cannot answer differently. `null` = could not be read
+   * (no revoker in this assembly, or the read failed) — never a fabricated `false`.
+   *
+   * v1.25.0 `/7`：被打包副作用的目标当下软删信号。读的是列表读面所用的同一个撤销器，故两者不会
+   * 各答一套。`null` = 读不出（本装配没有撤销器，或读取失败）—— 绝不编 `false`。
+   */
+  private async _targetSoftDeleted(resultType: string, resultId: number): Promise<boolean | null> {
+    if (!this.revoker) return null;
+    try {
+      const target = await this.revoker.describeTarget(resultType, resultId);
+      return target ? target.deletedAt != null : null;
+    } catch {
+      return null;
+    }
+  }
+
   private _evidenceRootRestPaths(resultType: string): string[] | null {
     const rest = pathsForResultType(resultType);
     return rest.length ? [...rest, '/ai/tool-effects/compensate'] : null;
@@ -1193,6 +1303,7 @@ export class AuditEvidenceService {
       summary,
       conversation: convRows,
       state:
+        settleRowState(row) ??
         releaseRowState(row) ??
         explainState({
           outcome: row.outcome,

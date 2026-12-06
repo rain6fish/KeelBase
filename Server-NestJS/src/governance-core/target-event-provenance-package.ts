@@ -88,11 +88,12 @@ export interface EvidenceRootEventInput {
   /** `action.effectId` / `effect.id`, carried as the source of `reversed` when it is provable. */
   effectId?: number | null;
   /**
-   * Not carried by `/1`–`/6`. Omit it to get the honest `revoke-status-not-carried`; a future format
-   * that carries the revoke state passes it and gets `reversed` derived the same way the live faces do.
+   * Not carried by `/1`–`/6`. `/7` carries it in its signed `revokeState` section — pass those two
+   * values through and `reversed` is derived the same way the live faces do it. Omit it for older
+   * formats to get the honest `revoke-status-not-carried`.
    *
-   * `/1`–`/6` 不携带。省略即得到诚实的 `revoke-status-not-carried`；未来携带撤销态的格式传它进来，
-   * 撤销就与活动读面同一口径推出。
+   * `/1`–`/6` 不携带。`/7` 把它放在入签的 `revokeState` 段里 —— 把这两个值传进来，撤销就与活动读面
+   * 同一口径推出。旧格式省略它，得到的便是诚实的 `revoke-status-not-carried`。
    */
   revokeStatus?: RevokeStatus | null;
   targetSoftDeleted?: boolean | null;

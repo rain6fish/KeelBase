@@ -45,6 +45,11 @@ const ACTION_LABELS: Record<string, AiActionLabel> = {
   // AW-16 F-63：人关闭了一份卡住的写占位。这一行记录的是**决定**、不是结果 —— 结论仍未知，
   // 故标签说「release」而不是「revoke」。
   claim_release: { key: 'ai.claimRelease', fallback: 'AI · Release write claim' },
+  // v1.25.0: the other ending — the target answered executed, so the hold settled rather than being
+  // released. Distinct label, because the two must not read alike in the audit list.
+  // v1.25.0：相反的结局 —— 目标答了 executed，占位落定而非被释放。标签分开，因为两者在审计列表里
+  // 不能读起来一样。
+  claim_settle: { key: 'ai.claimSettle', fallback: 'AI · Settle write claim' },
 };
 
 /**

@@ -1894,6 +1894,7 @@ const zh = {
     'ai.effectRevoke': 'AI · 撤销副作用',
     'ai.auditReview': '审计 · 复核回执',
     'ai.claimRelease': 'AI · 释放写占位（结论未知）',
+    'ai.claimSettle': 'AI · 落定写占位',
     'ai.tool.createFollowupTask': '创建跟进任务',
     'ai.tool.createEvent': '创建事件',
     'ai.tool.createTodo': '创建待办',

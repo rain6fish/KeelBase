@@ -131,6 +131,41 @@ describe('AuditAnswersService', () => {
     expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
 
+  it('a claim_settle row names the settle, never a release, and carries no reading kind', async () => {
+    // v1.25.0: the other ending of the same act. It must not be read as a release — the release cell
+    // reads the kind from `releaseLookups`, which a settle row never carries. A settle records that
+    // the target answered executed, so its Result is «Executed»; a **refused** settle left the hold
+    // claimed, so its Result stays unknown — never the same word.
+    // v1.25.0：同一次动作的相反结局。它不得被读成释放 —— 释放结果格从 `releaseLookups` 读种类，
+    // 而落定行从不带那一列。落定记录目标答了 executed，故结果为「Executed」；**被拒**的落定占位仍是
+    // claimed，结果保持未知 —— 两者绝不同词。
+    const { service } = build([
+      {
+        id: 41,
+        action: 'claim_settle',
+        tool: 'create_event',
+        outcome: null,
+        username: 'admin',
+        detail: 'settle write claim #5 (create_event, as user 1) → settled; origin: …',
+      },
+      {
+        id: 42,
+        action: 'claim_settle',
+        tool: 'create_event',
+        outcome: null,
+        username: 'admin',
+        detail: 'settle refused (not_applicable): write claim #6 … stays claimed',
+      },
+    ]);
+
+    const matrix = await service.export({ limit: 500 }, undefined, reader);
+
+    expect(matrix.rows[0].slice(1, 3)).toEqual(['Write-hold settle', 'Executed']);
+    expect(matrix.rows[1].slice(1, 3)).toEqual(['Write-hold settle', 'Result unknown']);
+    expect(matrix.rows[0][5]).toBe('admin (directly)');
+    expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
+  });
+
   /**
    * R-8, the consistency half: one sweep writes both rows, so a reader must not get two different
    * initiators for the same automated act. The expiry row keeps the operator's name and id (scope

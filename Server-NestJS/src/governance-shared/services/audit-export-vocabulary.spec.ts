@@ -68,6 +68,9 @@ describe('audit export vocabulary', () => {
     // 行带 `tool` 是为筛选；动作列回答的是「发生了什么」。释放不是一次 `create_event`，撤销也不是
     // 它所撤销的那件事。
     expect(productActionLabel('create_event', 'claim_release')).toBe('Write-hold release');
+    // v1.25.0: the opposite ending, named as such — a settle must not read as a release.
+    // v1.25.0：相反的结局，如实点名 —— 落定不得读成释放。
+    expect(productActionLabel('create_event', 'claim_settle')).toBe('Write-hold settle');
     expect(productActionLabel('create_event', 'effect_revoke')).toBe('Undo of an AI write');
     expect(productActionLabel('create_event', 'audit_review')).toBe('Audit review receipt');
     // R-8 / F-146: an approval is a decision about `create_event`, not that tool being run — with

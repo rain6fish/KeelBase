@@ -134,10 +134,10 @@ describe('证据根契约（KB-3，当前 /6）', () => {
       .set(authHeader(token))
       .expect(expectedStatus);
 
-  it('① 本人导出 /6：action/root.anchors 结构 + 真实三源锚齐 + coverage 段 + root.digest 可离线复算（PASS）', async () => {
+  it('① 本人导出 /7：action/root.anchors 结构 + 真实三源锚齐 + coverage 段 + root.digest 可离线复算（PASS）', async () => {
     const res = await exportRoot(userA.accessToken, 200);
     const pkg = res.body.data as any;
-    expect(pkg.format).toBe('keelbase-audit-evidence/6');
+    expect(pkg.format).toBe('keelbase-audit-evidence/7');
     // AW-3：/4 不允许有这句空口 —— 一份包必须交代它读了什么、看不了什么。
     expect(pkg.coverage).toBeDefined();
     expect(['complete', 'partial', 'unknown']).toContain(pkg.coverage.verdict);
@@ -145,6 +145,13 @@ describe('证据根契约（KB-3，当前 /6）', () => {
     expect(pkg.action.id).toBe(`crm_task:${taskId}`);
     expect(pkg.action.effectId).toBeDefined();
     expect(pkg.exportedAt).toBeDefined();
+    // v1.25.0 `/7`: the revoke state is carried and read live — the task exists and is not soft-deleted.
+    // v1.25.0 `/7`：撤销态随包带走、且是现读的 —— 任务存在且未被软删。
+    expect(pkg.revokeState).toEqual({
+      revokeStatus: null,
+      targetSoftDeleted: false,
+      observedAt: pkg.exportedAt,
+    });
     const anchors = pkg.root?.anchors ?? [];
     expect(anchors.length).toBeGreaterThan(0);
     anchors.forEach((a: { hash: string }) => expect(a.hash).toMatch(/^[0-9a-f]{64}$/));
@@ -367,8 +374,9 @@ describe('证据根契约（KB-3，当前 /6）', () => {
     const file = join(tmpdir(), `evroot-readings-${Date.now()}.json`);
     try {
       writeFileSync(file, JSON.stringify(pkg));
-      // PASS: the real verifier recomputes the `/6` canonical, which includes the section.
-      // PASS：真实验证器重算 `/6` canonical，而它含本段。
+      // PASS: the real verifier recomputes the `/7` canonical, which includes the section (and the
+      // signed revoke state).
+      // PASS：真实验证器重算 `/7` canonical，而它含本段（与入签撤销态）。
       const out = execFileSync(
         process.execPath,
         [join(__dirname, '../scripts/verify-evidence.mjs'), file, '--key', key],
@@ -397,6 +405,26 @@ describe('证据根契约（KB-3，当前 /6）', () => {
       }
       expect(status).toBe(1);
       expect(stdout).toContain('证据根签名');
+
+      // v1.25.0: flipping the signed `revokeState` must fail too — `reversed` rests on those bytes.
+      // v1.25.0：翻转入签的 `revokeState` 同样必须失败 —— `reversed` 立在这几个字节上。
+      const flippedRevoke = {
+        ...pkg,
+        revokeState: { ...pkg.revokeState, targetSoftDeleted: !pkg.revokeState.targetSoftDeleted },
+      };
+      writeFileSync(file, JSON.stringify(flippedRevoke));
+      let revokeStatus: number | undefined;
+      let revokeStdout = '';
+      try {
+        execFileSync(process.execPath, [join(__dirname, '../scripts/verify-evidence.mjs'), file, '--key', key], {
+          encoding: 'utf8',
+        });
+      } catch (err) {
+        revokeStatus = (err as { status?: number }).status;
+        revokeStdout = String((err as { stdout?: string }).stdout ?? '');
+      }
+      expect(revokeStatus).toBe(1);
+      expect(revokeStdout).toContain('证据根签名');
     } finally {
       rmSync(file, { force: true });
     }

@@ -14,7 +14,7 @@ import {
   type AiAuditLogWithUser,
   type AuditReaderContext,
 } from './audit-query.service';
-import { explainState, releaseRowState } from './audit-explanation-state';
+import { explainState, releaseRowState, settleRowState } from './audit-explanation-state';
 import {
   ANSWER_HEADERS,
   productActionLabel,
@@ -259,6 +259,7 @@ export class AuditAnswersService {
     // everything else keeps the one shared derivation.
     // 释放行记录的是决定、不是工具结局 —— 由 `releaseRowState` 作答，其余动作仍走那条唯一共享推导。
     const state =
+      settleRowState(row) ??
       releaseRowState(row) ??
       explainState({
         outcome: row.outcome,

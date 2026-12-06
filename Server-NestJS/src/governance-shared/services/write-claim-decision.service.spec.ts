@@ -1033,6 +1033,64 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
   });
 
   /**
+   * v1.25.0 (`audit-payload` v5): a settle decision and its refusal write their own action row. They
+   * must not be written under `claim_release` — that action's six-answer cell, `releaseReadings`
+   * section and release counts would read a settle as a release. So the row carries `claim_settle`,
+   * no `outcome`, no `releaseLookups`, and a `detail` that says which ending it is.
+   *
+   * v1.25.0（`audit-payload` v5）：落定决定与其拒绝各写自己的动作行。它们不能写在 `claim_release`
+   * 下 —— 那个动作的六问结果格、`releaseReadings` 段与释放计数会把落定读成释放。故本行带
+   * `claim_settle`、不带 `outcome`、不带 `releaseLookups`，且 `detail` 说明是哪个结局。
+   */
+  describe('v1.25.0 claim_settle：落定与拒绝各写自己的动作行', () => {
+    const settleTrigger = (conclusion: 'executed' = 'executed') => ({
+      byUserId: '7',
+      byUsername: 'audit_admin',
+      automatic: false,
+      conclusion,
+      queryMethod: 'GET',
+      queryPath: '/actions/status',
+      queriedAt: '2026-12-05T00:00:00.000Z',
+    });
+
+    it('落定：action/source 都是 claim_settle，无 outcome、无 releaseLookups，不被读成释放', async () => {
+      const claim = await seed();
+      const auditRowId = await serviceWithProbe(true).recordSettleDecision(claim, settleTrigger());
+
+      const row = await auditRepo().findOneByOrFail({ id: auditRowId });
+      expect(row.action).toBe('claim_settle');
+      expect(row.source).toBe('claim_settle');
+      expect(row.outcome).toBeNull();
+      expect(row.releaseLookups).toBeNull();
+      expect(row.tool).toBe(claim.toolName);
+      expect(row.detail).toContain('settled');
+      expect(row.detail).toContain('origin: target answered executed');
+      expect(row.detail).toContain('not a release');
+      // The release section filters on `claim_release`, so this row is not a release to any exporter.
+      // 释放段按 `claim_release` 过滤，故这一行对任何导出都不是释放。
+      const releaseRows = await auditRepo().find({ where: { action: 'claim_release' } });
+      expect(releaseRows).toHaveLength(0);
+    });
+
+    it('落定被拒：同一动作、不改状态语义，detail 点名不符的那一段', async () => {
+      const claim = await seed();
+      const auditRowId = await serviceWithProbe(true).recordSettleRefusal(
+        claim,
+        settleTrigger(),
+        'window',
+      );
+
+      const row = await auditRepo().findOneByOrFail({ id: auditRowId });
+      expect(row.action).toBe('claim_settle');
+      expect(row.outcome).toBeNull();
+      expect(row.releaseLookups).toBeNull();
+      expect(row.detail).toContain('settle refused (not_applicable)');
+      expect(row.detail).toContain('stays claimed');
+      expect(row.detail).toContain('observed before this attempt began');
+    });
+  });
+
+  /**
    * R-9: the weak-reading refusal is the other ending of the release act. It records the decision on
    * the same chain and action, moves no state, carries no `releaseLookups` (that column is a release's
    * evidence), and names every reading on record — who asked, by what query, what it concluded and its
