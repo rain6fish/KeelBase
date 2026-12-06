@@ -221,8 +221,6 @@ export class BehaviorBaselineService {
   // ───────────────────────────── R-2 ─────────────────────────────
 
   /**
-   * R-2：扫描窗口内同一用户对**同一高危工具**（R4/R5）的失败调用反复超过阈值。
-   *
    * R-2: repeated failed calls by one user against the **same high-risk tool** (R4/R5) past a
    * threshold, within the scan window.
    *
@@ -232,6 +230,8 @@ export class BehaviorBaselineService {
    * only falls back to parsing `detail` (`extractToolName`) for rows written before that column
    * existed. A refused call is exactly where the two disagree across implementations — `detail`'s
    * grammar belongs to the producer — and the column exists so a reader stops parsing that text.
+   *
+   * R-2：扫描窗口内同一用户对**同一高危工具**（R4/R5）的失败调用反复超过阈值。
    *
    * 为什么必须取回行而不是纯 SQL：规则要按工具名分组、还要逐名问注册表判高危，分组键算不出来就下推不了。
    * 工具名优先取 `tool` 列（C-3 加的链外归因列，`ai-audit-log-row` v5）；该列出现之前的旧行没有它，

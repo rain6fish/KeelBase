@@ -91,8 +91,8 @@ import { buildTypeOrmOptions } from './config/typeorm-options';
         !process.env.NODE_ENV || process.env.NODE_ENV === 'development'
           ? ['.env.development', '.env']
           : `.env.${process.env.NODE_ENV}`,
-      // 校验 + 失败即停（含「生产不得使用已公开密钥」）；见 config/env.config.ts 的 validateEnv。
       // Validation and fail-fast (including "production must not use a published secret").
+      // 校验 + 失败即停（含「生产不得使用已公开密钥」）；见 config/env.config.ts 的 validateEnv。
       validate: validateEnv,
     }),
     TypeOrmModule.forRootAsync({

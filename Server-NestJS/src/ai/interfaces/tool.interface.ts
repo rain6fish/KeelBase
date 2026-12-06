@@ -371,13 +371,13 @@ export interface AiTool {
   toToolDefinition(): ToolDefinition;
 
   /**
-   * 执行工具。
-   *
    * AW-14: `signal` is optional so the existing tools keep compiling and running unchanged — a tool
    * that ignores it is still valid, and its cancellation is read by its `abortable` classification
    * (a `no` / `unknown` tool is `abandoned`, never `aborted`). A tool that *can* stop should observe
    * it: check before its first mutation / outbound call, and pass it to the I/O it owns. Returning
    * (whether success or failure) is what "confirmed the work stopped" means to the executor.
+   *
+   * 执行工具。
    *
    * AW-14：`signal` 是可选形参，既有工具不改也能编译运行 —— 忽略它的工具依然合法，其取消读数由
    * `abortable` 分类决定（`no` / `unknown` 的工具记 `abandoned`，绝不是 `aborted`）。**停得掉**的

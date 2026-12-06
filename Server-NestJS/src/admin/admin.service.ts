@@ -319,13 +319,13 @@ export class AdminService {
   }
 
   /**
-   * RG-3 回收站：列出**每一个**可软删实体里已软删的行（带用户名，按删除时间倒序）。
-   *
    * Sorting and slicing happen **once, globally**. The previous implementation took a page *per
    * entity type* and merged them, so one page could return four times `limit` rows and item order
    * was inconsistent across pages; with the type count now following the schema, that shape would
    * only get worse. It costs, per soft-deletable entity, one **bounded** narrow read (the newest
    * `offset + limit` rows) and one count — the trash is admin-only and these are deleted rows.
+   *
+   * RG-3 回收站：列出**每一个**可软删实体里已软删的行（带用户名，按删除时间倒序）。
    *
    * 排序与切页**只做一次，全局做**。旧实现是**每类各取一页**再合并 ⇒ 一页最多返回四倍 `limit` 行，
    * 且条目顺序跨页不一致；类型数如今随 schema 走，那个形状只会更糟。代价是每个可软删实体

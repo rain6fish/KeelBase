@@ -239,12 +239,12 @@ export class EventsService implements OnModuleInit {
     const cached = await this.cacheService.get(key);
     if (cached) return cached as any;
 
-    // 权限-2 / 强制点矩阵 §10 ① 行：与 `GET /events` 走**同一行级谓词**（`buildScopeWhere`）。
-    // 此前这里自己写 `event.userId = :userId`，于是搜索比列表更窄——列表含同组织，搜索只含本人。
-    //
     // Permission-2 / enforcement-point matrix §10 row ①: the same row-level predicate as `GET /events`
     // (`buildScopeWhere`). This used to hand-roll `event.userId = :userId`, so search was narrower than
     // the list — the list includes same-org rows, search only the caller's own.
+    //
+    // 权限-2 / 强制点矩阵 §10 ① 行：与 `GET /events` 走**同一行级谓词**（`buildScopeWhere`）。
+    // 此前这里自己写 `event.userId = :userId`，于是搜索比列表更窄——列表含同组织，搜索只含本人。
     const descriptor = await this._scopeFor(userId);
     const ownership: Array<Record<string, unknown>> = (buildScopeWhere<Record<string, unknown>>(
       descriptor,

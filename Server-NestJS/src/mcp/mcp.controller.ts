@@ -205,9 +205,9 @@ export class McpExportController {
           // —— 与 `buildToolCallAudit` 同一套分法。
           outcome: e.reasons.some((r) => r.name === 'risk_policy') ? 'blocked' : 'refused',
           tool: toolName,
-          // P0-19：被拒的行同样要答「做了什么」—— 参数一列，不再只躺在被截断的 detail 里。
           // P0-19: a refused row answers "what was done" too — in its own column, not only in the
           // truncated `detail`.
+          // P0-19：被拒的行同样要答「做了什么」—— 参数一列，不再只躺在被截断的 detail 里。
           toolArgs: boundedToolArgs(JSON.stringify(toolArgs)),
         });
         // JSON-RPC `data` is free-form: carry the same `explanation` shape as the HTTP 403 / SSE
@@ -223,13 +223,13 @@ export class McpExportController {
       throw e;
     }
 
-    // HS-10：MCP 调用落 AI 审计（provider=mcp 便于区分来源；username 快照 D2-1c——非 actor 路径，显式带出）
-    // T5 跨入口一致：放行依据快照与 REST/SSE 同形（buildAllowSnapshot 单一构造）。
-    //
     // Two kinds of row carry the basis. "Allowed and it ran" answers why it could run; "held for a
     // person" (`pending`) answers why it was allowed to reach the confirmation step. The remaining
     // shape on this door is a failed *read*, which keeps the old rule — its story is the failure, not
     // the basis that let it start.
+    //
+    // HS-10：MCP 调用落 AI 审计（provider=mcp 便于区分来源；username 快照 D2-1c——非 actor 路径，显式带出）
+    // T5 跨入口一致：放行依据快照与 REST/SSE 同形（buildAllowSnapshot 单一构造）。
     //
     // 写依据的有两种行：实际放行且执行成功的行，和**被扣下等人**（`pending`）的行 —— 后者回答的是
     // 「凭什么允许它走到确认这一步」。这扇门上剩下的形状是**读工具执行失败**，仍按旧规则不写 ——
@@ -267,9 +267,9 @@ export class McpExportController {
       promptTokens: out.result?.usage?.promptTokens,
       completionTokens: out.result?.usage?.completionTokens,
       authorization: allowSnapshot,
-      // P0-19：同一份参数另存一列机器可读的（`detail` 那份截到 500 字符，读它就是在解析散文）。
       // P0-19: the same arguments in a machine-shaped column — `detail` cuts them at 500 characters,
       // and reading that is prose parsing.
+      // P0-19：同一份参数另存一列机器可读的（`detail` 那份截到 500 字符，读它就是在解析散文）。
       toolArgs: boundedToolArgs(JSON.stringify(toolArgs)),
       // C-4: the row answers its own outcome. Held for confirmation (`!executed`) is `pending`; an
       // execution answers `toolCallOutcome` — the one spelling the chat path and the R4 executor
@@ -279,8 +279,8 @@ export class McpExportController {
       outcome: !out.executed ? 'pending' : toolCallOutcome(out.result ?? { success: false }),
       tool: toolName,
     });
-    // 0-B：只有真正执行过、且有结果的一支才有正文可留；被扣下等确认的行不留。
     // 0-B: only a call that ran and produced a result has a body; a held-for-confirmation row does not.
+    // 0-B：只有真正执行过、且有结果的一支才有正文可留；被扣下等确认的行不留。
     if (out.executed && out.result) {
       await this.toolResultRetention?.capture({
         auditRowId: auditRow.id,
@@ -369,12 +369,12 @@ export class McpExportController {
       undefined,
       audience,
       undefined,
-      // P0-19 ⑧：这一扇门没有流内等待，行就是 artifact —— 依据停在它上面，24 小时到期时才有得说。
-      // 交给这里的是审计行用的**同一份**值，不另算一次：两份若各自算，就可能各说各话。
-      //
       // P0-19 ⑧: this door has no in-stream wait; the row *is* the artifact — park the basis on it so
       // the 24 h expiry has something to say. It is the **same** value the audit row uses, not a
       // second derivation: two derivations could disagree.
+      //
+      // P0-19 ⑧：这一扇门没有流内等待，行就是 artifact —— 依据停在它上面，24 小时到期时才有得说。
+      // 交给这里的是审计行用的**同一份**值，不另算一次：两份若各自算，就可能各说各话。
       allowSnapshot,
     );
     return { token, decidedBy: 'operator' };

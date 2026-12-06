@@ -15,10 +15,10 @@ import { buildScopeWhere, registerScopeColumns, rowInScope } from '../common/sco
 import { registerOrgLevelSubject } from '../common/scope/scope-policy';
 
 
-// 协议 scope 声明 → 本模块参与行级数据范围：登记自己的列，并按缺省走「本人或同组织」。
-// 列名固定（与生成实体一致）；未声明 scope 的模块不登记，也就仍是仅本人 —— 绝不静默放宽。
 // Protocol scope declaration → this module takes part in row-level data scope: it registers its
 // own columns and defaults to "own or same organisation". Undeclared modules stay owner-only.
+// 协议 scope 声明 → 本模块参与行级数据范围：登记自己的列，并按缺省走「本人或同组织」。
+// 列名固定（与生成实体一致）；未声明 scope 的模块不登记，也就仍是仅本人 —— 绝不静默放宽。
 registerScopeColumns('Report', { owner: 'userId', org: 'orgId' });
 registerOrgLevelSubject('Report');
 

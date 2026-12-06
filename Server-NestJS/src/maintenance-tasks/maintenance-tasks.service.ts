@@ -51,18 +51,18 @@ export class MaintenanceTasksService {
     // HS-11 §22.10 债 3：两条哈希链的读侧校验（AI 审计 + 操作审计），供定期完整性巡检
     private readonly auditEvidence: AuditEvidenceService,
     private readonly operationAudit: OperationAuditService,
-    // P0-19 ⑧：到期清扫的记录写在这里 —— 它要的用户名快照只有本服务手上有 repo
     // P0-19 ⑧: the expiry records are written here — the username snapshot they need is only
     // reachable from this service's user repository.
+    // P0-19 ⑧：到期清扫的记录写在这里 —— 它要的用户名快照只有本服务手上有 repo
     private readonly auditService: AuditService,
     // AW-16 F-64：占位窗口到期的清扫（只移动 `decision_state`，不碰状态、不写结论）
     private readonly writeClaimDecision: WriteClaimDecisionService,
-    // F-79：同一轮里的**有界自动重问**。走的仍是 `reconcileClaim` 那一处，故守卫、证据、目标侧身份不另起一份。
     // F-79: the bounded automatic re-ask in the same pass. It still goes through `reconcileClaim`, so
     // the guards, evidence and target-side identity are not duplicated here.
+    // F-79：同一轮里的**有界自动重问**。走的仍是 `reconcileClaim` 那一处，故守卫、证据、目标侧身份不另起一份。
     private readonly toolEffects: AiToolEffectsService,
-    // 0-B：工具结果留存的到期清理（只清文本、留墓碑；不删行）
     // 0-B: expiry sweep for retained tool-result bodies (clears text, keeps the tombstone; no deletes).
+    // 0-B：工具结果留存的到期清理（只清文本、留墓碑；不删行）
     private readonly toolResultBodies: ToolResultBodyStore,
   ) {}
 
@@ -95,25 +95,25 @@ export class MaintenanceTasksService {
     // schedule; after that it is parked and the read surface reports that. Ordering matters: the
     // expiry above puts rows in the queue this pass, and the ask below may act on them right away.
     //
+    // Its own summary line is logged there, where the per-bucket counts live.
     // F-79：同一次清扫也**问**，不只排队。此前排队就是故事的全部：行等人，再没有东西去问目标。每条到期的行
     // 都经 `reconcileClaim` 询问，按配置的衰减计划至多 `CLAIM_RECONCILE_MAX_ATTEMPTS` 次；之后它被搁置，
     // 由读面报出。顺序有意义：上面的到期把行放进本轮队列，下面的询问可以直接对它们动作。
-    // Its own summary line is logged there, where the per-bucket counts live.
     // 它自己的汇总日志在那边打，逐桶计数就在那里。
     await this.toolEffects.reconcileDueClaims();
   }
 
   /**
-   * GA：把超过**离线待办窗口**仍 `pending` 的确认转 `timeout`（confirmation-lifecycle v2）。
-   * 对话内等待（60s）结束时**不再**改 DB——行的生死由这条清理决定；窗口值取自 store（单源）。
-   * 每小时一次：窗口是小时级（默认 24h），无需更密。
-   *
    * Each expiry is then written down as a structured, chained row (P0-19 ⑧). Before this, the sweep's
    * only trace was a sentence in the log — an aggregate, free-text one — so a call whose turn never
    * came back (the process died inside the in-stream wait) ended with nothing a reader could query:
    * the `tool_call` row that would have said why it was allowed and how it ended is written *after*
    * that wait. The record carries the basis parked on the confirmation row at issue time; it is never
    * recomputed here, because recomputing would answer with today's policy.
+   *
+   * GA：把超过**离线待办窗口**仍 `pending` 的确认转 `timeout`（confirmation-lifecycle v2）。
+   * 对话内等待（60s）结束时**不再**改 DB——行的生死由这条清理决定；窗口值取自 store（单源）。
+   * 每小时一次：窗口是小时级（默认 24h），无需更密。
    *
    * 随后把每一次到期写下来，成为一条结构化、带链的行（P0-19 ⑧）。此前这条清扫的唯一痕迹是日志里的
    * 一句话 —— 聚合的、自由文本 —— 于是「那一轮再也拿不回来」的调用（进程死在对话内等待里）最后什么
@@ -215,8 +215,8 @@ export class MaintenanceTasksService {
       createdAt: LessThan(cutoff),
     });
 
-    // 0-B：过期工具结果正文 → 只清文本与模型投影，保留哈希/大小/标记（「过期」≠「从未留存」）
     // 0-B: expired tool-result bodies lose text only; hashes, sizes and flags stay.
+    // 0-B：过期工具结果正文 → 只清文本与模型投影，保留哈希/大小/标记（「过期」≠「从未留存」）
     const expiredBodies = await this.toolResultBodies.expireBefore(now);
 
     this.logger.log(

@@ -34,8 +34,8 @@ export interface WebhookSubscriptionView {
 }
 
 /**
- * 事件载荷必须说明**这是谁的事件**：投递集合按 userId 限定，缺了它就无从判断归属。
  * The payload must say whose event it is — delivery is scoped by userId, so ownership is not optional.
+ * 事件载荷必须说明**这是谁的事件**：投递集合按 userId 限定，缺了它就无从判断归属。
  */
 export type WebhookEventPayload = { userId: number } & Record<string, unknown>;
 

@@ -52,9 +52,9 @@
  * `no` / `unknown` 的调用受一个有界窗口约束：窗口到点就停止等待并如实说 —— 这次调用是 `abandoned`，
  * 不会是「成功」。
  *
- * AW-14 的取消三态与结论见本文件下方 `CancellationState` / `cancellationReading`。
  * The AW-14 three-state cancellation and its conclusion live below in `CancellationState` /
  * `cancellationReading`.
+ * AW-14 的取消三态与结论见本文件下方 `CancellationState` / `cancellationReading`。
  */
 
 import {

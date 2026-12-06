@@ -403,14 +403,14 @@ describe('ConfirmationStore', () => {
     });
   });
 
-  // P0-19 ⑧：清扫不再只返回一个数 —— 调用方要为每一行写一条结构化记录，而一次批量更新说不出它到底
-  // 赢了哪些候选。故每行仍由各自的条件更新翻转（唯一仲裁点不变），返回的是**真正被翻转的行**；已裁决的
-  // 与仍在窗口内的都不在其中。这条用例用会求值条件的假仓库，故它分得清「按条件翻转」与「照着候选写」。
-  //
   // P0-19 ⑧: the sweep no longer returns a bare count — the caller records each row, and a bulk update
   // cannot say which candidates it won. Each row is still flipped by its own conditional update (the
   // single arbitration point is unchanged) and the return is the rows that actually flipped; decided
   // rows and rows still inside the window are not among them.
+  //
+  // P0-19 ⑧：清扫不再只返回一个数 —— 调用方要为每一行写一条结构化记录，而一次批量更新说不出它到底
+  // 赢了哪些候选。故每行仍由各自的条件更新翻转（唯一仲裁点不变），返回的是**真正被翻转的行**；已裁决的
+  // 与仍在窗口内的都不在其中。这条用例用会求值条件的假仓库，故它分得清「按条件翻转」与「照着候选写」。
   it('expireStale：把超离线窗口的 pending 行转 timeout，返回被翻转的行', async () => {
     const now = Date.now();
     const old = new Date(now - 120_000);

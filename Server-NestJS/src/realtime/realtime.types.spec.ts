@@ -28,10 +28,10 @@ function schemaOf(objectId: string): Record<string, unknown> {
   };
   const entry = registry.objects.find((o) => o.id === objectId);
   if (!entry) throw new Error(`registry 缺对象：${objectId}`);
-  // v2 的 `schema` 是**文件名**（落在条目自己的版本目录下），故直接按路径取 —— 不要再按 `$id` 比对：
-  // 这份语料里两者**不总是相等**（`sse-event.schema.json` 的 `$id` 是 `sse-event-v2.schema.json`）。
   // v2's `schema` is the file name under the entry's own version, so it is read by path rather than
   // matched against `$id` — the two are not always equal in this corpus.
+  // v2 的 `schema` 是**文件名**（落在条目自己的版本目录下），故直接按路径取 —— 不要再按 `$id` 比对：
+  // 这份语料里两者**不总是相等**（`sse-event.schema.json` 的 `$id` 是 `sse-event-v2.schema.json`）。
   const path = resolve(SPECS_ROOT, registry.schemasDir, entry.version, entry.schema);
   if (!existsSync(path)) throw new Error(`未找到 ${objectId} 的 schema（${entry.version}/${entry.schema}）`);
   return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;

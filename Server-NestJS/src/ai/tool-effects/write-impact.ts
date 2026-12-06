@@ -21,10 +21,10 @@ export interface WriteActionRef {
   /** 外部系统代理写（AI Bridge B 路径）→ 对象类型 proxy_call，与副作用登记同判据 */
   isProxyWrite: boolean;
   /**
-   * 外部 MCP 写工具 → 对象类型 external_call，与副作用登记同判据。
-   * **必填**（不是可选）：漏传会让确认卡说「无影响面」而事后却登记了一行——正是本 spec 要防的两处漂移。
    * Whether the tool is an external MCP write; required rather than optional so a caller cannot
    * silently make the card disagree with the row that ends up being registered.
+   * 外部 MCP 写工具 → 对象类型 external_call，与副作用登记同判据。
+   * **必填**（不是可选）：漏传会让确认卡说「无影响面」而事后却登记了一行——正是本 spec 要防的两处漂移。
    */
   isExternalWrite: boolean;
 }

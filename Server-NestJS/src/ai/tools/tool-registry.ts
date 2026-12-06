@@ -99,13 +99,13 @@ export class ToolRegistry {
   }
 
   /**
-   * 获取已注册工具的 ToolDefinition（传给 LLM 使用）。
-   * 可选谓词在**定义生成前**过滤 —— 对外暴露面按主体收窄时，未通过的工具连 schema 都不下发。
-   * 省略谓词 = 全部（内部调用与既有调用方行为不变）。
-   *
    * Get the registered tools' definitions for the LLM. An optional predicate filters **before**
    * definitions are built, so a tool outside the caller's exposure surface is not even described.
    * Omitting it keeps the previous all-tools behaviour for existing callers.
+   *
+   * 获取已注册工具的 ToolDefinition（传给 LLM 使用）。
+   * 可选谓词在**定义生成前**过滤 —— 对外暴露面按主体收窄时，未通过的工具连 schema 都不下发。
+   * 省略谓词 = 全部（内部调用与既有调用方行为不变）。
    */
   getToolDefinitions(predicate?: (tool: AiTool) => boolean): ToolDefinition[] {
     const tools = Array.from(this.tools.values());
@@ -115,9 +115,9 @@ export class ToolRegistry {
   }
 
   /**
-   * 执行指定工具。AW-14：`signal` 原样转交工具（未声明它的工具照旧忽略）。
-   *
    * Run the named tool. AW-14: `signal` is forwarded unchanged; tools that ignore it are unaffected.
+   *
+   * 执行指定工具。AW-14：`signal` 原样转交工具（未声明它的工具照旧忽略）。
    */
   async execute(
     name: string,

@@ -272,11 +272,11 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
     R4ApprovalService,
     ToolPresentationService,
     // 0-B retention: keeps the tool-result body of audited calls (off-chain, masked, TTL'd).
-    // 0-B 留存：为有审计的调用保留工具结果正文（链外、脱敏、有期限）。
     // The store is provided **here**, not by GovernanceSharedModule: the standalone governance
     // runtime has its own database and its own explicit entity list, and retention rows belong to the
     // business database. There, the optional store stays undefined and the read endpoint honestly
     // answers «not retained».
+    // 0-B 留存：为有审计的调用保留工具结果正文（链外、脱敏、有期限）。
     // 仓储**在本模块**提供，而不是 GovernanceSharedModule：独立治理运行时有自己的库和显式实体清单，
     // 而留存行属于业务库。治理台里这个可选仓储为 undefined，读端点如实答「未留存」。
     ToolResultRetentionService,
@@ -330,10 +330,10 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
     { provide: TARGET_STATUS_PROBE, useExisting: ProxyTargetStatusProbe },
     { provide: OUTBOUND_TARGET_FACTS, useExisting: OutboundTargetFactsProvider },
     { provide: AUTHORIZATION_EXPLAINER, useExisting: AuthorizationExplainerService },
-    // D2-1f 副作用撤销执行器：默认本地软删，独立治理控制平面可替换为远程补偿 revoker
     // useExisting: the class comes from GovernanceSharedModule, so the token is only an alias. Two
     // provider lines would build two revokers, and they do not share state when resolving or
     // soft-deleting the same target.
+    // D2-1f 副作用撤销执行器：默认本地软删，独立治理控制平面可替换为远程补偿 revoker
     // useExisting：类实例来自 GovernanceSharedModule，token 只是它的别名——两条 provider 行会造出
     // 两个 revoker，而它们对同一目标各自解析/软删并不共享状态。
     { provide: SIDE_EFFECT_REVOKER, useExisting: LocalEntityRevoker },

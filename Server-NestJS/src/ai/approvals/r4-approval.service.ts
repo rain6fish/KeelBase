@@ -125,14 +125,14 @@ export class R4ApprovalService {
   }
 
   /**
+   * Project the row explicitly rather than returning the entity: the P2 lease column is internal
+   * concurrency state, and the contract forbids extra properties.
+   *
    * 行 → wire 投影（**显式白名单**）。
    *
    * 为什么不再直接返回实体：P2 给实体加了 `executionClaimedAt`（执行**租约**，内部并发控制用），
    * 而契约 `governance-confirmation-item` 是 `additionalProperties: false` —— 直接透传会把内部列泄进响应。
    * 白名单同时让「响应形状 == 契约形状」成为可读事实，而不是靠实体定义碰巧对得上。
-   *
-   * Project the row explicitly rather than returning the entity: the P2 lease column is internal
-   * concurrency state, and the contract forbids extra properties.
    */
   private _toWireItem(
     row: AiConfirmationRequest & { operatorName?: string; approverName?: string },
@@ -408,8 +408,8 @@ export class R4ApprovalService {
       outcome: toolCallOutcome(result),
       tool: req.toolName,
     });
-    // 0-B：R4 这条路上没有模型看到结果，故 `model_text` 为空；完整正文照留。
     // 0-B: no model saw the result on this path, so `model_text` stays null; the body is retained.
+    // 0-B：R4 这条路上没有模型看到结果，故 `model_text` 为空；完整正文照留。
     await this.toolResultRetention?.capture({
       auditRowId: auditRow.id,
       conversationId: req.conversationId,

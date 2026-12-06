@@ -276,11 +276,11 @@ describe('TrustSandboxService', () => {
     expect(r2.outcome).toBe('passed');
     expect(r2.effectId).toBe(5);
     expect(effectsService.revokeOwned).toHaveBeenCalledWith(5, '42');
-    // C-5：两列链外归因列真**落到行上**（非仅调用能编译）—— outcome 取冻结向量为 effect_revoke 钉的
-    // 唯一结局 `revoked`；tool 取副作用自身的工具名（create_followup_task），非从 detail 文本解析。
     // C-5: the two out-of-chain attribution columns actually LAND ON THE ROW (not merely that the call
     // compiles) — outcome is `revoked`, the only value the frozen vector pins for effect_revoke; tool is
     // the side effect's own tool name (create_followup_task), not parsed out of `detail`.
+    // C-5：两列链外归因列真**落到行上**（非仅调用能编译）—— outcome 取冻结向量为 effect_revoke 钉的
+    // 唯一结局 `revoked`；tool 取副作用自身的工具名（create_followup_task），非从 detail 文本解析。
     expect(auditService.log).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: '42',
