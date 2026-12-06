@@ -29,8 +29,9 @@
  * 只 import Node 内置（crypto/fs/path/child_process/os），独立实现协议算法，与参考实现无关；
  * SM2 经宿主 openssl CLI 完成，**不引第三方国密库**。
  *
- * 用法：node scripts/verify-evidence.mjs <evidence.json> [--key <key>] [--sm2-pubkey <hex|pem>] [--format=json|html] [--lang zh|en] [--out <file>]
- * 输出：stdout 报告；docs/benchmark/evidence-verify-<ts>.json + .md（默认 json）。
+ * 用法：
+ *   node scripts/verify-evidence.mjs <evidence.json> [--key <key>] [--sm2-pubkey <hex|pem>] [--format=json|html] [--lang zh|en] [--out <file>]
+ * 输出：报告打印到标准输出，并写入 docs/benchmark/evidence-verify-<ts>.json 与 .md（默认 json 格式）。
  *   --format=html：由证据包生成**单文件自包含 HTML 报告**（交付物层 D-2，docs/evidence-report.spec.md）——
  *   渲染件复用 scripts/lib/evidence-report-html.mjs；默认 json 行为不变。
  */
@@ -317,8 +318,10 @@ const isV7 = ev.format === 'keelbase-audit-evidence/7';
 /** `/7` is the `/6` shape plus the signed `revokeState`, so it carries `targetStatusReadings` too. */
 const isV6 = isV7 || ev.format === 'keelbase-audit-evidence/6';
 const isV4 = isV6 || ev.format === 'keelbase-audit-evidence/4';
-/** 证据根形状：/3 /4 /6 **同形**，/4 与 /6 各多一个必填段（coverage / targetStatusReadings）。
- *  Evidence-root shape: `/3` `/4` `/6` are the same shape; `/4` and `/6` each add a required section. */
+/**
+ * Evidence-root shape: `/3` `/4` `/6` are the same shape; `/4` and `/6` each add a required section.
+ * 证据根形状：/3 /4 /6 **同形**，/4 与 /6 各多一个必填段（coverage / targetStatusReadings）。
+ */
 const isV3 = isV4 || ev.format === 'keelbase-audit-evidence/3';
 if (
   [
@@ -337,8 +340,8 @@ if (
   bad('格式版本', ev.format ?? '(缺失)');
 }
 
-// /4 与 /6 的整段要点是「一份包**不能**省略它看不了什么」⇒ 缺了就不是那一档，在这里失败而不是放过。
 // `/4` and `/6` exist to state what they cannot show; missing that section means it is not that format.
+// /4 与 /6 的整段要点是「一份包**不能**省略它看不了什么」⇒ 缺了就不是那一档，在这里失败而不是放过。
 if (isV4) {
   const c = ev.coverage;
   if (!c || typeof c !== 'object') {

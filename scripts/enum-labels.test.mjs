@@ -4,8 +4,8 @@
  * P0-9g enum label tests (node:test, zero dependency).
  * Run: node --test scripts/enum-labels.test.mjs
  *
- * P0-9g 枚举标签单测（node:test，零依赖）。
  * 运行：node --test scripts/enum-labels.test.mjs
+ * P0-9g 枚举标签单测（node:test，零依赖）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -80,10 +80,10 @@ test('normalizeSpecFields：enumLabels 不被静默剥掉', () => {
 
 test('Flutter：有标签 → 查表 + 回落标识符', () => {
   const page = pageTemplate(labelled());
-  // 控件里的 `l10n` 参数现在是**占位符 getter 的表达式**（不再是 AppLocalizations 对象），
-  // 故枚举查表显式取页面作用域里的那个对象。
   // The widget's `l10n` argument is now the placeholder getter's expression rather than the
   // AppLocalizations object, so the label lookup takes the one from the page's own scope.
+  // 控件里的 `l10n` 参数现在是**占位符 getter 的表达式**（不再是 AppLocalizations 对象），
+  // 故枚举查表显式取页面作用域里的那个对象。
   assert.ok(page.includes('Text(_statusLabels(context.l10n)[o] ?? o),'), '表单控件应查标签并回落');
   assert.ok(page.includes('Map<String, String> _statusLabels(AppLocalizations l10n) => {'));
   assert.ok(page.includes("'lead': l10n.customersStatusLead,"));

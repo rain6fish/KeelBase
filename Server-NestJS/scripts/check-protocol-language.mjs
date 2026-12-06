@@ -2,17 +2,17 @@
 
 // SPDX-License-Identifier: Apache-2.0
 /**
+ * The single-source terminology gate: scans the protocol documents and outward documents for a
+ * second set of wording and for over-promises. Since 2026-09-30 its surface is the registered
+ * outward documents plus every public spec (`docs/*.spec.md`, enumerated) — the latter is where
+ * ACT-10's semantic axis lives; see the note above SCANNED and the `semantic-overpromise` rule in RULES.
+ *
  * 术语单一真源闸（roadmap CE-1 C2 语义化：公开仓不含内部编号）：扫描协议文档与对外文档，
  * 拦截「第二套表述 / 过度承诺词」——确保 `ai-governance-protocol.md`（协议单一真源）与
  * `docs/manual/product-language.md`（产品语言词表）之外的对外文档不携带会漂移的第二套措辞。
  *
  * 扫描面（2026-09-30 起）：**登记式**对外文档 + **枚举式**全部公开 spec（`docs/*.spec.md`）——
  * 后者是 ACT-10「语义轴」的落点，见 SCANNED 上方的注释与 RULES 的 `semantic-overpromise` 条。
- *
- * The single-source terminology gate: scans the protocol documents and outward documents for a
- * second set of wording and for over-promises. Since 2026-09-30 its surface is the registered
- * outward documents plus every public spec (`docs/*.spec.md`, enumerated) — the latter is where
- * ACT-10's semantic axis lives; see the note above SCANNED and the `semantic-overpromise` rule in RULES.
  *
  * 只 import Node 内置，确定性、可 CI。禁词表见 RULES（扩展：加一行 {id, pattern, reason}）。
  * 权威词表：docs/manual/product-language.md；协议语义：docs/protocols/ai-governance-protocol.md。
@@ -48,10 +48,10 @@ const REGISTERED = [
   'docs/enterprise-capabilities-en.md',
   'docs/manual/capability-declaration.md',
   'docs/manual/capability-declaration-en.md',
-  // 信任面的规格（ACT-11 ②，2026-09-28）：链 / 锚 / 证据包这几篇是「过度承诺」的高发处，
-  // 也是 ACT-8 那类「链扛了不该它扛的承诺」出现的地方，故纳入扫描面。
   // The trust-claim specs: the chain / anchor / evidence-package documents are where over-promises appear
   // (and where ACT-8's "the chain was carrying a promise that is not its to make" lived).
+  // 信任面的规格（ACT-11 ②，2026-09-28）：链 / 锚 / 证据包这几篇是「过度承诺」的高发处，
+  // 也是 ACT-8 那类「链扛了不该它扛的承诺」出现的地方，故纳入扫描面。
   'docs/hs11-audit-chain.spec.md',
   'docs/evidence-report.spec.md',
   'docs/evidence-root.spec.md',
@@ -138,6 +138,10 @@ const RULES = [
 ];
 
 /**
+ * A hit inside a **negated clause** is not a violation — the rules target **assertions**, not disclaimers.
+ * Measured when this was built: every hit over the spec corpus was a boundary statement
+ * ("does not promise 'tamper-proof'"; "the card does not verify: … non-repudiable storage").
+ *
  * 否定语境：命中若落在**否定从句**里就不算违规 —— 规则打的是**断言**，不是**免责声明**。
  *
  * 为什么需要它（ACT-11 ② 落地时的实测结论）：把规格纳入扫描面后，现有两条规则的命中**全部**是
@@ -151,10 +155,6 @@ const RULES = [
  *     不到、要么大到会把真断言也吞掉，句界是更准的判据）；
  *   · 「本系统不存明文。审计链不可篡改。」—— 第二句自成一句、里面没有否定 ⇒ **违规** ✓（这正是距离窗口
  *     会漏掉的那类：前句的否定被错误地算到后句头上）。
- *
- * A hit inside a **negated clause** is not a violation — the rules target **assertions**, not disclaimers.
- * Measured when this was built: every hit over the spec corpus was a boundary statement
- * ("does not promise 'tamper-proof'"; "the card does not verify: … non-repudiable storage").
  *
  * The context is taken by **sentence boundary rather than character distance**: walk back to the nearest
  * sentence terminator, and a negation anywhere in that clause counts. A distance window is either too

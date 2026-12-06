@@ -460,10 +460,10 @@ async function main() {
     );
   }
 
-  // 关联目标必须是**已生成的模块**：生成物会 import 目标的实体文件，目标不存在就是编译错误。
-  // 与其产出一份编译不过的代码，不如在这里明确报错（与自引用同一种处理）。
   // A ref target must already exist as generated code — the module imports its entity file.
   // Emitting code that cannot compile is worse than refusing here.
+  // 关联目标必须是**已生成的模块**：生成物会 import 目标的实体文件，目标不存在就是编译错误。
+  // 与其产出一份编译不过的代码，不如在这里明确报错（与自引用同一种处理）。
   for (const r of refFields(fields)) {
     const target = refTarget(r.target);
     const targetEntity = `Server-NestJS/src/${target.plural}/${target.singular}.entity.ts`;

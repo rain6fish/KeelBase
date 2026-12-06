@@ -39,12 +39,12 @@ const DECIMAL_TRANSFORMER = `const decimalStringTransformer = {
   from: (value: unknown): string | null => (value === null || value === undefined ? null : String(value)),
 };`;
 
-// required 语义（#3 修复）：按类型默认 + 显式可覆盖，判定单源在 validate.mjs 的 isRequired
-// （DTO/实体列与 AI 工具参数共用，见 A3）。必填 = 列 NOT NULL + DTO @IsNotEmpty；
-// 可选 = 列 nullable + DTO @IsOptional。
 // Required semantics (#3 fix): per-type default plus explicit override, single-sourced in
 // validate.mjs's isRequired (shared by the DTO/entity column and the AI tool parameters, see A3).
 // Required = NOT NULL column + DTO @IsNotEmpty; optional = nullable column + DTO @IsOptional.
+// required 语义（#3 修复）：按类型默认 + 显式可覆盖，判定单源在 validate.mjs 的 isRequired
+// （DTO/实体列与 AI 工具参数共用，见 A3）。必填 = 列 NOT NULL + DTO @IsNotEmpty；
+// 可选 = 列 nullable + DTO @IsOptional。
 
 const FIELD_COLUMNS = {
   string: (c, f) =>
@@ -66,9 +66,9 @@ const FIELD_COLUMNS = {
     isRequired(f)
       ? `  @Column({ type: 'decimal', precision: ${DECIMAL_PRECISION}, scale: ${decimalScale(f)}, transformer: decimalStringTransformer })\n  ${c}!: string;`
       : `  @Column({ type: 'decimal', precision: ${DECIMAL_PRECISION}, scale: ${decimalScale(f)}, nullable: true, transformer: decimalStringTransformer })\n  ${c}?: string | null;`,
-  // 附件字段在**本实体上不落列** —— 关联落在同模块的侧表里（真外键，见 attachmentEntityTemplate）。
   // An attachment field adds no column here: the association lives in the module's
   // own side table with a real foreign key.
+  // 附件字段在**本实体上不落列** —— 关联落在同模块的侧表里（真外键，见 attachmentEntityTemplate）。
   attachment: () => '',
   // 关联：外键列 + 关系属性两件（与旗舰 crm-activity 的既有写法同形）。外键列名显式给出，
   // 不依赖 TypeORM 的命名策略 —— 与 userId/deletedAt 的既有做法一致。
@@ -200,11 +200,11 @@ export function entityTemplate(ctx) {
         `   */\n` +
         `  @OneToMany(() => ${att.className}, (attachment) => attachment.owner)\n` +
         `  ${att.relation}?: ${att.className}[];\n`;
-  // 协议 scope 声明的列。列名固定（orgId / deptId）——与 userId 一样属固定安全接线，spec 只声明
-  // 参与哪一级，不点名列。
-  //
   // Protocol-declared scope columns. The names are fixed (orgId / deptId) exactly as userId is: the
   // spec declares which level the module takes part in, not what to call the column.
+  //
+  // 协议 scope 声明的列。列名固定（orgId / deptId）——与 userId 一样属固定安全接线，spec 只声明
+  // 参与哪一级，不点名列。
   const scoped = (ctx.scope ?? []).includes('org');
   const scopeCols = !scoped
     ? ''
@@ -438,13 +438,13 @@ export class Update${ctx.singlePascal}Dto extends PartialType(Create${ctx.single
 export function serviceTemplate(ctx) {
   const pii = piiFieldNames(ctx.fields);
   const piiImport = pii.length > 0 ? `\nimport { maskText } from '../common/utils/mask';` : '';
-  // 协议 scope 声明 ⇒ 这个模块参与行级数据范围。用平台既有的构件，不另立一套：级别来源
-  // （角色配置优先、内置默认兜底）与 where 构造都由 common/scope 提供，todos/events 走的正是同一条路。
-  //
   // A protocol `scope` declaration ⇒ this module takes part in row-level data scope, using the
   // platform's existing pieces rather than a private copy: level resolution (role configuration first,
   // built-in default otherwise) and where construction both live in common/scope, which is the same
   // road todos and events travel.
+  //
+  // 协议 scope 声明 ⇒ 这个模块参与行级数据范围。用平台既有的构件，不另立一套：级别来源
+  // （角色配置优先、内置默认兜底）与 where 构造都由 common/scope 提供，todos/events 走的正是同一条路。
   const scoped = (ctx.scope ?? []).includes('org');
   // `Optional` joins the existing @nestjs/common import rather than opening a second one for the
   // same module — an import line per injected dependency is how a file ends up with four of them.
@@ -460,13 +460,13 @@ export function serviceTemplate(ctx) {
       `import { buildScopeWhere, registerScopeColumns, rowInScope } from '../common/scope/scope-where';\n` +
       `import { registerOrgLevelSubject } from '../common/scope/scope-policy';\n`
     : '';
-  // 自登记写在**服务**文件里，不是模块文件 —— 因为consume它的是服务，而单元测试只 import 服务。
-  // 写在模块里时测试跑的是「未登记」的路（组织分支不触发），当真跑生成物自己的 spec 才暴露出来。
-  //
   // The self-registration lives in the **service** file rather than the module file: the service is
   // what consumes it, and a unit test imports the service. With it in the module, the generated spec
   // exercised the *unregistered* path — the org branch never fired — which only surfaced by actually
   // running the generated spec.
+  //
+  // 自登记写在**服务**文件里，不是模块文件 —— 因为consume它的是服务，而单元测试只 import 服务。
+  // 写在模块里时测试跑的是「未登记」的路（组织分支不触发），当真跑生成物自己的 spec 才暴露出来。
   const scopeRegister = scoped
     ? `// 协议 scope 声明 → 本模块参与行级数据范围：登记自己的列，并按缺省走「本人或同组织」。\n` +
       `// 列名固定（与生成实体一致）；未声明 scope 的模块不登记，也就仍是仅本人 —— 绝不静默放宽。\n` +
@@ -664,10 +664,10 @@ export function serviceTemplate(ctx) {
         pii.map((c) => `      ${c}: row.${c} == null ? row.${c} : maskText(String(row.${c})),`).join('\n') +
         `\n    };\n` +
         `  }`;
-  // `BadRequestException` 有两处用它的地方：ref 目标不存在、以及附件字段名不在声明内。
-  // 原先只看 `refs` ⇒ 只声明附件字段的模块生成出来编译不过（2026-09-25 编译门实测抓到）。
   // The list's declared search columns, emitted only when there are any: a module with nothing to
   // match gets no filter at all, rather than one that silently matches everything.
+  // `BadRequestException` 有两处用它的地方：ref 目标不存在、以及附件字段名不在声明内。
+  // 原先只看 `refs` ⇒ 只声明附件字段的模块生成出来编译不过（2026-09-25 编译门实测抓到）。
   // 列表的已声明可搜列；没有可匹配的列时不发射 —— 这样的模块宁可没有过滤，也不要一个静默匹配全部。
   const searchColumnList =
     searchColumns.length === 0
@@ -933,11 +933,11 @@ export function moduleTemplate(ctx) {
         `// which the platform's built-in list cannot know.\n` +
         `registerSensitiveKeys([${pii.map((c) => `'${c}'`).join(', ')}]);\n\n`
       : '';
-  // 参与范围 ⇒ 需要 OrgService / DataScopeService（都在 OrgModule 里导出）。模块文件只负责接线，
-  // 自登记在**服务**文件里（见 serviceTemplate）。
-  //
   // Taking part in scope needs OrgService / DataScopeService (both exported by OrgModule). The module
   // file only wires them; the self-registration lives in the **service** file — see serviceTemplate.
+  //
+  // 参与范围 ⇒ 需要 OrgService / DataScopeService（都在 OrgModule 里导出）。模块文件只负责接线，
+  // 自登记在**服务**文件里（见 serviceTemplate）。
   const scoped = (ctx.scope ?? []).includes('org');
   const scopeModuleImport = scoped ? `import { OrgModule } from '../org/org.module';\n` : '';
   const scopeModuleDep = scoped ? ', OrgModule' : '';
@@ -1030,13 +1030,13 @@ ${findAllCase}
 }
 
 export function serviceSpecTemplate(ctx) {
-  // 参与范围（协议 scope 声明）时，本 spec 多钉三条：创建盖章、成员看得到同组织、无组织退回本人。
-  // 行级判定也换了口径（CASL 之外还要看数据范围），故「禁止访问」用的行必须是**范围外**的那一行。
-  //
   // With a protocol `scope` declaration the spec pins three more things — the stamp on create, a
   // member seeing same-organisation rows, and a non-member falling back to their own — and the
   // "forbidden" cases must use a row that is genuinely out of scope, since row-level access is no
   // longer CASL's answer alone.
+  //
+  // 参与范围（协议 scope 声明）时，本 spec 多钉三条：创建盖章、成员看得到同组织、无组织退回本人。
+  // 行级判定也换了口径（CASL 之外还要看数据范围），故「禁止访问」用的行必须是**范围外**的那一行。
   const scoped = (ctx.scope ?? []).includes('org');
   const orgImport = scoped ? `import { OrgService } from '../org/org.service';\n` : '';
   const orgMock = scoped ? `  const mockOrg = { getUserOrgContext: jest.fn() };\n` : '';
@@ -1064,12 +1064,12 @@ export function serviceSpecTemplate(ctx) {
       (ctx.scope ?? []).includes('dept')
         ? ''
         : `
-    // 只声明 org ⇒ 实体没有 dept_id 列，就不该往 create 里塞这个键（TypeORM 会把它当成一个
-    // 不存在的属性）。这条断言钉住的是「声明了什么才盖什么」，而不是「一律照盖」。
-    //
     // Declaring only \`org\` means the entity has no dept_id column, so the key must not be handed to
     // create() — TypeORM would treat it as a property that does not exist. This pins "stamp what was
     // declared", not "stamp everything".
+    //
+    // 只声明 org ⇒ 实体没有 dept_id 列，就不该往 create 里塞这个键（TypeORM 会把它当成一个
+    // 不存在的属性）。这条断言钉住的是「声明了什么才盖什么」，而不是「一律照盖」。
     expect(mockRepo.create.mock.calls[0][0]).not.toHaveProperty('deptId');`
     }
   });

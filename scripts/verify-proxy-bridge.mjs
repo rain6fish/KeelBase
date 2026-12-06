@@ -11,7 +11,7 @@
  *
  * 用法：
  *   node scripts/verify-proxy-bridge.mjs
- * 环境变量：BASE_URL / BENCH_USER / BENCH_PASS / ADMIN_PASS / PROVIDER / MODEL / PROXY_PORT
+ * 环境变量：BASE_URL、BENCH_USER、BENCH_PASS、ADMIN_PASS、PROVIDER、MODEL、PROXY_PORT 共七个。
  * 前置：
  *   1. DeepSeek 后端已启动（alex + admin 账号）；
  *   2. `ai_proxy_tools` Settings 已配置指向 mock 目标（本脚本自动写入，但需重启后端使其注册——

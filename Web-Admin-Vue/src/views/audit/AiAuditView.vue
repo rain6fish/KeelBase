@@ -491,16 +491,16 @@ const stats = ref<UsageStats | null>(null)
 const chainVerify = ref<ChainVerifyResult | null>(null)
 // Chain nodes are technical evidence: the reader opens them explicitly (AW-4 default).
 const showChain = ref(false)
-// AW-3 覆盖声明。`coverageLoaded` 单拎出来，是为了让「取不到」**不静默** —— 一句告诫取不到，
-// 读者会把这份视图读成完整，那正是这个特性要防的事。
 // AW-3 coverage statement. `coverageLoaded` is separate so that a fetch failure is NOT silent: a
 // missing caveat reads as completeness, which is the one thing this feature exists to prevent.
+// AW-3 覆盖声明。`coverageLoaded` 单拎出来，是为了让「取不到」**不静默** —— 一句告诫取不到，
+// 读者会把这份视图读成完整，那正是这个特性要防的事。
 const coverage = ref<CoverageStatement | null>(null)
 const coverageLoaded = ref(false)
-// AW-12 复核状态：由链算出（回执是 `audit_review` 行）。单独一个 loaded 标志，理由同上 ——
-// 「取不到」不能被读成「都复核过了」。
 // AW-12 review status, computed from the chain; `reviewStatusLoaded` exists for the same reason as
 // `coverageLoaded` — a failed fetch must not read as «everything reviewed».
+// AW-12 复核状态：由链算出（回执是 `audit_review` 行）。单独一个 loaded 标志，理由同上 ——
+// 「取不到」不能被读成「都复核过了」。
 const reviewStatus = ref<AuditReviewStatus | null>(null)
 const reviewStatusLoaded = ref(false)
 const loading = ref(false)
@@ -556,12 +556,12 @@ function behaviorType(l: AuditLog): string {
   return 'other'
 }
 /**
- * 一条缺口怎么显示：**id 优先**（控制台按当前语言渲染），没有词条时回落 wire 上的英文陈述。
- * 词条缺失由 `check:audit-vocabulary` 拦 —— 往登记表里加一条却没人配词，那时会红。
- *
  * How one gap is rendered: the **id first** (the console renders it in the current language), falling
  * back to the English `statement` from the wire when there is no entry. Missing entries are caught by
  * `check:audit-vocabulary` — add a gap to the registry without translating it and that gate goes red.
+ *
+ * 一条缺口怎么显示：**id 优先**（控制台按当前语言渲染），没有词条时回落 wire 上的英文陈述。
+ * 词条缺失由 `check:audit-vocabulary` 拦 —— 往登记表里加一条却没人配词，那时会红。
  */
 function gapLabel(gap: { id: string; statement: string }): string {
   const key = `coverageGap_${gap.id}`
@@ -624,12 +624,12 @@ const headers = computed(() => [
 ])
 
 /**
- * AW-12：这一行在不在某张回执覆盖的链位区间里。**未复核一律不是绿色** —— 这一列存在的原因就是
- * 「没读过」不能看起来像「没问题」。回执行自己显示为「回执」，不参与被复核与否的判断。
- *
  * AW-12: whether this row sits inside a receipt's chain-position range. **Unreviewed is never green** —
  * the whole point of the column is that «nobody read it» must not look like «no problem». A receipt row
  * shows as «receipt» and is not itself judged as reviewed or unreviewed.
+ *
+ * AW-12：这一行在不在某张回执覆盖的链位区间里。**未复核一律不是绿色** —— 这一列存在的原因就是
+ * 「没读过」不能看起来像「没问题」。回执行自己显示为「回执」，不参与被复核与否的判断。
  */
 function reviewCell(l: AuditLog): { type: 'success' | 'warning' | 'info' | 'danger'; label: string } {
   if (l.action === 'audit_review') return { type: 'info', label: t('reviewReceipt') }
@@ -753,12 +753,12 @@ const interpretation = ref<AuditInterpretation | null>(null)
 const identityChain = ref<IdentityChain | null>(null)
 
 /**
- * 0-B：留存的结果正文。按需取 —— 列表不为每行预取；未留存（404）与已过期是两句不同的话，
- * 因为它们是两件不同的事：一个从来没留，一个留过但已按保留期清掉。
- *
  * 0-B: the retained result body, fetched on demand — the list never prefetches per row. «Not
  * retained» (404) and «expired» are different sentences because they are different facts: one was
  * never kept, the other was kept and then cleared by the retention window.
+ *
+ * 0-B：留存的结果正文。按需取 —— 列表不为每行预取；未留存（404）与已过期是两句不同的话，
+ * 因为它们是两件不同的事：一个从来没留，一个留过但已按保留期清掉。
  */
 const toolResult = ref<ToolResultBody | null>(null)
 const toolResultLoading = ref(false)

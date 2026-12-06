@@ -63,12 +63,12 @@ const headers = computed(() => [
   { key: 'actions', title: t('actionCol') },
 ])
 
-// 回收站的类型集合由服务端从实体元数据派生（凡带软删列的实体都在内），所以这张表**必然**落后于
-// 服务端：这里只负责把认得的那几个翻译过来，认不出的由 StatusChip 回落显示原始 type。
-//
 // The server derives the type set from entity metadata (every soft-deletable entity), so this map
 // is necessarily behind it: it translates the ones we have words for, and StatusChip falls back to
 // the raw type for anything else.
+//
+// 回收站的类型集合由服务端从实体元数据派生（凡带软删列的实体都在内），所以这张表**必然**落后于
+// 服务端：这里只负责把认得的那几个翻译过来，认不出的由 StatusChip 回落显示原始 type。
 const typeLabelMap = computed(() => ({
   event: t('events'),
   todo: t('todos'),

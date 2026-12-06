@@ -389,10 +389,10 @@ function main() {
   if (claimCommit) {
     // The release baseline is read the way a tagger reads it. A tree whose tags cannot be resolved is
     // UNVERIFIED: "no baseline" is not the same as "a baseline that happens to be the right one".
-    // 发布基线按打 tag 的人读法来读。解析不出 tag 的树是**未核验**：「没有基线」不等于「基线恰好是对的」。
     // The baseline is the highest release tag the pin descends from — ancestry plus version sort. Not
     // `git describe`: its depth is a commit-date-ordered heuristic, so a commit dated earlier than its
     // parent can make it name an older tag (2026-11-13).
+    // 发布基线按打 tag 的人读法来读。解析不出 tag 的树是**未核验**：「没有基线」不等于「基线恰好是对的」。
     // 基线取 pin 祖先中版本号最高的发布 tag —— 用祖先关系加版本排序，而不是 `git describe`：
     // 它的 depth 是按提交日期遍历的启发式，提交日期早于父提交时会把更旧的 tag 说成最近的（2026-11-13）。
     const baseline = git(contract, ['tag', '--merged', pin.stdout, '--list', 'v[0-9]*', '--sort=-v:refname']);

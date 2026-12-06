@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
+ * 运行：node --test scripts/*.test.mjs（npm run cli:test，CI cli-test job）。
  * D-2 单动作证据报告渲染测试（docs/evidence-report.spec.md §7）。
  * 覆盖：无外链 / 结论正确（PASS·FAIL·篡改定位）/ 缺失段标注 / 签名缺省 /
  * i18n 中英并列与 --lang 覆盖 / 确定性 / 无新依赖。
- * 运行：node --test scripts/*.test.mjs（npm run cli:test，CI cli-test job）。
  */
 
 import { test } from 'node:test';

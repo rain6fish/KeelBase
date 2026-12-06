@@ -61,10 +61,10 @@ export const auditApi = {
     return api.get<AuditLog[]>('/audit/logs', query)
   },
   /**
-   * U1：六问导出。`rows` 已经是六个产品词，控制台只负责写 CSV —— 内部名不可能在这里被「顺带加上」。
-   *
    * U1: the six-answer export. `rows` are already six product words; the console only writes the
    * CSV, so an internal name cannot be «added along the way» here.
+   *
+   * U1：六问导出。`rows` 已经是六个产品词，控制台只负责写 CSV —— 内部名不可能在这里被「顺带加上」。
    */
   answers(params: { objectType?: string; objectId?: number; since?: string; until?: string; limit?: number } = {}): Promise<AuditAnswerMatrix> {
     const query: Record<string, string | number> = {}
@@ -76,10 +76,10 @@ export const auditApi = {
     return api.get<AuditAnswerMatrix>('/audit/answers', query)
   },
   /**
-   * U1：可检索的业务对象类型。与导出同一个词表 —— 选择器和 CSV 不会把同一个对象叫成两个名字。
-   *
    * U1: the searchable business object types, from the export's own vocabulary, so the picker and
    * the CSV cannot name the same object differently.
+   *
+   * U1：可检索的业务对象类型。与导出同一个词表 —— 选择器和 CSV 不会把同一个对象叫成两个名字。
    */
   objectTypes(): Promise<Array<{ value: string; label: string }>> {
     return api.get<Array<{ value: string; label: string }>>('/audit/object-types')
@@ -100,20 +100,20 @@ export const auditApi = {
     return api.get(`/audit/logs/${id}/chain`)
   },
   /**
-   * 0-B：留存的结果正文。未留存的调用返回 404（「什么都没留」是答案，不是空正文）。
-   *
    * 0-B: the retained result body. A call with nothing retained answers 404 — «nothing was kept» is
    * the answer, not an empty body.
+   *
+   * 0-B：留存的结果正文。未留存的调用返回 404（「什么都没留」是答案，不是空正文）。
    */
   toolResult(id: number): Promise<ToolResultBody> {
     return api.get<ToolResultBody>(`/audit/logs/${id}/tool-result`)
   },
   /**
-   * AW-12 复核状态：谁被指派读这些记录、多久一次、哪些链位已有回执、哪些没有。
-   * 由链算出 —— 回执就是一条 `audit_review` 行。
-   *
    * AW-12 review status: who is assigned to read these records, how often, which chain positions a
    * receipt covers and which ones nobody has attested to. Computed from the chain.
+   *
+   * AW-12 复核状态：谁被指派读这些记录、多久一次、哪些链位已有回执、哪些没有。
+   * 由链算出 —— 回执就是一条 `audit_review` 行。
    */
   reviews(): Promise<AuditReviewStatus> {
     return api.get<AuditReviewStatus>('/audit/reviews')

@@ -431,11 +431,11 @@ async function send() {
             if (match && match.kind === 'tool') {
               match.toolEnd = ev.toolEnd
             } else if (ev.toolEnd.explanation) {
-              // 门控段拒绝没有 tool_start（R5 / 策略在门控就拒）——没有可匹配的工具卡，
-              // 也要为这次拒绝建一个步骤，否则界面上什么都不出现。
-              //
               // Gate refusals have no `tool_start` (R5 / policy decide in the gate): there is no tool
               // card to attach to, so create a step for the refusal itself.
+              //
+              // 门控段拒绝没有 tool_start（R5 / 策略在门控就拒）——没有可匹配的工具卡，
+              // 也要为这次拒绝建一个步骤，否则界面上什么都不出现。
               items.value.push({ kind: 'denied', toolEnd: ev.toolEnd })
             }
             void scrollBottom()
@@ -561,9 +561,9 @@ async function onApprove(item: ChatItem & { kind: 'confirmation' }, trustTool: b
   try {
     await confirmTool(item.confirmation.token, 'approve', trustTool)
   } catch (err) {
-    // 404 的 `explanation` 已由 client 归一为 reason/nextStep ⇒ 错误卡呈现「为什么 + 怎么解决」。
     // The 404 explanation is normalized into reason/nextStep by the API client, so the snackbar
     // shows why + the next step instead of a bare failure message.
+    // 404 的 `explanation` 已由 client 归一为 reason/nextStep ⇒ 错误卡呈现「为什么 + 怎么解决」。
     snackbar.error(err instanceof ApiError ? err : t('confirmFailed'))
     item.status = 'pending'
     item.result = undefined

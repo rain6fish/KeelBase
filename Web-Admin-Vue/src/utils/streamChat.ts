@@ -2,8 +2,8 @@
 
 /**
  * AI 流式对话客户端（SSE）：POST /ai/chat/stream，逐事件回调；D1 CRM 闭环的确认卡数据通道。
- * 与后端 ai.controller chatStream 事件契约对齐：text / tool_start / confirmation_request /
- * confirmation_decision / tool_end / done / error（SSE 格式 `event: <type>\ndata: <json>\n\n`）。
+ * 与后端 ai.controller chatStream 的事件契约对齐，事件类型为 text、tool_start、confirmation_request、
+ * confirmation_decision、tool_end、done、error，均为 SSE 格式（`event: <type>\ndata: <json>\n\n`）。
  */
 import { API_BASE_URL } from '@/utils/constants'
 import { storage } from '@/utils/storage'

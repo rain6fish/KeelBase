@@ -27,7 +27,7 @@
  *     Flutter 显示 0.9.2、Taro 显示 1.0.0 已与发版线脱节多版，而门禁全绿。
  *   - lockfile 根版本字段仍跟随**其自身清单**（与拆仓无关，纯正确性）。
  *
- * 零依赖（node:fs）。CI：node scripts/check-version-parity.mjs
+ * 本脚本不引任何第三方依赖，只用 node:fs；CI 中执行 node scripts/check-version-parity.mjs。
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

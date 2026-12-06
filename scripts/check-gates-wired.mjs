@@ -37,11 +37,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Deliberately not run by CI. Each entry says why — no entry, no exemption.
-// 有意不在 CI 里跑的。每条写明**为什么** —— 不写理由就不豁免。
 // Empty since 2026-10-15, and deliberately so: `check:java-vectors` was the only entry, and the
 // `java-vector-drift` job in `.github/workflows/ci.yml` now checks KeelBase4J out onto the runner and
 // runs it. The exemption said CI could not have the sibling checkout; giving the job that checkout is
 // the answer to that, not a permanent exception. The next entry written here still needs a reason.
+// 有意不在 CI 里跑的。每条写明**为什么** —— 不写理由就不豁免。
 // 自 2026-10-15 起为空，这是有意的：原先只有 `check:java-vectors` 一条，而 `.github/workflows/ci.yml`
 // 的 `java-vector-drift` job 现在会把 KeelBase4J 检出到 runner 上跑它。那条豁免说「CI 拿不到同级检出」
 // —— 给这个 job 那个检出，才是对它的回答，而不是一条永久例外。下一条写进来的仍要**写理由**。

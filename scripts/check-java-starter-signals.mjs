@@ -11,8 +11,8 @@
  *   - 关键触发信号（人工补充）：集成商反馈「产品好，但整体不是 Java 无法立项」——这是启动 Java 版 KeelBase 的唯一依据
  *
  * 用法：node scripts/check-java-starter-signals.mjs
- * 环境变量：GH_TOKEN（可选，GitHub API 匿名限流 60/h 通常够用）
  * 报告：docs/benchmark/java-starter-signals-<ts>.json
+ * 环境变量：GH_TOKEN（可选，GitHub API 匿名限流 60/h 通常够用）
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

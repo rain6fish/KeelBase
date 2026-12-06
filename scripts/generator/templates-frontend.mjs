@@ -25,14 +25,14 @@ const MODEL_FIELD = {
     ? {
       decl: `  final String ${c};`,
       ctor: `required this.${c}`,
-      // 缺字段不抛：线上少给一个键，界面上少一行，不该让整个列表起不来。
       // A missing key is not an exception: the screen loses a line, the list still opens.
+      // 缺字段不抛：线上少给一个键，界面上少一行，不该让整个列表起不来。
       from: `      ${c}: (json['${c}'] as String? ?? '').trim(),`,
       to: `        '${c}': ${c},`,
     }
     : {
-      // 没写 `required` 就是**可选** —— spec 这么说，模型就照做，与 `text` 同一形状。
       // No `required` in the spec means optional, and the model says so, same shape as `text`.
+      // 没写 `required` 就是**可选** —— spec 这么说，模型就照做，与 `text` 同一形状。
       decl: `  final String? ${c};`,
       ctor: `this.${c}`,
       from: `      ${c}: json['${c}'] as String?,`,
@@ -544,11 +544,11 @@ export function pageTemplate(ctx) {
     .map((f) => FORM_ENUM_LABELS[f.type](f.name, f, ctx))
     .filter(Boolean)
     .join('\n\n');
+  // Placeholders go through l10n (CLAUDE.md §3.3). `l10n` here is the local the page already declares,
+  // and the getter's name comes from fieldLabelGetter — the same one the dictionary declares.
   // 占位符走 l10n（CLAUDE.md §3.3：用户可见文本不得硬编码）。`l10n` 在这一层是**页面已经声明的**
   // 那个局部变量（见下方 build 里的 `final l10n = context.l10n;`），getter 名由 fieldLabelGetter
   // 单源给出 —— 与字典里声明的那个同名，两处不可能各叫各的。
-  // Placeholders go through l10n (CLAUDE.md §3.3). `l10n` here is the local the page already declares,
-  // and the getter's name comes from fieldLabelGetter — the same one the dictionary declares.
   const formFields = ctx.fields
     .map((f) => FORM_FIELD[f.type](f.name, `l10n.${fieldLabelGetter(ctx.plural, f.name)}`, f))
     .join('\n\n');
@@ -560,9 +560,9 @@ export function pageTemplate(ctx) {
     ...attachmentFields(ctx.fields).map(
       (n) => `      if (item.${n}Attachments.isNotEmpty) item.${n}Attachments.map((a) => a.name).join('、'),`,
     ),
-    // 金额字段走**单源**格式化（core/utils/money.dart），而不是把裸十进制字符串摊给用户看。
     // Currency-bearing decimals are formatted through the single-source helper rather than
     // shown as the raw decimal string.
+    // 金额字段走**单源**格式化（core/utils/money.dart），而不是把裸十进制字符串摊给用户看。
     ...ctx.fields
       .filter((f) => f.type === 'decimal' && f.currency === true)
       .map(

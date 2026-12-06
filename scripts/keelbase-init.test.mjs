@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * EASY-2 CLI 单测（node:test，零依赖）。
  * 运行：node --test scripts/keelbase-init.test.mjs
+ * EASY-2 CLI 单测（node:test，零依赖）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -269,9 +269,9 @@ test('required 透传：create DTO @IsNotEmpty + 非可选；前端 model requir
   const model = fe.find((f) => f.path.endsWith('_model.dart')).content;
   assert.match(model, /final int amount;/);
   assert.match(model, /required this\.amount/);
-  // 必填不再是「缺字段就抛」：缺一个键不该让整个列表起不来，故原值兜底。
   // Required no longer means "throw on a missing key": one absent key must not take the whole list
   // down, so the cast falls back to a default.
+  // 必填不再是「缺字段就抛」：缺一个键不该让整个列表起不来，故原值兜底。
   assert.match(model, /amount: json\['amount'\] as int\? \?\? 0,/);
   assert.match(model, /final String\? note;/);
   assert.doesNotMatch(model, /required this\.note/);
@@ -785,10 +785,10 @@ test('wireAdmin：routes + navGroups + i18n zh/en + 后端导航映射', async (
   assert.ok(r.filter((x) => x.changed).length >= 5);
   const routes = await readFile(`${root}/Web-Admin-Vue/src/router/routes.ts`, 'utf8');
   assert.match(routes, /PostsView\.vue/);
-  // MOD-4：生成的路由必须带 `module:`。菜单（AdminLayout）与路由守卫（guards.ts）都只读这一处 ——
-  // 少了它，能力门对生成模块从不生效：模块被禁用，页面仍留在菜单里、也仍进得去。
   // The generated route must carry `module:` — the menu and the route guard read that key and
   // nothing else; without it the MOD-4 gate never fires for generated modules.
+  // MOD-4：生成的路由必须带 `module:`。菜单（AdminLayout）与路由守卫（guards.ts）都只读这一处 ——
+  // 少了它，能力门对生成模块从不生效：模块被禁用，页面仍留在菜单里、也仍进得去。
   assert.match(routes, /meta: \{ title: 'navPosts', module: 'posts' \}/);
   const nav = await readFile(`${root}/Web-Admin-Vue/src/layouts/AdminLayout.vue`, 'utf8');
   assert.match(nav, /navPosts/);
@@ -796,12 +796,12 @@ test('wireAdmin：routes + navGroups + i18n zh/en + 后端导航映射', async (
   assert.match(zh, /navPosts: '帖子'/);
   const en = await readFile(`${root}/Web-Admin-Vue/src/i18n/en.ts`, 'utf8');
   assert.match(en, /navPosts: 'Post'/);
-  // 第三处同步：只写前端两处的话，页面在管理台里活着、System AI 却到不了 —— navigation-parity 门禁
-  // 判「孤页」。故这条断言钉的是「生成器把三处都补上」，而不只是「前端两处好看」。
-  //
   // The third place: wiring only the two frontend spots leaves a page that lives in the console but
   // that the System AI cannot reach — the navigation-parity gate calls that an orphan. This assertion
   // pins "the generator fills all three", not just "the two frontend ones look right".
+  //
+  // 第三处同步：只写前端两处的话，页面在管理台里活着、System AI 却到不了 —— navigation-parity 门禁
+  // 判「孤页」。故这条断言钉的是「生成器把三处都补上」，而不只是「前端两处好看」。
   const pages = await readFile(`${root}/Server-NestJS/src/ai/constants/admin-pages.ts`, 'utf8');
   assert.match(pages, /posts: \{ route: '\/posts', description: '帖子管理' \}/);
 
@@ -815,13 +815,13 @@ test('wireAdmin：routes + navGroups + i18n zh/en + 后端导航映射', async (
 });
 
 test('wireAdmin：已存在（手工补的、键没加引号）的导航条目不再插第二份', async () => {
-  // 实测撞过的坑：幂等判据若写成带引号的键名，一条手工补的、不带引号的同名条目就躲过检查，
-  // 于是插出第二份 → 编译期 TS1117「object literal cannot have multiple properties with the same
-  // name」。判据因此取**路由串**（两种写法都一样）。
-  //
   // The trap that was actually hit: with the marker written as a quoted key, a hand-added entry
   // without quotes slips past it, a second entry is inserted, and the build dies with TS1117. The
   // marker is therefore the route string, which reads the same in either spelling.
+  //
+  // 实测撞过的坑：幂等判据若写成带引号的键名，一条手工补的、不带引号的同名条目就躲过检查，
+  // 于是插出第二份 → 编译期 TS1117「object literal cannot have multiple properties with the same
+  // name」。判据因此取**路由串**（两种写法都一样）。
   const root = await tempRoot();
   await write(
     `${root}/Server-NestJS/src/ai/constants/admin-pages.ts`,
@@ -2087,14 +2087,14 @@ test('aiFiles（Protocol 2.0）：aiTools 开关过滤 + create/query riskLevel 
 });
 
 /**
- * 模块名的单复数：不规则走表，表外仍朴素（**不猜**）。2026-10-12 修 —— `points_entries` 此前被单数化成
- * `points_entrie`（只剥尾字母 `s`），反向也会把表名 `addresses` 变成 `addressess`。
- *
  * The module name's singular and plural forms. `toSingular` used to strip a trailing `s` and nothing
  * else, so an irregular plural produced a nonsense name — `points_entries` became `points_entrie`, and a
  * table called `addresses` would have come back out as `addressess`. Only the words that show up as
  * table and resource names are in the table; everything else keeps the plain `-s` behaviour, because
  * `movies` and `entries` end alike and resolve oppositely, and a general rule is wrong on one of them.
+ *
+ * 模块名的单复数：不规则走表，表外仍朴素（**不猜**）。2026-10-12 修 —— `points_entries` 此前被单数化成
+ * `points_entrie`（只剥尾字母 `s`），反向也会把表名 `addresses` 变成 `addressess`。
  */
 test('模块名单复数：不规则走表，表外仍朴素（不猜）', () => {
   assert.equal(toSingular('posts'), 'post');
@@ -2138,8 +2138,8 @@ test('模块名单复数：不规则走表，表外仍朴素（不猜）', () =>
 });
 
 test('WIRED_FILES：还原清单覆盖接线会改的每一个文件（含 CLAUDE.md）', () => {
-  // wireAdmin 会改 CLAUDE.md，而共用检出的调用方正是按 WIRED_FILES 还原；漏掉它就会把改动留在树上。
   // wireAdmin edits CLAUDE.md, and a shared-checkout caller restores exactly WIRED_FILES.
+  // wireAdmin 会改 CLAUDE.md，而共用检出的调用方正是按 WIRED_FILES 还原；漏掉它就会把改动留在树上。
   assert.ok(WIRED_FILES.includes('CLAUDE.md'), 'CLAUDE.md 必须列在 WIRED_FILES 里');
 });
 

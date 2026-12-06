@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * 统一响应信封 / 错误体 adapter —— 对齐 CE-1 wire Contract v1
- * （Server-NestJS/specs/protocol/schemas/v1/{api-response,error-body}.schema.json）。
+ * 统一响应信封 / 错误体 adapter —— 对齐 CE-1 wire Contract v1（schema 见 Server-NestJS 仓库 specs/protocol/schemas/v1 目录下的 {api-response,error-body}.schema.json）。
  *
  * FE-1（前端 Runtime-Neutrality，ADR-0002 Rev-8）：前端只经本模块解包与归一响应形状，
  * 业务代码零后端（NestJS）形状假设；切换 Runtime（如 Java）时只替换本 adapter 与

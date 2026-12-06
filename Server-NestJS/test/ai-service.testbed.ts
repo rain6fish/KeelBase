@@ -84,9 +84,10 @@ export function wiredSchema(objectId: string): {
   };
   const entry = registry.objects.find((o) => o.id === objectId);
   if (!entry) throw new Error(`registry 缺对象：${objectId}`);
-  // v2 的 `schema` 是**文件名**（落在条目自己的版本目录下），故按路径取；别按 `$id` 比对（两者在
-  // 这份语料里不总是相等）。/ v2's `schema` is the file name under the entry's own version, so it is
-  // read by path rather than matched against `$id`.
+  // v2's `schema` is the file name under the entry's own version, so it is read by path rather than
+  // matched against `$id` — in this corpus the two are not always equal.
+  // v2 的 `schema` 是**文件名**（落在条目自己的版本目录下），故按路径取；别按 `$id` 比对
+  // （两者在这份语料里不总是相等）。
   const path = resolve(SPECS_ROOT, registry.schemasDir, entry.version, entry.schema);
   if (existsSync(path)) {
     const parsed = JSON.parse(readFileSync(path, 'utf8')) as {

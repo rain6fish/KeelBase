@@ -9,8 +9,8 @@
  *   1. import 其它仓库代码（Server-NestJS 源码 / 其它前端目录）——跨 Runtime 边界靠契约，不靠代码引用；
  *   2. 按 runtime 语言身份分支（`if (runtime)` / `runtime === '…'`）——按能力分支，runtime id 仅留 provenance 观测。
  *
- * 与 scripts/check-core-boundary.mjs（Core→UI 反向）配对；统一前端 ≠ 拆独立仓库（主库内抽净边界）。
  * 零依赖（node:fs + node:path），CI 接入：npm run check:frontend-boundary
+ * 与 scripts/check-core-boundary.mjs（Core→UI 反向）配对；统一前端 ≠ 拆独立仓库（主库内抽净边界）。
  */
 import { readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';

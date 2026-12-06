@@ -132,19 +132,19 @@ export function normalizeError(error: unknown): ApiError {
   const data = readErrorBody(axiosErr.response?.data)
   let message =
     data.message || (status === 0 ? 'Network error' : `Request failed with status ${status}`)
-  // Trust-grade errors：403 / 确认 404 的 `explanation` 自带「为什么 + 怎么解决」；
-  // 有它就不再追加泛化引导，避免同一句话出现两遍。
-  //
   // The 403 / confirmation-404 `explanation` already carries why + next step; when present we skip
   // the generic guidance so the same sentence does not appear twice.
+  //
+  // Trust-grade errors：403 / 确认 404 的 `explanation` 自带「为什么 + 怎么解决」；
+  // 有它就不再追加泛化引导，避免同一句话出现两遍。
   const explanationReason = explanationField(data.explanation, 'reason')
   const explanationNextStep = explanationField(data.explanation, 'nextStep')
   if (status === 403 && !explanationNextStep) {
     message += guidanceFor(deniedByOf(data.explanation))
   }
   const err = new ApiError(message, status, data.errorCode)
-  // NC-2：透传后端可执行指引（reason/impact/nextStep）；403/404 的指引在 `explanation` 里。
   // NC-2: pass the backend's actionable guidance through; for 403/404 it lives in `explanation`.
+  // NC-2：透传后端可执行指引（reason/impact/nextStep）；403/404 的指引在 `explanation` 里。
   err.reason = data.reason ?? explanationReason
   err.impact = data.impact
   err.nextStep = data.nextStep ?? explanationNextStep

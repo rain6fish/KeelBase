@@ -189,7 +189,8 @@ for (const f of entityFiles(SRC)) {
       unresolved.push(`${rel(f)} —— @${m[1]} 下面找不到属性名`);
       continue;
     }
-    if (/^\s*\(\s*\)\s*=>/.test(args)) continue; // embedded column：静态展开不了，跳过
+    // embedded column：静态展开不了，跳过
+    if (/^\s*\(\s*\)\s*=>/.test(args)) continue;
     // TypeORM's default naming strategy is in force (no `namingStrategy` is configured), so the
     // property name IS the column name unless the decorator renames it.
     // 本项目未配 `namingStrategy`，故除装饰器显式改名外，属性名即列名。

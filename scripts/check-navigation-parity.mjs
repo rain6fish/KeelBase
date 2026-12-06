@@ -14,7 +14,7 @@
  *   - Server-NestJS/src/ai/tools/navigate-page.tool.ts  PAGE_ROUTES（App 后端映射）
  *   - Front-Flutter/lib/core/router/app_router.dart     App 客户端路由
  *
- * 零依赖（node:fs）。CI：node scripts/check-navigation-parity.mjs
+ * 本脚本不引任何第三方依赖，只用 node:fs；CI 中执行 node scripts/check-navigation-parity.mjs。
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

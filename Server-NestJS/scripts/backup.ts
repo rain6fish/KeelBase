@@ -5,7 +5,7 @@
  *
  * 用法：npm run backup
  *  - sqlite：better-sqlite3 db.backup()（WAL 安全在线一致性备份）
- *  - postgres：pg_dump --format=custom（需 pg_dump 可用，docker-compose exec postgres pg_dump）
+ *  - postgres：用 pg_dump 以 --format=custom 格式导出备份（需宿主机装好 pg_dump；容器内则 docker-compose exec postgres pg_dump）
  * 输出：data/backups/<DB名>-<时间戳>.backup，保留最近 BACKUP_KEEP（默认 7）份，权限 0600。
  * 定期执行由外部 cron/systemd/docker 定时调用，脚本自身不做调度。
  */
@@ -33,8 +33,7 @@ function resolveEnv(key: string, def = ''): string {
 }
 
 async function backupSqlite(dbPath: string, outFile: string): Promise<void> {
-  // 动态 require（脚本不被 nest 编译，用 require 避免 tsconfig 类型问题）
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-var-requires -- 动态 require：脚本不经 nest 编译，用 require 避开 tsconfig 类型问题
   const Database = require('better-sqlite3');
   const db = new Database(dbPath, { readonly: true });
   try {

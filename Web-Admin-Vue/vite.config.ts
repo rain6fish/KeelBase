@@ -7,9 +7,9 @@ import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
+// router 的 createWebHashHistory(import.meta.env.BASE_URL) 同步跟随 base。
 // 按构建模式分 surface：`--mode user` → /user/（普通用户工作台），其余 → /admin/（管理台）。
 // base 与 nginx location（/user/ | /admin/）对齐；产物资源走绝对路径，两套部署链都命中。
-// router 的 createWebHashHistory(import.meta.env.BASE_URL) 同步跟随 base。
 export default defineConfig(({ mode }) => {
   // 自定义 surface mode（user/admin）：vite 只为 production/development 设 NODE_ENV，
   // 自定义 mode 下 NODE_ENV 保持非 production，导致 vue 插件输出 dev 风格 chunk

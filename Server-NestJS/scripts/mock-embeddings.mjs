@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+// 用法: node scripts/mock-embeddings.mjs   （监听 9999，POST /v1/embeddings）
 // 本地 mock Embeddings 服务（AI-5 实测用）
 // 返回基于输入文本哈希的确定性 1536 维向量；相似文本 → 相似向量（cosine 距离小）。
-// 用法: node scripts/mock-embeddings.mjs   （监听 9999，POST /v1/embeddings）
 import http from 'node:http';
 
 const DIM = 1536;
