@@ -91,11 +91,11 @@ export const envValidationSchema = Joi.object({
   // HS-11 审计链独立密钥（W4-②）：AUDIT_HMAC_KEY 与业务加密密钥分离；AUDIT_HMAC_KEY_PREVIOUS 为轮换时旧密钥（保留用于验证旧记录）
   AUDIT_HMAC_KEY: Joi.string().length(64).allow('').default(''),
   AUDIT_HMAC_KEY_PREVIOUS: Joi.string().length(64).allow('').default(''),
-  // AW-12 记录级复核：谁负责读审计记录、多久读一次。两者都配置了才算「已指派」；空 ⇒ 覆盖声明报
-  // `record-review-unassigned`（unknown）。配置了 owner 时，只有该用户名的账号能签复核回执。
   // AW-12 record-level review: who owns reading the audit records, and how often. Both must be set to
   // count as assigned; empty ⇒ the coverage statement reports `record-review-unassigned` (unknown).
   // When `owner` is set, only the account with that username may sign a review receipt.
+  // AW-12 记录级复核：谁负责读审计记录、多久读一次。两者都配置了才算「已指派」；空 ⇒ 覆盖声明报
+  // `record-review-unassigned`（unknown）。配置了 owner 时，只有该用户名的账号能签复核回执。
   AUDIT_REVIEW_OWNER: Joi.string().max(64).allow('').default(''),
   AUDIT_REVIEW_CADENCE_DAYS: Joi.number().integer().min(1).allow('').default(''),
 
@@ -200,8 +200,8 @@ export const envValidationSchema = Joi.object({
   // 定时任务（PL-7）：已读通知保留天数，超期清理
   NOTIFICATION_RETENTION_DAYS: Joi.number().default(30),
 
-  // 0-B 工具结果留存：保留天数（0 = 关闭留存）、单条正文上限（字节）、留存范围（truncated = 仅被截断的调用）
   // 0-B tool-result retention: days (0 = off), per-body byte cap, scope (`truncated` = only truncated calls).
+  // 0-B 工具结果留存：保留天数（0 = 关闭留存）、单条正文上限（字节）、留存范围（truncated = 仅被截断的调用）
   TOOL_RESULT_BODY_RETENTION_DAYS: Joi.number().min(0).default(30),
   TOOL_RESULT_BODY_MAX_BYTES: Joi.number().min(1024).default(262144),
   TOOL_RESULT_BODY_SCOPE: Joi.string().valid('truncated', 'all').default('truncated'),

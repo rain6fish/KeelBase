@@ -4,14 +4,6 @@ import { summarizeAudit, aggregateConversation, explainAuthorization, replayKey 
 import { deriveOutcome, deriveTool, BackfillRow } from './audit-outcome';
 
 /**
- * C-3：叙述层现在**按列**读 `outcome` / `tool`，所以夹具必须带这两列 —— 行是从库里读出来的，
- * 而库里就有它们。
- *
- * 用**生产**的规则（`deriveOutcome` / `deriveTool`，同时被那支回填迁移使用）从行自己已有的三个值
- * 推出来，于是夹具**说不出**写入方写不出的形状：一个夹具要造 `blocked`，就得像真实行那样带上
- * `authorization` 里那条 `risk_policy`，而不是只在 `errorMessage` 里写「blocked」——后者恰恰是
- * `C-3` 拆掉的那种读法。
- *
  * C-3: the narrative layer reads `outcome` / `tool` as columns now, so a fixture has to carry them —
  * rows come out of the database and the database has them.
  *
@@ -19,6 +11,14 @@ import { deriveOutcome, deriveTool, BackfillRow } from './audit-outcome';
  * values the row already has, so a fixture cannot state a shape no writer could produce: to build a
  * `blocked` row it must carry the `risk_policy` reason the way a real one does, rather than spelling
  * "blocked" in `errorMessage` — which is the reading C-3 removed.
+ *
+ * C-3：叙述层现在**按列**读 `outcome` / `tool`，所以夹具必须带这两列 —— 行是从库里读出来的，
+ * 而库里就有它们。
+ *
+ * 用**生产**的规则（`deriveOutcome` / `deriveTool`，同时被那支回填迁移使用）从行自己已有的三个值
+ * 推出来，于是夹具**说不出**写入方写不出的形状：一个夹具要造 `blocked`，就得像真实行那样带上
+ * `authorization` 里那条 `risk_policy`，而不是只在 `errorMessage` 里写「blocked」——后者恰恰是
+ * `C-3` 拆掉的那种读法。
  */
 const row = <T extends Record<string, any>>(
   r: T,
@@ -52,9 +52,9 @@ describe('Audit Interpreter（§internal.16 A-4 审计解释器）', () => {
     expect(s.sentence).toContain('批准');
   });
 
-  // run 级确认（`ai.service.ts:1103`）此前两份正则都匹配不上 ⇒ 明明批准了，合规叙述却说「确认超时」。
   // 本用例对旧实现为红。The run-level confirmation used to fall through both regexes, so an approved
   // run was narrated as a timeout.
+  // run 级确认（`ai.service.ts:1103`）此前两份正则都匹配不上 ⇒ 明明批准了，合规叙述却说「确认超时」。
   it('tool_confirmation（run 级）→ 批准句，而不是「确认超时」', () => {
     const r = row({
       userId: '1',
@@ -165,9 +165,9 @@ describe('Audit Interpreter（§internal.16 A-4 审计解释器）', () => {
     expect(stats.blocked).toBe(1);
   });
 
-  // 同一条 run 行也进确认分布 —— 旧实现把它读成 timeout，于是 run 级的批准**一次都没被计上**。
   // The same run row feeds the confirmation tally; reading it as a timeout meant run-level approvals
   // were never counted at all.
+  // 同一条 run 行也进确认分布 —— 旧实现把它读成 timeout，于是 run 级的批准**一次都没被计上**。
   it('aggregateConversation：run 级确认计入 approved / declined', () => {
     const conv = [
       row({ userId: '1', action: 'tool_confirmation', detail: 'run(abc) 2 items → approve' }),

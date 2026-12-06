@@ -13,20 +13,20 @@ import { argsHash, buildKey, isUniqueViolation, operationKey } from './effect-sh
 import type { WriteClaimOutcome, WriteToolContext } from './tool-effects.types';
 
 /**
+ * The execution-level idempotency placeholders — claim before a write, settle after it, release on
+ * failure, list what a crash left behind — moved out of the service as one piece.
+ *
  * ACT-5/6 执行级幂等的**占位行**：执行前认领、执行后落定、失败释放，以及崩溃残留的列出。
  * **从 `ai-tool-effects.service.ts` 整段搬出**（2026-10-11 拆分第四批），实现一字未改 ——
  * 只把 `this._argsHash` 换成共享层的 `argsHash`（它登记与 claims 两簇共用）。
- *
- * The execution-level idempotency placeholders — claim before a write, settle after it, release on
- * failure, list what a crash left behind — moved out of the service as one piece.
  */
 export class WriteClaimStore {
   /**
-   * ⚠ 日志名**保持搬动前那一份**（`AiToolEffectsService`）而不是改成类名：这次拆分不该让运维看到的
-   * 日志前缀变样。用字符串而不是 import 那个类，是为了不引入 `服务 → 本类 → 服务` 的循环。
-   *
    * The logger name is deliberately the pre-move one: a split should not change what an operator sees
    * in the logs. A string, not the class, so no service→store→service import cycle appears.
+   *
+   * ⚠ 日志名**保持搬动前那一份**（`AiToolEffectsService`）而不是改成类名：这次拆分不该让运维看到的
+   * 日志前缀变样。用字符串而不是 import 那个类，是为了不引入 `服务 → 本类 → 服务` 的循环。
    */
   private readonly logger = new Logger('AiToolEffectsService');
 
@@ -404,15 +404,15 @@ export class WriteClaimStore {
   }
 
   /**
+   * AW-16 F-63: rows a human released (`closed_unknown`) are excluded — a hold that was already
+   * handled must not keep appearing as "stuck, awaiting attention". Its `status` stays `claimed` (the
+   * truth is unknown), so it has not become a release that permits a retry either.
+   *
    * 崩溃残留：仍是 `claimed` 且已超过阈值。**可见，但不自动解决** —— 与 REV-11 的认领同一口径：
    * KeelBase 不知道那次执行是否落了库，自动改写状态就是拿猜测冒充事实。
    *
    * AW-16 F-63：人已释放（`closed_unknown`）的行不在这里 —— 它不该继续以「卡住、等人处理」的形态
    * 出现在副作用列表上。它的 `status` 仍是 `claimed`（真相未知），所以它也没有变成一次允许重试的释放。
-   *
-   * AW-16 F-63: rows a human released (`closed_unknown`) are excluded — a hold that was already
-   * handled must not keep appearing as "stuck, awaiting attention". Its `status` stays `claimed` (the
-   * truth is unknown), so it has not become a release that permits a retry either.
    */
   async listStaleClaims(olderThanMs: number): Promise<AiWriteClaim[]> {
     if (!this.claimsRepo) return [];

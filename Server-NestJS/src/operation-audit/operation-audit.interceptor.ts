@@ -54,9 +54,9 @@ export class OperationAuditInterceptor implements NestInterceptor {
     // approval 审批动作（decide/review）业务事件细分（decision 需读 body）——优先于纯 path+method 派生，避免误记 Created
     const businessEvent = this._deriveApprovalBusinessEvent(path, method, req.body) ?? deriveBusinessEvent(path, method);
 
+    // The resource's declared PII fields: used by both redaction points below.
     // 该资源声明的 PII 字段（按实体类名；无声明为空）——请求体与 changes 两处打码都用它。
     // 声明而不并入全局键集的原因见 `resource-routes.ts`：`name` 这种键到处都在。
-    // The resource's declared PII fields: used by both redaction points below.
     const entity = resourceEntityFor(path);
     const pii = piiFieldsForEntity(entity);
 

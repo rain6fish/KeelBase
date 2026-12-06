@@ -158,11 +158,11 @@ describe('SideEffectSnapshotCaptor (E-1 字段级变更快照)', () => {
     });
 
     /**
-     * 按**资源**声明的 PII（`resource-routes.piiFieldsForEntity`）：快照是管理台「工具与副作用」
-     * 列表读的那份数据。同一个 `name` 键在客户上打码、在合同上不打码 —— 声明是**按实体**的。
-     *
      * PII declared per entity: the snapshot is what the admin tool-effects list reads. The same `name`
      * key is masked on a customer and left alone on a contract.
+     *
+     * 按**资源**声明的 PII（`resource-routes.piiFieldsForEntity`）：快照是管理台「工具与副作用」
+     * 列表读的那份数据。同一个 `name` 键在客户上打码、在合同上不打码 —— 声明是**按实体**的。
      */
     it('crm_customer：name / company 在快照里就打码（其余字段照旧）', async () => {
       entityManager.connection.entityMetadatas = [

@@ -73,12 +73,12 @@ describe('自登记的 subject（生成模块声明的 scope）', () => {
   });
 
   it('未登记的 subject 只回本人 —— 收紧方向，绝不放宽', () => {
-    // 生成模块的自登记没跑（模块没被 import、或那段被删）时的答案：本人的行，仅此而已。
-    // 内置五个不会走到这里，故这一支只服务于「登记缺失」，而它给的正是最紧的那个答案。
-    //
     // The answer when a generated module's self-registration did not run (module never imported, or
     // that block was deleted): the caller's own rows, nothing more. The built-in five never reach
     // this branch, so it only ever serves a missing registration — with the tightest answer there is.
+    //
+    // 生成模块的自登记没跑（模块没被 import、或那段被删）时的答案：本人的行，仅此而已。
+    // 内置五个不会走到这里，故这一支只服务于「登记缺失」，而它给的正是最紧的那个答案。
     expect(buildScopeWhere(desc({ level: 'org' }), 'NeverRegistered')).toEqual([{ userId: 5 }]);
     expect(rowInScope({ userId: 6, orgId: 1 }, desc({ level: 'org' }), 'NeverRegistered')).toBe(false);
     expect(rowInScope({ userId: 5 }, desc({ level: 'org' }), 'NeverRegistered')).toBe(true);

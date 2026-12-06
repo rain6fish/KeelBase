@@ -21,16 +21,16 @@ import {
 import { paginated } from '../../common/dto/paginated';
 
 /**
+ * The read-side projections. It is the busiest cluster — `list` alone reads annotations written by
+ * registration, claims, comparability and dispute — so it takes all four as dependencies, which is why
+ * it moved last.
+ *
  * 读侧投影：管理端列表、本人清单、按会话/按业务目标反查、目标富化，以及它们共用的几个投影助手。
  * **从 `ai-tool-effects.service.ts` 整段搬出**（2026-10-11 拆分第九批），实现一字未改 ——
  * 只把几个私有名去掉下划线、`this.host.*` 指向留在服务上的那三样助手。
  *
  * 它是**最杂**的一簇（`list` 一个方法就读遍登记、claims、可比性、争议四家的注解列），所以它要把那四家
  * 都作为依赖收进来 —— 这也正是它此前一直留到最后才搬的原因。
- *
- * The read-side projections. It is the busiest cluster — `list` alone reads annotations written by
- * registration, claims, comparability and dispute — so it takes all four as dependencies, which is why
- * it moved last.
  */
 /**
  * R-12: one effect's three events as the side-effect list exposes them — beside the frozen `item`,
@@ -392,14 +392,14 @@ export class EffectProjection {
    * 复用 _loadTarget 富化，按 createdAt 升序。
    */
   /**
-   * B4 治理视图：按业务动作（resultType+resultId，如 crm_task:42）反查 AI 副作用（供「业务动作 → 治理轨迹」展示）。
-   *
    * The pair is not naturally unique for result types with no local entity: rows written before the
    * proxy identity carried a user dimension can share one pair across users. Both consequences are
    * handled here rather than at each call site — `viewerUserId` narrows the lookup to that user, so a
    * viewer can neither be served someone else's effect nor get a 403 that leaks its existence; and
    * `order` makes "which row" deterministic, so an admin or service identity that passes no viewer
    * still gets a stable answer instead of whatever the driver returned first.
+   *
+   * B4 治理视图：按业务动作（resultType+resultId，如 crm_task:42）反查 AI 副作用（供「业务动作 → 治理轨迹」展示）。
    *
    * 该二元组对**无本地实体**的 resultType 不天然唯一：在代理身份带上用户维度之前写入的行，
    * 可能跨用户共享同一对值。两个后果都在此处理，不推给每个调用点：`viewerUserId` 把查询收窄到

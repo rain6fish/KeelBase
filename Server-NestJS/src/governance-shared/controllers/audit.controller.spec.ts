@@ -42,14 +42,14 @@ describe('AuditController', () => {
     );
     // 聚合统计已拆到 AuditStatsService（阶段 3）——controller 现在分别委托两个服务
     auditStats = Object.fromEntries(['getStats', 'getAllStats', 'getCostBreakdown'].map((m) => [m, jest.fn()]));
-    // AW-3 覆盖声明（阶段 3 之后的第五个域）：控制器只把它转出去，故这里只要有一个 forScope
     // AW-3 coverage statement (fifth domain): the controller only delegates, so a `forScope` stub is all
     // this needs.
+    // AW-3 覆盖声明（阶段 3 之后的第五个域）：控制器只把它转出去，故这里只要有一个 forScope
     coverage = Object.fromEntries(['forScope'].map((m) => [m, jest.fn()]));
     // AW-12 复核面：控制器只转出去（写回执 / 读状态）
     auditReview = Object.fromEntries(['record', 'status'].map((m) => [m, jest.fn()]));
-    // U1：对象索引可用（主应用形态）；不可用的进程由 `audit-object-index.spec.ts` 单独钉。
     // U1: the object index is available here (the main-app shape); the unavailable process is pinned
+    // U1：对象索引可用（主应用形态）；不可用的进程由 `audit-object-index.spec.ts` 单独钉。
     // in `audit-object-index.spec.ts`.
     objectIndex = { available: true, auditRowIdsFor: jest.fn() };
     answers = { export: jest.fn() };
@@ -269,13 +269,13 @@ describe('AuditController', () => {
   });
 
   it('每个读端点都声明了判据，且该判据默认拒（不再是清一色 manage-all）', () => {
-    // 直接 new 实例不经过装饰器执行路径，从 Reflect metadata 取出策略处理器并调用。
-    // 标题改了：自 AW-2 起本控制器的判据是 `read AuditLog` 而不是 `manage all`，因为审计读者要能进来。
-    // `manage all` 蕴含 `read`，故管理员不受影响；这里钉的是「有一个**非平凡**判据、且它默认拒」。
-    //
     // The title changed: since AW-2 this controller judges `read AuditLog` rather than `manage all`,
     // because an audit reader has to get in. `manage all` implies `read`, so admins are unaffected;
     // what this pins is that there IS a non-trivial handler and that it denies by default.
+    //
+    // 直接 new 实例不经过装饰器执行路径，从 Reflect metadata 取出策略处理器并调用。
+    // 标题改了：自 AW-2 起本控制器的判据是 `read AuditLog` 而不是 `manage all`，因为审计读者要能进来。
+    // `manage all` 蕴含 `read`，故管理员不受影响；这里钉的是「有一个**非平凡**判据、且它默认拒」。
     const methods = ['getLogs', 'verify', 'getStats', 'getCost', 'getActionReport', 'getCoverage', 'getReviews', 'createReview', 'toolResult'];
     for (const m of methods) {
       const handlers = Reflect.getMetadata(

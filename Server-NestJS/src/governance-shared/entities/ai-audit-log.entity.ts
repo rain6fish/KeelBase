@@ -90,8 +90,8 @@ export class AiAuditLog {
    * two different gates and are never collapsed into one. Off-chain column — **not part of the hash
    * payload**.
    *
-   * C-3：这一次提议的**结局** —— 用冻结词表说，而不是用散文说。`tool_call` 行答 executed / pending /
    * blocked / refused / declined / failed；`tool_confirmation` 行答 approved / declined / pending /
+   * C-3：这一次提议的**结局** —— 用冻结词表说，而不是用散文说。`tool_call` 行答 executed / pending /
    * timeout；`effect_revoke` 行答 revoked。`blocked`（风险策略，压根没到裁决）与 `refused`（治理 /
    * 授权那道闸）是**两道不同的闸**，永不合并。链外列 —— **不入 hash payload**。
    */

@@ -3,8 +3,8 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
 
 /**
- * D4 Agent Delegation Chain（多 Agent 归责最小必需，增量非 Envelope）：
  * ai_audit_logs 加 parent_action_id / caller_agent_id / delegation_context / business_intent / source。
+ * D4 Agent Delegation Chain（多 Agent 归责最小必需，增量非 Envelope）：
  * postgres 用简单 ALTER；sqlite 表重建（当前所有列 + 5 新列）。
  * 这些字段不参与哈希链 payload（同 agent_id/session_id，防破坏历史链）。
  */

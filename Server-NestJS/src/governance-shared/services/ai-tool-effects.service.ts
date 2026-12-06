@@ -91,15 +91,15 @@ import {
   type WriteToolContext,
 } from './tool-effects.types';
 
+// `sortKeys` is re-exported: it has two in-repo consumers whose imports must keep working.
 // 拆分第一批（2026-10-11）：`sortKeys` 从这里**再导出** —— 它有两个仓内消费者
 // （`ai.service.ts`、`tool-execution.service.ts`），搬走时不能把它们的 import 打断。
-// `sortKeys` is re-exported: it has two in-repo consumers whose imports must keep working.
 export { sortKeys } from './effect-shared';
 
-// 拆分第二批（2026-10-11）：这些类型搬到了 `tool-effects.types.ts`，在此**再导出**，使本模块对外的
-// 面子与搬动前一字不差。**唯一不在名单里的是 `TargetComparison`** —— 它此前就不是本模块的导出。
 // Re-exported so this module's surface is what it was before the move. `TargetComparison` is
 // deliberately absent: it was never part of that surface.
+// 拆分第二批（2026-10-11）：这些类型搬到了 `tool-effects.types.ts`，在此**再导出**，使本模块对外的
+// 面子与搬动前一字不差。**唯一不在名单里的是 `TargetComparison`** —— 它此前就不是本模块的导出。
 export {
   EXTERNAL_REVOKER,
   type ClaimAutoReconcileSummary,
@@ -156,10 +156,10 @@ export class AiToolEffectsService {
     private readonly reporter?: GovernanceReporter,
     // G-3 (§internal.17 ① G-3): the side-effect hash chain (AuditChainService; ai.module imports
     // AuditChainModule; absent ⇒ the chain degrades to unhashed).
-    // G-3（§internal.17 ① G-3）：副作用哈希链（AuditChainService，ai.module 已 import AuditChainModule；缺失降级不链化）
     // The parameter used to be `import type` with no token, so its metadata erased to Object and Nest
     // injected undefined: no hash was ever written while `/verify` reported valid with checked 0. The
     // value import plus the explicit token is what makes the chain live.
+    // G-3（§internal.17 ① G-3）：副作用哈希链（AuditChainService，ai.module 已 import AuditChainModule；缺失降级不链化）
     // 该参数原先用 `import type` 且无令牌，元数据退化成 Object，Nest 注入的是 undefined：链上从不写哈希，
     // 而 `/verify` 报 valid / checked 0。值导入加显式令牌才让链生效。
     @Optional() @Inject(AuditChainService) private readonly auditChain?: AuditChainService,
@@ -251,11 +251,11 @@ export class AiToolEffectsService {
     @InjectRepository(AiAuditLog)
     private readonly auditLogsRepo?: Repository<AiAuditLog>,
   ) {
+    // Built in the constructor body so the signature stays put. Exactly one instance: registration and
+    // revocation share it, or the single-writer path ends up with two serialization queues.
     // 拆分第三批（2026-10-11）：链写入器在**构造器体内**建立 —— 构造器签名一字未动（有二十多处位置式
     // `new AiToolEffectsService(...)` 与两个 Nest 模块依赖它）。**只此一份**：登记与撤销共用同一个它，
     // 否则就是两条串行队列，单写者（sqlite）那条路上链丢更新。
-    // Built in the constructor body so the signature stays put. Exactly one instance: registration and
-    // revocation share it, or the single-writer path ends up with two serialization queues.
     this.chain = new EffectChainWriter(this.effectsRepo, this.auditChain, this.dataSource);
     // AW-11: the connection goes to the claim store too, so the audit row's forward edge is written
     // in the same transaction as the claim's `audit_row_id`; without it the store writes claim-side only.

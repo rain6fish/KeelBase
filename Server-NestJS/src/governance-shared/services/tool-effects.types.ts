@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
+ * Public types and the DI token for the side-effect registry, moved verbatim out of the service, which
+ * re-exports them so no importer's path changes. `TargetComparison` is the exception: exported here for
+ * sibling modules, deliberately not re-exported from the service, matching the surface it had before.
+ *
  * 副作用登记 / 撤销的对外类型与 DI token。**从 `ai-tool-effects.service.ts` 原样搬来**（2026-10-11 拆分
  * 第二批），搬动时一字未改；服务仍把它们**再导出**，故任何从服务路径 import 它们的调用方不受影响。
  *
  * 唯一的例外是 `TargetComparison`：它在**这里**导出（好让同目录的兄弟模块能用），但**不**从服务再导出
  * —— 那正是搬动前服务对外的面子。
- *
- * Public types and the DI token for the side-effect registry, moved verbatim out of the service, which
- * re-exports them so no importer's path changes. `TargetComparison` is the exception: exported here for
- * sibling modules, deliberately not re-exported from the service, matching the surface it had before.
  */
 import type { DeclaredSideEffect } from './effect-composition';
 import type { AiToolSideEffect } from '../../governance-shared/entities/ai-tool-side-effect.entity';
@@ -305,15 +305,15 @@ export type TargetComparison =
   | { promised: true; compared: false; reason: CaptureUnavailableReason };
 
 /**
+ * The columns a revoke writes back. Declared once because two stores write the same set through one
+ * implementation: two identical declarations would let one drift from the other without the compiler
+ * noticing.
+ *
  * KB-6：可回写的撤销态列（**链外注解列**，不入 `_chainPayload`）。
  *
  * **放在这里而不是各自的 store 里**：撤销与争议两侧写的是同一批列，而写它的实现只有一处
  * （服务上的 `_patchRevoke`，经接缝注入）。同一形状声明两份，正是本仓反复修的那类「同一状态、两处说」
  * 缺陷的温床 —— 一处改、另一处没改，编译器不会出声。
- *
- * The columns a revoke writes back. Declared once because two stores write the same set through one
- * implementation: two identical declarations would let one drift from the other without the compiler
- * noticing.
  */
 export type RevokePatch = Partial<
   Pick<
@@ -323,13 +323,13 @@ export type RevokePatch = Partial<
 >;
 
 /**
+ * The few helpers that stay on the service because more than one cluster reads them. Declared as an
+ * interface rather than handing over the whole service.
+ *
  * 留在服务上、被**多个簇**共用的那几样助手（撤销与投影都要）。以接口声明，好过把整份服务递进去。
  *
  * ⚠ 它们之所以留在这里而不是各自成模块：三样都被 ≥2 簇读 —— 复制一份就是「同一状态、两处说」，
  * 那正是本仓反复修的那类缺陷。
- *
- * The few helpers that stay on the service because more than one cluster reads them. Declared as an
- * interface rather than handing over the whole service.
  */
 export interface HostHelpers {
   /** KB-6：撤销能力档位快照的解析（登记 / 投影 / 撤销共用）。 */

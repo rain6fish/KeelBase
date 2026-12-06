@@ -40,13 +40,13 @@ export class PoliciesGuard implements CanActivate {
     }
 
     if (!handlers.every((handler) => handler(ability))) {
-      // W5-⑦ Explainable Authz：403 附「为何阻止」依据（前端可展示）。
-      // Trust-grade errors：同一 `explanation` 形状再带 reasonKey / nextStepKey / params，
-      // 按 Accept-Language 给出本地化文案 —— 客户端可自行翻译，也可直接展示。
-      //
       // W5-⑦ Explainable Authz: the 403 carries "why" (frontend can render it). Trust-grade errors
       // extend the same `explanation` object with reasonKey / nextStepKey / params and localized text,
       // so a client can either translate the keys itself or display the text as-is.
+      //
+      // W5-⑦ Explainable Authz：403 附「为何阻止」依据（前端可展示）。
+      // Trust-grade errors：同一 `explanation` 形状再带 reasonKey / nextStepKey / params，
+      // 按 Accept-Language 给出本地化文案 —— 客户端可自行翻译，也可直接展示。
       throw new ForbiddenException({
         statusCode: 403,
         message: 'Forbidden resource',

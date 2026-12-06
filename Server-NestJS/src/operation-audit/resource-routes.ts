@@ -52,15 +52,15 @@ export interface ResourceRoute {
 }
 
 /**
- * 按**实体类名**声明 PII 字段 —— 「这个资源的这一列是个人数据」。两处打码点天然都拿得到这个名字：
- * 审计按 path 经 `resourceEntityFor` 解析，AI 副作用快照按 `resultType` 经 `resolveLocalEntity` 解析。
- * 刻意**不**并进全局敏感键集：`name` 这个键在十五个实体上都有，全局打码会把合同 / 项目 / 组织 /
- * 部门的名字一起抹掉 —— 既丢了治理台的可读性，也不是这条要修的东西。
- *
  * Declare PII by entity class name. Both redaction points can name the entity already: the audit
  * interceptor resolves it from the path, the side-effect snapshot captor from the resultType. These
  * names are deliberately not merged into the global key set — `name` is a key on fifteen entities, and
  * masking it globally would blank out contracts, projects and departments along with the customer.
+ *
+ * 按**实体类名**声明 PII 字段 —— 「这个资源的这一列是个人数据」。两处打码点天然都拿得到这个名字：
+ * 审计按 path 经 `resourceEntityFor` 解析，AI 副作用快照按 `resultType` 经 `resolveLocalEntity` 解析。
+ * 刻意**不**并进全局敏感键集：`name` 这个键在十五个实体上都有，全局打码会把合同 / 项目 / 组织 /
+ * 部门的名字一起抹掉 —— 既丢了治理台的可读性，也不是这条要修的东西。
  */
 const PII_FIELDS_BY_ENTITY: Record<string, readonly string[]> = {
   // CRM 客户：`name`（联系人姓名）与 `company`（其所属企业）都是个人数据 —— `email` / `phone`
@@ -164,11 +164,11 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
 ];
 
 /**
- * 该路径命中的注册表行 —— **唯一一处查表**：谓词、查询串剥离、以及「按表序匹配（子资源先于父资源）」
- * 都只写在这里。下面两个各读一个属性的函数，此前把这一模一样的谓词重复写了两份、把这张表各扫一遍。
- *
  * The one lookup: the predicate, the query-string strip and the table order (specific before generic)
  * all live here. The two accessors below used to each scan the table with the same predicate.
+ *
+ * 该路径命中的注册表行 —— **唯一一处查表**：谓词、查询串剥离、以及「按表序匹配（子资源先于父资源）」
+ * 都只写在这里。下面两个各读一个属性的函数，此前把这一模一样的谓词重复写了两份、把这张表各扫一遍。
  */
 function routeFor(path: string): ResourceRoute | null {
   const p = path.split('?')[0];

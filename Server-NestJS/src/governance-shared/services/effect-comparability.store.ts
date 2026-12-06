@@ -13,16 +13,16 @@ import type {
 } from './tool-effects.types';
 
 /**
+ * The content-drift comparison and the per-attempt comparability record, moved out of the service as one
+ * piece. It depends on exactly two things — the comparability repository and the snapshot captor — and
+ * shares no state with any other cluster; revocation and the listing are only its consumers.
+ *
  * REV-9 / REV-14 / REV-17 那条线：撤销前「这个目标还是不是我写的那条」的**比对**，以及每次撤销尝试留下的
  * **可比性记录**。**从 `ai-tool-effects.service.ts` 整段搬出**（2026-10-11 拆分第五批），实现一字未改 ——
  * 只是四个对外方法的私有下划线去掉，`DRIFT_IGNORED_KEYS` 与 `logger` 换成自己的。
  *
  * 搬它的理由：这一簇只依赖 `comparabilityRepo` 与 `snapshotCaptor`**两样**，与其余各簇没有共享状态
  * —— 撤销（D）与列表（G）只是它的**消费者**，各自通过下面四个方法读数。
- *
- * The content-drift comparison and the per-attempt comparability record, moved out of the service as one
- * piece. It depends on exactly two things — the comparability repository and the snapshot captor — and
- * shares no state with any other cluster; revocation and the listing are only its consumers.
  */
 export class EffectComparabilityStore {
   /**
@@ -49,15 +49,15 @@ export class EffectComparabilityStore {
   private static readonly DRIFT_IGNORED_KEYS = new Set(['createdAt', 'updatedAt']);
 
   /**
-   * 快照 JSON → 可比对的内容视图（键序归一 + 剔记账列）；解析不了返回 null（不猜）。
-   *
-   * 键序归一用与幂等键同一口径的递归排序（`common/canonical-json.ts`，Q-2）：此前这里只排顶层，
-   * 嵌套对象键序不同会被误报成内容漂移 —— 那是误报而非漏报，但同样是噪音来源。
-   *
    * Snapshot JSON → the comparable content view (normalised key order + bookkeeping columns removed);
    * `null` when it cannot be parsed. Key-order normalisation is recursive and shares the single source
    * in `common/canonical-json.ts` (Q-2); it used to sort only the top level, so a nested object with a
    * different key order was reported as a content drift.
+   *
+   * 快照 JSON → 可比对的内容视图（键序归一 + 剔记账列）；解析不了返回 null（不猜）。
+   *
+   * 键序归一用与幂等键同一口径的递归排序（`common/canonical-json.ts`，Q-2）：此前这里只排顶层，
+   * 嵌套对象键序不同会被误报成内容漂移 —— 那是误报而非漏报，但同样是噪音来源。
    */
   private _contentOnly(snapshotJson: string | null | undefined): Record<string, unknown> | null {
     if (!snapshotJson) return null;

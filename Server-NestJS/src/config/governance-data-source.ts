@@ -22,8 +22,8 @@ config({ path: resolve(__dirname, `../../${envFile}`) });
 const dbType = process.env.DB_TYPE || 'sqlite';
 
 /**
- * D2-2 独立治理控制平面：治理台服务独立库连接（schema 从治理实体生成）。
  * 配置 GOVERNANCE_DB_*（sqlite 用 GOVERNANCE_DB_PATH；postgres 用 HOST/PORT/USER/PASSWORD/NAME），
+ * D2-2 独立治理控制平面：治理台服务独立库连接（schema 从治理实体生成）。
  * 未配置时回落主库 DB_*（但库名独立：sqlite ./data/governance.sqlite / postgres 'governance'）。
  * 供独立治理台服务使用；业务系统仍用主 AppDataSource（上报接入见 D2-3）。
  * 独立文件：TypeORM CLI 要求数据源文件只导出一个 DataSource（migration:generate 等主库迁移不受影响）。
