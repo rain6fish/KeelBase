@@ -244,6 +244,17 @@
       "reason": "Dev-only (dev:true) instance reached through the root devDependencies (build tool). That chain is build/test tooling, not application code, so the package is not in the shipped bundle. Accepted until the chain is upgraded or the advisory is cleared.\n\n仅开发期（dev:true）实例，经 the root devDependencies (build tool) 到达。该链路属于构建/测试工具，不是应用代码，故该包不进产物。接受至该链路升级或该公告被清除为止。",
       "owner": "maintainer",
       "expiry": "2027-02-08"
+    },
+    {
+      "scope": "production",
+      "lockfile": "Web-Admin-Vue/package-lock.json",
+      "package": "vue-i18n",
+      "version": "11.4.25",
+      "id": "GHSA-mp7h-j8pr-w35w",
+      "severity": "HIGH",
+      "reason": "The OSV record publishes this advisory's first affected range as introduced 7.0.0 with no upper bound; the advisory's own ranges end at 11.4.13, and the installed 11.4.25 is outside them. No fixed release to move to exists yet (11.4.25 is the latest stable). Accepted until the OSV range is corrected or a newer release is published.\n\n该公告的 OSV 记录把首个受影响区间发布成自 7.0.0 起、无上界；公告自身的区间到 11.4.13 为止，所装的 11.4.25 在其之外。目前没有可迁往的修复版本（11.4.25 是最新稳定版）。接受至 OSV 区间修正或有更新版本发布为止。",
+      "owner": "maintainer",
+      "expiry": "2027-03-06"
     }
   ]
 }
