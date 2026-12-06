@@ -4,7 +4,7 @@
 /**
  * 审计报告 HTML 渲染件（交付物层 · 唯一渲染实现）。
  *
- * 定位（docs/evidence-report.spec.md D-2 §8 / docs/period-audit-report.spec.md D-1 §10-3）：
+ * 本件的定位说明：见 docs/evidence-report.spec.md 的 D-2 §8 与 docs/period-audit-report.spec.md 的 D-1 §10-3。
  *   - D-2 单动作证据报告（renderHtml）——由证据包 JSON 渲染自包含 HTML。
  *   - D-1 期间报告只做**索引/摘要/链接**，复用本件原语（shell/CSS/i18n/诚实边界），不复制渲染。
  *

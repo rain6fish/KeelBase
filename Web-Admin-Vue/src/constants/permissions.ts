@@ -27,9 +27,9 @@ export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
  * **只列后端 CASL 真实产出的 subject**；命中能力清单里的 `{subject, scope}`（或 admin 的 all/all）即放行。
  *
  * 2026-09-15 修正：原表有 ~15 条指向后端从不产出的 subject
- * （AiAuditLog / OperationAudit / Session / Settings / Notification / DataImport /
- *  KnowledgeArticle / Monitor / Analytics / Organization / FormSchema / Plugin /
- *  EvalCase / AiToolEffect / Permission）——那是恒 false 的**虚构映射**，已删除。
+ *   （AiAuditLog / OperationAudit / Session / Settings / Notification / DataImport /
+ *    KnowledgeArticle / Monitor / Analytics / Organization / FormSchema / Plugin /
+ *    EvalCase / AiToolEffect / Permission）——那是恒 false 的**虚构映射**，已删除。
  * 被删的点若将来要用，须先在后端 createForUser 落出对应 subject（属授权面变更，走 Protocol 先行）。
  */
 export const PERMISSION_MAP: Record<string, { subject: string; scope: 'all' | 'own' }> = {

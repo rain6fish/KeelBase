@@ -56,7 +56,8 @@ const SEMANTIC_SOURCES = [
   'Server-NestJS/src/common/audit-chain/',       // canonical/hash/HMAC（审计链算法）
   'Server-NestJS/src/common/wire-schema/',       // wire Schema 实现
   'Server-NestJS/src/ai/interfaces/tool.interface.ts', // R0-R5 风险级 + 策略表
-  'Server-NestJS/src/ai/audit/ai-business-event.ts',   // 业务事件命名（语义）
+  // 业务事件命名（语义）
+  'Server-NestJS/src/ai/audit/ai-business-event.ts',
   // governance-shared/services/ — swept 2026-10-25; contract-owning files only —
   // 2026-10-25 逐文件核过，只收拥有契约语义的文件。
   'Server-NestJS/src/governance-shared/services/audit-evidence.service.ts', // audit-evidence/5 package and /6 evidence-root formats + action report, whose schema names this file as its source — 证据包 /5 与证据根 /6 格式与 Action Report（其 schema 点名本文件为来源）

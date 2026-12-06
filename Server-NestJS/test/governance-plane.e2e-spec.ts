@@ -17,7 +17,7 @@ jest.setTimeout(60_000);
  *
  * 与纯单测互补：用 supertest 起 GovernanceModule（独立 GovernanceDataSource 治理库，独立进程等价），
  * 在 HTTP 层覆盖两类"纯单测不可达"的守卫路径：
- *  ① @CheckPolicies((a) => a.can('manage','all')) 路由策略 lambda + PoliciesGuard（admin→200 / user→403 / 无 token→401）
+ *  ① 路由策略 lambda：由 @CheckPolicies((a) => a.can('manage','all')) 声明，再由 PoliciesGuard 拦下越权（admin→200 / user→403 / 无 token→401）
  *  ② ExternalGovernanceController 的 @UseGuards(GovernanceApiGuard) 服务身份（x-api-key / Bearer，错/缺→401）
  *
  * 技术要点：

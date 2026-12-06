@@ -4,7 +4,7 @@
  * 示例旗舰插件 approval-intake（PL-11 第三方安装路径演示）。
  *
  * 演示插件机制三个能力：
- * - registerRoute：注册 /plugins/approval-intake/precheck HTTP 端点
+ * - registerRoute：注册一个 /plugins/approval-intake/precheck HTTP 端点
  * - getService：按名称访问宿主 ApprovalService（AI Approval 旗舰）
  * - isFeatureEnabled：读取 approval 特性开关
  *

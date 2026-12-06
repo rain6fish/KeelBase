@@ -2,6 +2,8 @@
 
 // SPDX-License-Identifier: Apache-2.0
 /**
+ * Gate: every audit write must be `await`ed — unless a written reason says why not (ACT-11 ①).
+ *
  * 门禁：审计写入必须 `await` —— 除非有**写明的**理由不 await（ACT-11 第 ① 道）。
  *
  * ## 为什么要有这道门

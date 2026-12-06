@@ -37,8 +37,8 @@
  *
  * 证据根整包 canonical 手写序防漂移闸（1.0.8 review-deferred 收敛）：
  *
- * `keelbase-audit-evidence/4` 的整包签名 = HMAC(key, canonical) 覆盖
- * action/authorization/decision/effect/chains/root/coverage/exportedAt（+summary/replay 存在才含）。
+ * `keelbase-audit-evidence/4` 的整包签名 = HMAC(key, canonical)；
+ * 参与签名的键依次为 action/authorization/decision/effect/chains/root/coverage/exportedAt（存在 summary/replay 时才含）。
  * canonical 键序在三处各有一份手写序：导出侧（`src/governance-shared/services/audit-evidence.service.ts`）、
  * 离线验证侧（`scripts/verify-evidence.mjs`，依设计只 import Node 内置、供审计机构独立验证）、
  * 签名自证（`audit-evidence.service.spec.ts`）——三者无法共享同一运行时模块。

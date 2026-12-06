@@ -11,7 +11,8 @@
  *   node scripts/keelbase-capability.mjs specs/external-crm.capability.yaml            # 输出 proxy 工具配置 JSON
  *   node scripts/keelbase-capability.mjs <file> --list                                 # 人类可读工具清单
  *
- * 声明格式（capability: { id, label, description?, action: read|write, risk?, http: {method,path,pathParams?,query?,body?} }）：
+ * 声明格式（capability 对象的字段）：
+ *   { id, label, description?, action: read|write, risk?, http: {method,path,pathParams?,query?,body?} }
  *   action: read  → riskLevel R1（自动执行）| write → R3（需人工确认）；risk 字段显式覆盖。
  */
 import { readFile } from 'node:fs/promises';

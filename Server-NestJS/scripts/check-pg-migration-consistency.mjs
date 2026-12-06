@@ -9,7 +9,7 @@
  * - 否则自动起临时 pgvector/pg17 容器（用完即清）
  * sqlite 侧请跑 npm run migration-consistency:sqlite 的 CI（长度类漂移 sqlite 检测不到——本脚本专门补 pg）。
  *
- * 用法：npm run migration:consistency:pg
+ * 用法：执行 npm run migration:consistency:pg 即可。
  */
 
 import { spawnSync } from 'node:child_process';
