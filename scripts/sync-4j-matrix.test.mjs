@@ -100,9 +100,8 @@ before(() => {
   writePin('v1.24.0')
   commit('v0.1.22 pin')
   git(['-C', fourj, 'tag', 'v0.1.22'])
-  writeFileSync(join(fourj, 'bump.txt'), 'bump\n', 'utf8')
-  git(['-C', fourj, 'add', '--', 'bump.txt'])
-  git(['-C', fourj, 'commit', '-q', '-m', 'open the next line'])
+  writePin('v1.25.0')
+  commit('open the next line on v1.25.0')
 })
 
 after(() => {
