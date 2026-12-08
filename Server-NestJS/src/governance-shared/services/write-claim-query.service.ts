@@ -10,11 +10,9 @@ import {
   WRITE_CLAIM_STATUS,
 } from '../entities/ai-write-claim.entity';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
-import {
-  AiWriteClaimOwnership,
-  WRITE_CLAIM_OWNERSHIP_KIND,
-} from '../entities/ai-write-claim-ownership.entity';
+import { AiWriteClaimOwnership } from '../entities/ai-write-claim-ownership.entity';
 import type { ClaimOwnershipView } from './tool-effects.types';
+import { deriveClaimOwnershipView } from './claim-ownership-view';
 import type {
   TargetStatusConclusion,
   TargetStatusLookupBasisView,
@@ -545,7 +543,7 @@ export class WriteClaimQueryService {
         investigate: true,
         redo: c.status === WRITE_CLAIM_STATUS.RELEASED,
       },
-      ownership: this.ownershipView(owner),
+      ownership: deriveClaimOwnershipView(owner),
     };
   }
 
@@ -579,7 +577,7 @@ export class WriteClaimQueryService {
       toolName: claim.toolName,
       status: claim.status,
       decisionState: claim.decisionState ?? WRITE_CLAIM_DECISION_STATE.OPEN,
-      ownership: this.ownershipView(events[0]),
+      ownership: deriveClaimOwnershipView(events[0]),
       authorizations: {
         investigate: true,
         redo: claim.status === WRITE_CLAIM_STATUS.RELEASED,
@@ -610,32 +608,6 @@ export class WriteClaimQueryService {
       if (!owners.has(row.claimId)) owners.set(row.claimId, row);
     }
     return owners;
-  }
-
-  /**
-   * A single event as the owner reading. `held: false` is said, not left blank; a take-up names the
-   * holder and the authority recorded on it, and neither is filled in by inference.
-   *
-   * 单条事件转成归属读数。`held: false` 明说出来、不留空；接手点名持有者与行上记下的授权，两者都不
-   * 靠推断补值。
-   */
-  private ownershipView(event: AiWriteClaimOwnership | undefined): ClaimOwnershipView {
-    if (!event || event.kind !== WRITE_CLAIM_OWNERSHIP_KIND.TAKE_UP) {
-      return {
-        held: false,
-        ownerUserId: null,
-        ownerUsername: null,
-        since: null,
-        authority: null,
-      };
-    }
-    return {
-      held: true,
-      ownerUserId: event.actorUserId,
-      ownerUsername: event.actorUsername ?? null,
-      since: event.at.toISOString(),
-      authority: (event.authority as ClaimOwnershipView['authority']) ?? null,
-    };
   }
 
   private projectOwnershipEvent(e: AiWriteClaimOwnership): ClaimOwnershipEventView {

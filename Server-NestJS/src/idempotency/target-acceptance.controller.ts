@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Controller, ForbiddenException, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/guards/public.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -51,11 +51,12 @@ export class TargetAcceptanceController {
     const record = await this.acceptances.read(key);
     const owner = record.events[0]?.actorUserId;
     // A key belongs to the actor who spent it. Saying `not_executed` about someone else's key would be a
-    // false reading; the probe asked as the writer, so this only fires for a misdirected caller.
-    // 键属于花掉它的主体。对别人的键说 `not_executed` 是假读数；探针是按写入者身份问的，故这里只会在
-    // 调错身份的调用者身上触发。
+    // false reading; a 403 would instead confirm that the key exists — an existence oracle over keys the
+    // caller cannot otherwise enumerate. The sibling read face answers 404 for the same reason.
+    // 键属于花掉它的主体。对别人的键说 `not_executed` 是假读数；而 403 会确认这个键存在 —— 对调用方
+    // 本无法枚举的键构成存在性预言机。旁边的读面出于同一原因答 404。
     if (owner && owner !== String(user.sub)) {
-      throw new ForbiddenException('This key belongs to another actor / 该键属于另一个主体');
+      throw new NotFoundException('No acceptance record you may read for this key / 该键没有你可读的受理记录');
     }
     return this.answer(key, record);
   }

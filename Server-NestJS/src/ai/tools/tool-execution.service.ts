@@ -57,8 +57,6 @@ import { withWriteCapture } from '../../common/write-capture/write-capture';
  * as one.
  *
  * B 路径：外部写无目标 id 时，用它作为副作用的 resultId（正整数，48bit）。
- *
- * B 路径：外部写无目标 id 时，用它作为副作用的 resultId（正整数，48bit）。
  * 该 id 命名的是「**这个用户的这一次外部写**」，不是「那个工具加那些参数」。两条性质都是承重的，
  * 且都关乎稳定性而非保密：缺了用户维度，两个用户同工具同参数会落在同一个 resultType+resultId 上，
  * 按该二元组取行就会把两人的行混在一起；缺了参数序规范，同一逻辑调用的两种写法会产出两个 id，

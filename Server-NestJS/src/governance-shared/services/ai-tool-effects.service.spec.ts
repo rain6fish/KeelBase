@@ -90,13 +90,19 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
 
       expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 7, userId: '42' } });
       expect(qb.where).toHaveBeenCalledWith('a.tool = :tool', { tool: 'create_crm_followup' });
-      expect(qb.andWhere).toHaveBeenCalledWith('a.created_at BETWEEN :from AND :to', {
+      expect(qb.andWhere).toHaveBeenCalledWith('a.createdAt BETWEEN :from AND :to', {
         from: new Date(createdAt.getTime() - 60_000),
         to: new Date(createdAt.getTime() + 60_000),
       });
       expect(qb.andWhere).toHaveBeenCalledWith(
-        "(a.action = 'tool_call' AND a.user_id = :userId) OR a.action = 'tool_confirmation'",
-        { userId: '42' },
+        "(a.action = 'tool_call' OR a.action = 'tool_confirmation')",
+      );
+      // Confirmation rows are bounded by the caller's conversation: a bare `OR` would return every
+      // user's confirmation rows for the same tool inside the window.
+      // 确认行按调用方的会话收窄：裸 `OR` 会把同窗口内所有用户的确认行带出来。
+      expect(qb.andWhere).toHaveBeenCalledWith(
+        '(a.userId = :userId OR (:conversationId IS NOT NULL AND a.conversationId = :conversationId))',
+        { userId: '42', conversationId: null },
       );
       expect(res.effect).toEqual({ beforeSnapshot: '{"name":"A"}', afterSnapshot: '{"note":"E****"}' });
       expect(res.rows).toEqual([{ id: 11, action: 'tool_call' }]);

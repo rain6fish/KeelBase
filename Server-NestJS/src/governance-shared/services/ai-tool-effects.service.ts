@@ -1253,8 +1253,24 @@ export class AiToolEffectsService {
       .createQueryBuilder('a')
       .select(['a.id', 'a.userId', 'a.action', 'a.outcome', 'a.tool', 'a.createdAt', 'a.authorization'])
       .where('a.tool = :tool', { tool: effect.toolName })
-      .andWhere('a.created_at BETWEEN :from AND :to', { from, to })
-      .andWhere("(a.action = 'tool_call' AND a.user_id = :userId) OR a.action = 'tool_confirmation'", { userId })
+      // Property paths, not raw column names: `a.created_at` matches no metadata path and reaches
+      // Postgres untouched, where the column is spelled `createdAt`.
+      // 用属性路径而不是裸列名：`a.created_at` 不匹配任何元数据路径，会原样落到 Postgres，而那里的
+      // 列名是 `createdAt`。
+      .andWhere('a.createdAt BETWEEN :from AND :to', { from, to })
+      // The caller's own call rows, plus confirmation rows from the caller's own conversation. A
+      // bare `OR action = 'tool_confirmation'` would return every user's confirmation rows for the
+      // same tool inside the window — other people's userId, outcome and authorization. The
+      // conversation bound is what keeps a second approver's row (the R-4 path) while excluding
+      // unrelated users.
+      // 调用方自己的调用行，加上调用方自己会话里的确认行。裸 `OR action = 'tool_confirmation'`
+      // 会把同一窗口、同一工具下**所有用户**的确认行带出来 —— 别人的 userId、outcome、authorization。
+      // 会话界既留下第二批准人那一行（R-4 路径），又把无关用户挡在外面。
+      .andWhere("(a.action = 'tool_call' OR a.action = 'tool_confirmation')")
+      .andWhere(
+        '(a.userId = :userId OR (:conversationId IS NOT NULL AND a.conversationId = :conversationId))',
+        { userId, conversationId: effect.conversationId ?? null },
+      )
       .orderBy('a.createdAt', 'DESC')
       .limit(20)
       .getMany();
@@ -1281,13 +1297,13 @@ export class AiToolEffectsService {
    */
   restoreState(
     effect: AiToolSideEffect,
-    targetSoftDeleted: boolean,
+    targetSoftDeleted: boolean | null,
   ): 'restored' | 'not_restored' | 'unknown' {
     return this.projection.restoreState(effect, targetSoftDeleted);
   }
 
   /** A-3 恢复态（布尔面）：`false` = 未被证明恢复，**不是**「确知未撤销」；未知态请读 `revokeStatus`。 */
-  isRestored(effect: AiToolSideEffect, targetSoftDeleted: boolean): boolean {
+  isRestored(effect: AiToolSideEffect, targetSoftDeleted: boolean | null): boolean {
     return this.projection.isRestored(effect, targetSoftDeleted);
   }
 
@@ -1395,10 +1411,17 @@ export class AiToolEffectsService {
     return false;
   }
 
-  private async _loadTarget(type: string, id: number): Promise<{ title?: string; deletedAt?: Date | null } | null> {
+  private async _loadTarget(
+    type: string,
+    id: number,
+  ): Promise<{ title?: string; deletedAt?: Date | null; external?: boolean } | null> {
     // D2-1f：目标状态经 SideEffectRevoker（本地软删状态 / 外部系统占位）
     return (
-      this.revoker?.describeTarget(type, id) ?? { title: '外部系统写调用（B 路径）', deletedAt: null }
+      this.revoker?.describeTarget(type, id) ?? {
+        title: '外部系统写调用（B 路径）',
+        deletedAt: null,
+        external: true,
+      }
     );
   }
 }

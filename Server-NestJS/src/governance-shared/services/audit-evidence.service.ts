@@ -1203,9 +1203,15 @@ export class AuditEvidenceService {
    */
   private async _targetSoftDeleted(resultType: string, resultId: number): Promise<boolean | null> {
     if (!this.revoker) return null;
+    // `describeTarget` returns a synthetic placeholder for types this revoker cannot handle
+    // (external B-path) — that is «no local soft-delete semantics», not «target is alive».
+    // `describeTarget` 对无法处理的类型（外部 B 路径）返回合成占位 —— 那是「没有本地软删语义」，
+    // 不是「目标还活着」。
+    if (!this.revoker.canHandle(resultType)) return null;
     try {
       const target = await this.revoker.describeTarget(resultType, resultId);
-      return target ? target.deletedAt != null : null;
+      if (!target) return null;
+      return target.deletedAt != null;
     } catch {
       return null;
     }

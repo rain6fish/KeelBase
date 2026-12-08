@@ -257,6 +257,7 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
 
   it('v1.25.0 /7：revokeState 带入签撤销态；翻转它破签；降级装配记 null 而不是 false', async () => {
     const revoker = {
+      canHandle: jest.fn().mockReturnValue(true),
       describeTarget: jest.fn().mockResolvedValue({ title: 'Task', deletedAt: null }),
     };
     const { service } = build({
@@ -308,6 +309,23 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
     const absent = await build({ effect, viewer: '42', convRows: [convRow] })
       .service.getEvidenceRoot('crm_task', 7, '42', false);
     expect(absent.revokeState).toMatchObject({ revokeStatus: null, targetSoftDeleted: null });
+
+    // An external target has no local row: its `deletedAt: null` placeholder is «could not be
+    // read», not «not deleted». Signing `false` would turn `revoked` into «reversal undone».
+    // 外部目标没有本地行：占位的 `deletedAt: null` 是「读不出」而不是「未删除」。入签成 `false`
+    // 会把 `revoked` 读成「撤销被回滚」。
+    const externalRevoker = {
+      canHandle: jest.fn().mockReturnValue(false),
+      describeTarget: jest.fn(),
+    };
+    const external = await build({
+      effect: { ...effect, revokeStatus: 'revoked' },
+      viewer: '42',
+      convRows: [convRow],
+      revoker: externalRevoker,
+    }).service.getEvidenceRoot('crm_task', 7, '42', false);
+    expect(external.revokeState).toMatchObject({ revokeStatus: 'revoked', targetSoftDeleted: null });
+    expect(externalRevoker.describeTarget).not.toHaveBeenCalled();
   });
 
   it('R-10b：/6 带走读数的种类（入 canonical）；存储缺席与无记录可区分', async () => {

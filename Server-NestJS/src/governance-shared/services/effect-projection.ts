@@ -21,6 +21,17 @@ import {
 import { paginated } from '../../common/dto/paginated';
 
 /**
+ * R-12: one effect's three events as the side-effect list exposes them — beside the frozen `item`,
+ * joined back by `effectId`. Derived at read time; never stored.
+ *
+ * R-12：副作用列表在冻结的 `item` 旁暴露的一条副作用的三事件 —— 按 `effectId` 连回。读取时现推，
+ * 从不落库。
+ */
+export interface EventProvenanceRow extends TargetEventProvenanceReport {
+  effectId: number;
+}
+
+/**
  * The read-side projections. It is the busiest cluster — `list` alone reads annotations written by
  * registration, claims, comparability and dispute — so it takes all four as dependencies, which is why
  * it moved last.
@@ -32,17 +43,6 @@ import { paginated } from '../../common/dto/paginated';
  * 它是**最杂**的一簇（`list` 一个方法就读遍登记、claims、可比性、争议四家的注解列），所以它要把那四家
  * 都作为依赖收进来 —— 这也正是它此前一直留到最后才搬的原因。
  */
-/**
- * R-12: one effect's three events as the side-effect list exposes them — beside the frozen `item`,
- * joined back by `effectId`. Derived at read time; never stored.
- *
- * R-12：副作用列表在冻结的 `item` 旁暴露的一条副作用的三事件 —— 按 `effectId` 连回。读取时现推，
- * 从不落库。
- */
-export interface EventProvenanceRow extends TargetEventProvenanceReport {
-  effectId: number;
-}
-
 export class EffectProjection {
   /** ⚠ 日志名沿用搬动前那一个：拆分不该让运维看到的日志前缀变样（同前四个 store）。 */
   private readonly logger = new Logger('AiToolEffectsService');
@@ -120,7 +120,12 @@ export class EffectProjection {
     const projected = await Promise.all(
       items.map(async (effect) => {
         const target = await this.host.loadTarget(effect.resultType, effect.resultId);
-        const targetSoftDeleted = target?.deletedAt != null;
+        // Three-valued: an external target has no local row, so `deletedAt: null` is «cannot
+        // establish», not «not deleted». Passing that false into `revoked + live target` would read
+        // every revoked external effect as «revoked, then restored» and sign that into `/7`.
+        // 三值：外部目标没有本地行，故 `deletedAt: null` 是「无法确证」而不是「未删除」。把它当
+        // `false` 传下去，会让每条已撤销的外部副作用读成「撤过、又恢复」，并写进 `/7` 的入签字节。
+        const targetSoftDeleted = target && !target.external ? target.deletedAt != null : null;
         // REV-2：`compensating` 的年龄与陈旧度。只回答「多久了 / 可能已陈旧」，
         // 真值仍在目标系统 —— 不据此把 revokeStatus 改写成成功或失败。
         const age = revokeAge(effect.revokeStatus, effect.revokeRequestedAt, new Date(), thresholdMinutes);
@@ -136,7 +141,7 @@ export class EffectProjection {
           argsHash: effect.argsHash,
           createdAt: effect.createdAt,
           targetExists: !!target,
-          targetSoftDeleted,
+          targetSoftDeleted: targetSoftDeleted === true,
           targetTitle: target?.title ?? null,
           beforeSnapshot: effect.beforeSnapshot ?? null,
           afterSnapshot: effect.afterSnapshot ?? null,
@@ -200,11 +205,11 @@ export class EffectProjection {
           // 级联补偿（v3）：组标识 + 根引用，供前端显示「这是 N 条中的第 M 条」
           compensationGroup: effect.compensationGroup ?? null,
           parentEffectId: effect.parentEffectId ?? null,
-          status: this.normalizeStatus(effect, targetSoftDeleted),
+          status: this.normalizeStatus(effect, targetSoftDeleted === true),
           // 服务端单一权威的撤销可点判定（status=executed 且档位非 none）
           revocable: this.isRevocable(
             this.readRevokeClass(effect),
-            this.normalizeStatus(effect, targetSoftDeleted),
+            this.normalizeStatus(effect, targetSoftDeleted === true),
           ),
           // D2：AI 决策证据 ↔ 实际状态变化——由快照导出紧凑变更摘要（不返回全量值，控载荷）
           change: this.summarizeChange(effect.beforeSnapshot, effect.afterSnapshot),
@@ -355,7 +360,7 @@ export class EffectProjection {
     const enriched = await Promise.all(
       items.map(async (effect) => {
         const target = await this.host.loadTarget(effect.resultType, effect.resultId);
-        const targetSoftDeleted = target?.deletedAt != null;
+        const targetSoftDeleted = target && !target.external ? target.deletedAt != null : null;
         return {
           id: effect.id,
           toolName: effect.toolName,
@@ -364,7 +369,7 @@ export class EffectProjection {
           resultId: effect.resultId,
           createdAt: effect.createdAt,
           targetExists: !!target,
-          targetSoftDeleted,
+          targetSoftDeleted: targetSoftDeleted === true,
           targetTitle: target?.title ?? null,
           // KB-6：撤销能力档位 + 归一状态（4 值，禁把 governed_external 显示为 revoked）
           revokeClass: this.readRevokeClass(effect),
@@ -372,11 +377,11 @@ export class EffectProjection {
           // 级联补偿（v3）：组标识 + 根引用
           compensationGroup: effect.compensationGroup ?? null,
           parentEffectId: effect.parentEffectId ?? null,
-          status: this.normalizeStatus(effect, targetSoftDeleted),
+          status: this.normalizeStatus(effect, targetSoftDeleted === true),
           // 服务端单一权威的撤销可点判定（status=executed 且档位非 none）
           revocable: this.isRevocable(
             this.readRevokeClass(effect),
-            this.normalizeStatus(effect, targetSoftDeleted),
+            this.normalizeStatus(effect, targetSoftDeleted === true),
           ),
           // D2：AI 决策证据 ↔ 实际状态变化——由快照导出紧凑变更摘要（不返回全量值，控载荷）
           change: this.summarizeChange(effect.beforeSnapshot, effect.afterSnapshot),
@@ -431,18 +436,20 @@ export class EffectProjection {
    *
    * `restored`：`revoke_status='revoked'` 证明补偿发生过，`targetSoftDeleted=false` 证明目标已回到生效态
    *（回收站恢复只清 `deletedAt`、不动 `revoke_status`，两者组合即「撤销后又恢复」这一历史事实）。
-   * `unknown`：该行是 `compensating` —— 意图写了、结果没落。回收站恢复之后，它的可观测形状与
-   *「从未撤销」完全相同，唯一诚实的答案是「未知」。把它读成 `not_restored` 正是 PRE-3 的静默退化。
+   * `unknown`：该行是 `compensating` —— 意图写了、结果没落；或者目标状态读不出（`null`：外部目标、
+   * 本地行已不存在、读取失败）—— 「没有可读的本地行」不证明目标还活着。回收站恢复之后 `compensating`
+   * 的可观测形状与「从未撤销」完全相同，唯一诚实的答案也是「未知」。把它读成 `not_restored` 正是
+   * PRE-3 的静默退化。
    * `not_restored`：其余情形（从未撤销 / 仍是撤销态 / 有记录的失败）。
    */
   restoreState(
     effect: AiToolSideEffect,
-    targetSoftDeleted: boolean,
+    targetSoftDeleted: boolean | null,
   ): 'restored' | 'not_restored' | 'unknown' {
     if (effect.revokeStatus === REVOKE_STATUS.COMPENSATING) return 'unknown';
-    return effect.revokeStatus === REVOKE_STATUS.REVOKED && !targetSoftDeleted
-      ? 'restored'
-      : 'not_restored';
+    if (effect.revokeStatus !== REVOKE_STATUS.REVOKED) return 'not_restored';
+    if (targetSoftDeleted == null) return 'unknown';
+    return targetSoftDeleted ? 'not_restored' : 'restored';
   }
 
   /**
@@ -455,7 +462,7 @@ export class EffectProjection {
    * 状态为 `unknown` 时它返回 `false`，调用方必须读 `revokeStatus`（详情端点已带该字段）才能看见「未知」。
    * 三值是单一来源，这里只是它的布尔面。
    */
-  isRestored(effect: AiToolSideEffect, targetSoftDeleted: boolean): boolean {
+  isRestored(effect: AiToolSideEffect, targetSoftDeleted: boolean | null): boolean {
     return this.restoreState(effect, targetSoftDeleted) === 'restored';
   }
 
@@ -464,11 +471,11 @@ export class EffectProjection {
   async describeTarget(
     resultType: string,
     resultId: number,
-  ): Promise<{ targetExists: boolean; targetSoftDeleted: boolean; targetTitle: string | null }> {
+  ): Promise<{ targetExists: boolean; targetSoftDeleted: boolean | null; targetTitle: string | null }> {
     const target = await this.host.loadTarget(resultType, resultId);
     return {
       targetExists: !!target,
-      targetSoftDeleted: target?.deletedAt != null,
+      targetSoftDeleted: target && !target.external ? target.deletedAt != null : null,
       targetTitle: target?.title ?? null,
     };
   }
@@ -517,7 +524,7 @@ export class EffectProjection {
     return Promise.all(
       items.map(async (effect) => {
         const target = await this.host.loadTarget(effect.resultType, effect.resultId);
-        const targetSoftDeleted = target?.deletedAt != null;
+        const targetSoftDeleted = target && !target.external ? target.deletedAt != null : null;
         return {
           id: effect.id,
           toolName: effect.toolName,
@@ -527,7 +534,7 @@ export class EffectProjection {
           argsHash: effect.argsHash,
           createdAt: effect.createdAt.toISOString(),
           targetExists: !!target,
-          targetSoftDeleted,
+          targetSoftDeleted: targetSoftDeleted === true,
           targetTitle: target?.title ?? null,
           beforeSnapshot: effect.beforeSnapshot ?? null,
           afterSnapshot: effect.afterSnapshot ?? null,
@@ -537,11 +544,11 @@ export class EffectProjection {
           // 级联补偿（v3）：组标识 + 根引用
           compensationGroup: effect.compensationGroup ?? null,
           parentEffectId: effect.parentEffectId ?? null,
-          status: this.normalizeStatus(effect, targetSoftDeleted),
+          status: this.normalizeStatus(effect, targetSoftDeleted === true),
           // 服务端单一权威的撤销可点判定（status=executed 且档位非 none）
           revocable: this.isRevocable(
             this.readRevokeClass(effect),
-            this.normalizeStatus(effect, targetSoftDeleted),
+            this.normalizeStatus(effect, targetSoftDeleted === true),
           ),
         };
       }),

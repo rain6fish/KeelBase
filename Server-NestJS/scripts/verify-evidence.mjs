@@ -371,6 +371,9 @@ if (isV4) {
 // `/7` 的存在理由就是携带撤销态：缺了它就不是那一档。这一道分开「我方没有撤销过」（`revokeStatus: null`）
 // 与「这个格式不说」（`revoke-status-not-carried`）—— 所以少了这一段必须在**这里**失败，而不是悄悄退回
 // 那句诚实的「格式没带」。
+if (ev.targetStatusReadings != null && !Array.isArray(ev.targetStatusReadings)) {
+  bad('targetStatusReadings 是数组', String(typeof ev.targetStatusReadings));
+}
 if (isV7) {
   const r = ev.revokeState;
   if (!r || typeof r !== 'object') {
@@ -385,6 +388,9 @@ if (isV7) {
     }
     if (!(r.targetSoftDeleted === true || r.targetSoftDeleted === false || r.targetSoftDeleted === null)) {
       bad('revokeState.targetSoftDeleted 为 true/false/null', String(r.targetSoftDeleted));
+    }
+    if (typeof r.observedAt !== 'string' || r.observedAt.length === 0 || Number.isNaN(Date.parse(r.observedAt))) {
+      bad('revokeState.observedAt 为 ISO 时间串', String(r.observedAt));
     }
   }
 }
@@ -555,7 +561,12 @@ else {
 // 格式离线证不了的那个事件：副作用段不携带撤销态，推导说 `revoke-status-not-carried`，而不是声称
 //「我方从未撤销」。它只被陈述，不并入 PASS/FAIL：包里没有第二个来源可供对照。
 let eventProvenance = null;
-if (ev.format === 'keelbase-audit-evidence/6' || isV7) {
+// Only bytes the signature actually covers may be presented as «signed readings»: a failed
+// signature, or a package with no signature at all, makes the derivation an unproven claim.
+// 只有签名真正覆盖到的字节才能说成「入签读数」：验签失败、或包里根本没有签名时，这份推导只是
+// 未证实的声称。
+const signatureProved = !sigFailed && ev.signature != null;
+if (signatureProved && (ev.format === 'keelbase-audit-evidence/6' || isV7)) {
   const triple = deriveEvidenceRootEvents(ev);
   eventProvenance = { evidenceRoot: triple };
   console.log(
@@ -565,13 +576,16 @@ if (ev.format === 'keelbase-audit-evidence/6' || isV7) {
   );
   console.log(`  ${describeEvents(triple)}`);
 } else if (
+  signatureProved &&
   (ev.format === 'keelbase-audit-evidence/5' || ev.format === 'keelbase-audit-evidence/8') &&
   Array.isArray(ev.releaseReadings)
 ) {
-  const entries = ev.releaseReadings.map((entry) => ({
-    auditRowId: entry.auditRowId,
-    ...deriveReleaseEntryEvents(entry),
-  }));
+  const entries = ev.releaseReadings
+    .filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry))
+    .map((entry) => ({
+      auditRowId: entry.auditRowId,
+      ...deriveReleaseEntryEvents(entry),
+    }));
   eventProvenance = { releaseReadings: entries };
   console.log('\n═══ R-12 事件三元组（由入签 releaseReadings 离线推出）═══');
   for (const e of entries) console.log(`  #${e.auditRowId}: ${describeEvents(e)}`);

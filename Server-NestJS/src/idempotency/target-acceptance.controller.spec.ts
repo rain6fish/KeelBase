@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { ForbiddenException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { TargetAcceptanceController } from './target-acceptance.controller';
 import type { WriteAcceptanceService } from './write-acceptance.service';
 
@@ -66,10 +66,10 @@ describe('R-11 目标侧状态路由：由受理记录作答', () => {
     });
   });
 
-  it('别人的键：403，而不是替它答 not_executed', async () => {
+  it('别人的键：404，而不是 403（403 会确认这个键存在）', async () => {
     const { controller: c } = controller('executed', [accepted], '8');
     await expect(c.read('k', { sub: 8 } as never)).rejects.toBeInstanceOf(
-      ForbiddenException,
+      NotFoundException,
     );
   });
 });

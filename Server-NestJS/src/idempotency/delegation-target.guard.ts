@@ -54,9 +54,6 @@ export const SELF_TARGET_AUDIENCE = 'keelbase-self';
  * `providerHash` 索引（见 {@link findByOidcSubject} —— token 里可能是明文主体，也可能是 `sign()` 从用户行
  * 抄来的加密 `providerId`）。`providerHash` 由 `sub` 派生，不按 email/username 猜：委托没有别的主体声明，
  * 读/写只归它点名的那个用户。
- *
- * 这里只解析 `local:<userId>` 主体。OIDC 主体需要认证服务那套加密 `providerId` 查询；有意不复刻那份映射，
- * 故这类 token 被拒而不是被猜 —— 猜错用户 id 会把答案（或这次写）归到别人的记录上。
  */
 @Injectable()
 export class DelegationTargetGuard implements CanActivate {
@@ -80,6 +77,14 @@ export class DelegationTargetGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException(
         'Invalid delegation token or audience / 委托 token 无效或 audience 不符',
+      );
+    }
+    // `aud` is pinned above for the same reason `iss` is checked here: a token that does not name
+    // this service as its issuer must not authenticate the self-target write channel.
+    // 上面钉 `aud` 与这里查 `iss` 同理：没有点名本服务为签发方的 token，不得认证自目标写通道。
+    if (payload.iss !== 'keelbase') {
+      throw new UnauthorizedException(
+        'Delegation token was not issued by this service / 委托 token 的签发方不是本服务',
       );
     }
 

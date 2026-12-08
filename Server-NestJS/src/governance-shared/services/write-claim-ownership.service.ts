@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   AiWriteClaim,
+  WRITE_CLAIM_DECISION_STATE,
   WRITE_CLAIM_STATUS,
 } from '../entities/ai-write-claim.entity';
 import {
@@ -13,6 +14,7 @@ import {
   WRITE_CLAIM_OWNERSHIP_KIND,
 } from '../entities/ai-write-claim-ownership.entity';
 import type { ClaimOwnershipView } from './tool-effects.types';
+import { deriveClaimOwnershipView } from './claim-ownership-view';
 
 /**
  * R-14 (F-150 / F-153 / F-154): the participant lifecycle of a write hold.
@@ -73,8 +75,15 @@ export class WriteClaimOwnershipService {
       return { outcome: 'not_found', claimId, toolName: null, ownership: null, eventId: null };
     }
 
-    const current = this.view(await this.latest(claimId));
-    if (claim.status !== WRITE_CLAIM_STATUS.CLAIMED) {
+    const current = deriveClaimOwnershipView(await this.latest(claimId));
+    // A manual release leaves `status` at `claimed` and moves `decision_state` to `closed_unknown`;
+    // the key stays occupied, but the relation is resolved and has nothing left to investigate.
+    // 人工释放把 `status` 留在 `claimed`、把 `decision_state` 移到 `closed_unknown`；键仍被占，
+    // 但关系已结，没有可接的调查。
+    if (
+      claim.status !== WRITE_CLAIM_STATUS.CLAIMED ||
+      claim.decisionState === WRITE_CLAIM_DECISION_STATE.CLOSED_UNKNOWN
+    ) {
       return {
         outcome: 'not_claimable',
         claimId,
@@ -108,7 +117,7 @@ export class WriteClaimOwnershipService {
       outcome: 'taken_up',
       claimId,
       toolName: claim.toolName,
-      ownership: this.view(event),
+      ownership: deriveClaimOwnershipView(event),
       eventId: event.id,
     };
   }
@@ -129,7 +138,7 @@ export class WriteClaimOwnershipService {
       return { outcome: 'not_found', claimId, toolName: null, ownership: null, eventId: null };
     }
 
-    const current = this.view(await this.latest(claimId));
+    const current = deriveClaimOwnershipView(await this.latest(claimId));
     if (!current.held) {
       return {
         outcome: 'not_held',
@@ -157,7 +166,7 @@ export class WriteClaimOwnershipService {
       toolName: claim.toolName,
       // A put-down ends the holding: the view is built from the event, not from the row's fields.
       // 放下结束了持有：视图由这条事件推出，不读行上的字段。
-      ownership: this.view(event),
+      ownership: deriveClaimOwnershipView(event),
       eventId: event.id,
     };
   }
@@ -168,33 +177,6 @@ export class WriteClaimOwnershipService {
       where: { claimId },
       order: { at: 'DESC', id: 'DESC' },
     });
-  }
-
-  /**
-   * The reading a single event yields. A put-down (or no event at all) is **nobody holds it**, said
-   * out loud; a take-up names the holder and what it grants. `authority` is read from the event and
-   * never filled in: a row without one does not grant investigation by inference.
-   *
-   * 单条事件给出的读数。放下（或根本没有事件）就是**无人持有**，明说出来；接手点名持有者与授予。
-   * `authority` 读自事件、绝不补值：没有它的行不会因推断而授予调查权。
-   */
-  private view(event: AiWriteClaimOwnership | null): ClaimOwnershipView {
-    if (!event || event.kind !== WRITE_CLAIM_OWNERSHIP_KIND.TAKE_UP) {
-      return {
-        held: false,
-        ownerUserId: null,
-        ownerUsername: null,
-        since: null,
-        authority: null,
-      };
-    }
-    return {
-      held: true,
-      ownerUserId: event.actorUserId,
-      ownerUsername: event.actorUsername ?? null,
-      since: event.at.toISOString(),
-      authority: (event.authority as ClaimOwnershipView['authority']) ?? null,
-    };
   }
 }
 

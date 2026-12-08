@@ -246,7 +246,7 @@ describe('LocalEntityRevoker（#4 生成模块撤销）', () => {
     const repo = { findOne: jest.fn() };
     const { revoker } = makeRevoker(repo);
     const out = await revoker.describeTarget('proxy_call', 0);
-    expect(out).toEqual({ title: '外部系统写调用（B 路径）', deletedAt: null });
+    expect(out).toEqual({ title: '外部系统写调用（B 路径）', deletedAt: null, external: true });
   });
 
   it('revoke 无本地实体（proxy_call）→ { revoked:false, message }，不查库不软删', async () => {

@@ -59,14 +59,21 @@ The 1.5.x line continues the Accountable Evidence edition. v1.5.0 (2026-11-25) r
 target-status lookup rested on, states what a claim could not have seen, and gives a release its own
 decision row. v1.5.1 (2026-11-29) carries those readings inside the signed evidence package and the
 evidence root, refuses to release a write on a weak reading, and gives the six-answer export the
-reading kind. The `main` branch is the development line and opens at **1.5.2** after v1.5.1; the
-tag-lineage gate now requires a release tag to match both `package.json` files, so the version a tag
-names and the version the artifacts report cannot diverge.
+reading kind. v1.5.2 (2026-12-08) implements contract v1.25.0 in TypeScript: the evidence root emits
+a signed `revokeState`, the action-report package carries each release's frozen warrant and
+applicability, `claim_settle` writes its own action rows, a reading states its warrant and
+applicability, a hold's relation / restriction / participant are read as three facts, and KeelBase
+itself is a target for inbound `Idempotency-Key` writes. The `main` branch is the development line
+and opens at **1.5.3** after v1.5.2; the tag-lineage gate requires a release tag to match both
+`package.json` files, so the version a tag names and the version the artifacts report cannot diverge.
 
 1.5.x 线延续可核证据版。v1.5.0（2026-11-25）记下目标状态查询基于什么、写明占位看不到什么，并让每次
 释放留下自己的决定行。v1.5.1（2026-11-29）把这些读数带进入签的证据包与证据根，弱读数不再释放写占位，
-并让六问导出写出读数种类。`main` 分支为开发线，在 v1.5.1 之后开线于 **1.5.2**；发布 tag 血统门现在
-要求 tag 与两个 `package.json` 的版本一致，tag 所指版本与产物自述版本不能再分叉。
+并让六问导出写出读数种类。v1.5.2（2026-12-08）在主仓实现契约 v1.25.0：证据根发出入签的 `revokeState`，
+Action Report 包带每个释放条目冻结的保证与适用范围，`claim_settle` 各写自己的动作行，读数陈述自己的
+保证与适用范围，占位的关系/限制/参与者按三件事实读取，KeelBase 本身成为入站 `Idempotency-Key` 写的
+目标。`main` 分支为开发线，在 v1.5.2 之后开线于 **1.5.3**；发布 tag 血统门要求 tag 与两个
+`package.json` 的版本一致，tag 所指版本与产物自述版本不能再分叉。
 
 ### Superseded: 1.4.x — Accountable Evidence edition (continued) / 已被取代：1.4.x 可核证据版（续）
 

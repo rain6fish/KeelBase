@@ -4,28 +4,129 @@ This file records all notable changes to KeelBase. The format follows [Keep a Ch
 
 本文件记录 KeelBase 所有值得关注的变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.5.2] - 2026-12-08
 
-> Opens the section for the next release; entries are added as they land, and the section takes its
-> version and date when that release is cut.
-> 为下一版开段：条目随落地陆续补入，发版时定下版本号并补日期。
+**v1.5.2 — Contract v1.25.0 in TypeScript: signed revoke state, frozen warrants, and a settle that is never read as a release / 契约 v1.25.0 的 TypeScript 实现：入签撤销态、冻结保证，落定不再读成释放**
+
+### Added
+
+- **Contract v1.25.0 is implemented in TypeScript.** The evidence root emits
+  `keelbase-audit-evidence/7` with a required, signed `revokeState` section (the effect's revoke
+  status, the live target soft-delete signal read through the same revoker the list face uses, and
+  the observation instant), so `reversed` is derived offline from signed bytes. The action-report
+  package emits `/8`, each release entry carrying its frozen warrant, applicability and
+  `resolvedAt`; `/5` entries are untouched and old packages still verify. `claim_settle` records a
+  settle decision and its `not_applicable` refusal as their own chained action rows, so no export
+  reads a settle as a release.
+- **A reading states its warrant and applicability.** A pure derivation says what a target-status
+  reading supports for each closed use (settle / release / retry) and states the target, observation
+  window and purpose from stored facts. The release and settle paths check applicability before
+  deciding; a reading observed before the attempt began, or a target whose destination cannot be
+  established, is refused as `not_applicable`, and the refusal names the segment that disagreed.
+- **A released hold's relation, restriction and participant are three separate facts.** The in-flight
+  read states `relation`, `restriction`, `ownership` and `authorizations` apart; ownership comes from
+  an append-only log, and take-up / put-down move neither the relation nor the restriction. Every
+  `claim_release` row names the ownership at the moment it is recorded, and the console shows a
+  hold's qualification in the in-flight list.
+- **KeelBase is now a target.** `POST /api/v1/todos` accepts an `Idempotency-Key`, claiming it before
+  the handler runs; an identical retry is replayed from the stored first response, while a different
+  request, an in-flight key and a spent failed key are refused with 409. A B-path tool can write a
+  todo under a delegation identity, and `GET /api/v1/write-acceptances/{key}` exposes the acceptance
+  record to auditors.
+- **Target-event provenance can be derived offline.** An adapter maps the signed `/5` and `/6`
+  sections into the R-12 derivation, and the admin side-effect list attaches `eventProvenance`
+  beside its frozen `item` objects — no schema or contract change.
+- **The Action Report counts release readings by kind** (`receipt`, `current_state`,
+  `not_recorded`), over the same scoped rows as its summary.
+- **A caller can read their own six answers on an effect** through the personal read face.
 
 ### Changed
 
+- **A release row names the target event it rested on.** A receipt proves acceptance, a
+  current-state reading proves application, and an unrecorded kind says no event is proven.
+- **A dedup declaration must name its target and retention window.** A bare `yes`, an unknown or
+  expired window, and a guarantee about another target are read as `unknown`; receipts still release
+  without consulting dedup.
 - **The release tag is checked against both `package.json` files.** `check-tag-lineage` now fails a
   tag whose version does not match the root and server manifests; the development line opens at
-  **1.5.2** after v1.5.1, and `docs/versioning.md` / `SECURITY.md` name 1.5.x as the current line.
+  **1.5.2** after v1.5.1.
 - **The Java rows of the compatibility matrix are generated from the 4J release pins.** A dedicated
   workflow checks both the TypeScript row and the generated Java rows, so a release that lands
   without its row is red.
 
+### Fixed
+
+- **An approval decision exports as a decision**, not as the tool it approves.
+- **The decision instant sits inside the Result cell.**
+- **The governance callback declares its channel** instead of inferring an executor.
+- **The non-streaming path no longer retains bodies for calls it never ran.**
+- **The object index bounds its effect-id IN list** by chunking.
+- **The OIDC delegation token carries the subject, not its ciphertext.**
+- **A colliding idempotency key never replays another actor's response.**
+- **The six-answer read returns only the caller's rows.** The audit query named a column that does
+  not exist (the endpoint answered 500), and its `OR` let every user's confirmation rows escape the
+  tool and time window; rows are now bounded by the caller and their conversation.
+- **An external target no longer reads as «restored».** A revoked effect whose target has no local
+  row signed `targetSoftDeleted: false`, which the offline derivation turned into «reversal undone»;
+  the packaged and live faces now say `null` («could not be read»).
+- **Offline event provenance is claimed only from signed bytes.** The verifier no longer derives the
+  triple when the signature failed or is absent, and `revokeState` is read only from `/7` — the one
+  shape whose signed canonical carries it.
+- **A released hold cannot be taken up again.** A manual release leaves `status = claimed` and closes
+  the relation; take-up now refuses it instead of offering it as still open.
+- **The target status route answers 404 for another actor's key** instead of a 403 that confirms the
+  key exists, and a delegation token must name this service as its issuer.
+
+### 新增
+
+- **契约 v1.25.0 的 TypeScript 实现。** 证据根改发 `keelbase-audit-evidence/7`，带必填、入签的
+  `revokeState` 段（副作用行的撤销态、经列表读面同一撤销器读出的目标当下软删信号、读取时刻），
+  于是 `reversed` 从入签字节离线推出。Action Report 包改发 `/8`，每个释放条目另带冻结的保证、适用范围
+  与 `resolvedAt`；`/5` 条目一字未动，旧包仍可验。`claim_settle` 把落定决定与其 `not_applicable`
+  拒绝各写成自己的带链动作行，任何导出都不会把落定读成释放。
+- **读数陈述保证与适用范围。** 纯推导按闭集用途（settle / release / retry）陈述一条目标状态读数支持
+  什么，并从已存储事实陈述目标、观测窗口与用途。释放与落定路径在决定任何事之前先核对适用范围；在尝试
+  开始之前观测的读数、或目的地定不下来的目标，按 `not_applicable` 拒绝，并点名不符的那一段。
+- **已释放占位的关系、限制、参与者是三件分开的事实。** 在途读面分开陈述 `relation`、`restriction`、
+  `ownership` 与 `authorizations`；归属由只追加的事件日志推出，接手与放下既不移动关系也不移动限制。
+  每条 `claim_release` 行写明记录时刻的归属，管理台在途列表显示持有的资格。
+- **KeelBase 现在可以作为目标。** `POST /api/v1/todos` 接受 `Idempotency-Key`，在处理器运行之前认领；
+  完全相同的重试由存下的首次响应回放，同键不同请求、仍在途的键、已失败的键一律 409 拒绝。B 路径工具
+  可用委托身份写待办，`GET /api/v1/write-acceptances/{key}` 把受理记录暴露给审计者。
+- **目标事件来源可离线推出。** 适配层把入签的 `/5` 与 `/6` 段映射进 R-12 推导，管理端副作用列表在每个
+  副作用旁给出 `eventProvenance` —— 不改 schema、不改契约。
+- **Action Report 按读数种类聚合释放读数**（`receipt`、`current_state`、`not_recorded`），范围与其
+  summary 相同。
+- **本人可通过个人读面读取某个副作用的六问。**
+
 ### 变更
 
-- **发布 tag 与两个 `package.json` 核对。** `check-tag-lineage` 现在会在 tag 版本与根清单或服务端清单
-  不一致时判红；开发线在 v1.5.1 之后开于 **1.5.2**，`docs/versioning.md` 与 `SECURITY.md` 把 1.5.x
-  写作当前线。
+- **释放行点名它依据的目标事件。** 收据证明受理，当前状态读数证明生效，种类未记录则明说没有事件。
+- **去重声明须写明目标与保留窗口。** 裸 `yes`、未知或已过期的窗口、关于另一个目标的保证，一律读作
+  `unknown`；收据仍不查 dedup、直接释放。
+- **发布 tag 与两个 `package.json` 核对。** `check-tag-lineage` 在 tag 版本与根清单或服务端清单不一致时
+  判红；开发线在 v1.5.1 之后开于 **1.5.2**。
 - **兼容矩阵的 Java 行由 4J 发布 pin 生成。** 专用工作流同时校验 TypeScript 行与生成的 Java 行，
   发布而矩阵未跟上即红。
+
+### 修复
+
+- **批准行导出为一次决定**，不是它所批准的那次工具调用。
+- **裁决时刻放进结果格。**
+- **治理回调声明自己的频道**，不推断执行方。
+- **非流式路径不再为它从未执行的调用留存结果正文。**
+- **对象索引的 effect id 查询改成分块。**
+- **OIDC 委托 token 携带主体，而非其密文。**
+- **撞键绝不回放别人的响应。**
+- **六问答读面只返回调用方自己的行。** 审计查询写了一个不存在的列名（端点因此 500），其 `OR` 又让
+  所有用户的确认行逃出工具与时间窗；现在按调用方与其会话收窄。
+- **外部目标不再被读成「已恢复」。** 已撤销、而目标没有本地行的副作用曾入签
+  `targetSoftDeleted: false`，离线推导据此断言「撤销被回滚」；包与活动读面现在都说 `null`（「读不出」）。
+- **离线事件三元组只从入签字节声明。** 验签失败或没有签名时，验证器不再推出三元组；`revokeState`
+  只从 `/7` 读取 —— 唯一把该段纳入入签 canonical 的形态。
+- **已释放的占位不能再被接手。** 人工释放把 `status` 留在 `claimed` 并关闭关系；接手现在拒绝它，
+  而不是当作仍开着。
+- **目标侧状态路由对别人的键答 404**，而不是会确认键存在的 403；委托 token 必须点名本服务为签发方。
 
 ## [1.5.1] - 2026-11-29
 

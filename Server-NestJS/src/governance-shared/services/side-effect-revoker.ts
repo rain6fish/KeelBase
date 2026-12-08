@@ -178,11 +178,12 @@ export class LocalEntityRevoker implements SideEffectRevoker {
   async describeTarget(
     resultType: string,
     resultId: number,
-  ): Promise<{ title?: string; deletedAt?: Date | null } | null> {
+  ): Promise<{ title?: string; deletedAt?: Date | null; external?: boolean } | null> {
     const target = resolveLocalEntity(this.entityManager, resultType);
     if (!target) {
-      // 外部系统写调用：目标在业务系统（无本地记录），撤销语义在外部
-      return { title: '外部系统写调用（B 路径）', deletedAt: null };
+      // 外部系统写调用：目标在业务系统（无本地记录），撤销语义在外部。`deletedAt: null` 在这里
+      // **不是**「未删除」——它没有可读的本地行；`external` 让调用方按「无法确证」处理。
+      return { title: '外部系统写调用（B 路径）', deletedAt: null, external: true };
     }
     const repo = this.entityManager.getRepository(target.name);
     const select: Record<string, boolean> = { id: true, deletedAt: true };

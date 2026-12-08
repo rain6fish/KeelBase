@@ -592,7 +592,7 @@ function ensureRepo(repo, opts, out) {
   let fresh = false;
   if (!fs.existsSync(dir)) {
     out(`▶ clone ${repo.id} → ${dir}`);
-    const r = spawnSync('git', ['clone', '--no-checkout', src, dir], { stdio: 'inherit', shell: process.platform === 'win32' });
+    const r = spawnSync('git', ['clone', '--no-checkout', src, dir], { stdio: 'inherit' });
     if (r.status !== 0) {
       out(`✗ clone ${repo.id} failed (exit ${r.status ?? 'null'})`);
       if (/^(https?|git@|ssh):/.test(src)) out(`  → an unpushed tip cannot come from a remote; pass its local path as ${repo.srcCli}`);
@@ -710,12 +710,16 @@ export function main(argv = process.argv.slice(2)) {
   say('');
   say('delivery-bootstrap — checkouts / 检出');
   let reposOk = true;
+  let missingCheckout = false;
   if (opts.checkOnly) {
     for (const repo of REPOS) {
       const dir = path.join(dirAbs, repo.dir);
       const pin = pinOf(repo);
       if (!fs.existsSync(dir)) {
         say(`  · ${repo.id.padEnd(17)}  absent (would be cloned from ${opts[repo.srcFlag]})`);
+        // Absent is **unverified**, not verified-clean: there is no HEAD and no pin to compare.
+        // 缺席是**未核验**，不是「核验干净」：既没有 HEAD，也没有可比对的 pin。
+        missingCheckout = true;
         continue;
       }
       const st = repoState(dir, pin);
@@ -778,8 +782,11 @@ export function main(argv = process.argv.slice(2)) {
       say(`check-only: FAIL (exit 1)`);
       return 1;
     }
-    if (envCode === 2) {
-      say(`check-only: nothing failed, warnings above (exit 2)`);
+    if (envCode === 2 || missingCheckout) {
+      const why = missingCheckout
+        ? 'checkout(s) absent — unverified'
+        : 'warnings above';
+      say(`check-only: nothing failed, ${why} (exit 2)`);
       return 2;
     }
     say('check-only: PASS (exit 0)');

@@ -334,8 +334,8 @@ export type RevokePatch = Partial<
 export interface HostHelpers {
   /** KB-6：撤销能力档位快照的解析（登记 / 投影 / 撤销共用）。 */
   resolveSnapshotClass(toolName: string, resultType: string): RevokeClass;
-  /** 目标当前状态（投影与撤销共用）。 */
-  loadTarget(type: string, id: number): Promise<{ title?: string; deletedAt?: Date | null } | null>;
+  /** 目标当前状态（投影与撤销共用）。`external` 说目标没有本地记录，`deletedAt` 的 `null` 不构成「未删」。 */
+  loadTarget(type: string, id: number): Promise<{ title?: string; deletedAt?: Date | null; external?: boolean } | null>;
   /** REV-2 陈旧阈值（投影与撤销共用）。 */
   staleThresholdMinutes(): number;
 }

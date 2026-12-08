@@ -168,9 +168,15 @@ export function deriveFromSources({ readings, readingsMissingReason, revokeStatu
  */
 export function deriveEvidenceRootEvents(pkg) {
   const section = pkg?.targetStatusReadings;
-  const revokeState = pkg?.revokeState;
+  // `/7` is the only evidence-root shape whose signed canonical carries `revokeState`. Reading it
+  // from `/6` would let a section appended after signing decide `reversed` while the signature still
+  // verifies — bytes nobody signed, presented as attested.
+  // `/7` 是唯一把 `revokeState` 纳入入签 canonical 的证据根形态。从 `/6` 读它，会让签名之后追加的
+  // 一段决定 `reversed`，而签名照样通过 —— 拿没人签过的字节当已证明的读数。
+  const revokeState =
+    pkg?.format === 'keelbase-audit-evidence/7' ? pkg.revokeState : undefined;
   return deriveFromSources({
-    readings: section == null ? null : toReadings(section),
+    readings: Array.isArray(section) ? toReadings(section) : null,
     revokeStatus: revokeState ? revokeState.revokeStatus : undefined,
     targetSoftDeleted: revokeState ? revokeState.targetSoftDeleted : undefined,
     effectId: pkg?.action?.effectId ?? pkg?.effect?.id ?? null,
