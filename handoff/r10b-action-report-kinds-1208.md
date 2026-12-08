@@ -46,6 +46,19 @@
 - Java snapshot: **done** — `KeelBase4J` `2622f60` on `main` (local), via `sync-vectors.sh --bump v1.26.0`; 258 files, no drift; `mvn test` **518 tests / 0 failures / 9 skipped**. `check:java-vectors` is green.
 - Push order: push the contract tag `v1.26.0` first (both Java workflows now pin it); then push `KeelBase4J` main; then push this branch. CI cannot check out the pin until the tag is on the contract remote.
 
+### Terminal verification (this branch, `b8761bdc`)
+
+- `KEELBASE_JAVA_REPO=D:/Rain6fish/KeelBase4J npm run check:all` → **35/36** (229.3 s under load). Only red: `check:contract-release-gate` **C1** — `v1.26.0`/`e60d10e` are on no remote ref (contract `origin` and `gitee` mains are still `6b1059d`). C2–C5 pass; `check:semantic-single-source`, `check:java-vectors`, `check:contract-matrix` all green.
+- Pin resolves locally: `e60d10e` is a commit in the local contract repo (`main` = tag `v1.26.0`). The worktree submodule's `origin` is the main checkout's submodule dir (`D:/Rain6fish/KeelBase/Server-NestJS/specs/protocol`, itself pointing at GitHub), so a local C1 needs the tag fetched into that directory; in CI, C1 reads the real contract remote and passes once pushed.
+
+### Merge plan into `main`
+
+- Precondition 1: push contract `main` + tag `v1.26.0` to `origin`/`gitee` (cross-repo publish — needs the user's approval).
+- Precondition 2: push `KeelBase4J` `main` (`2622f60`) — its two workflows now pin `v1.26.0`.
+- Merge: `git merge --no-ff claude/r10b-integration-1208` on `main` (matches the repo's `merge(scope): …` style), or `--ff-only` if a linear main is preferred; the branch is a direct descendant of `bc613b96`, so both work.
+- Expected after merge: `check:all` **36/36** once the contract tag is on the remote (C1 green); unit suite stays 4410 passed / 3 skipped.
+- Files vs `main`: `CLAUDE.md`, `Server-NestJS/specs/protocol` (gitlink), `release-readings.ts` / `.spec.ts`, `audit-evidence.service.ts` / `.spec.ts`, `Web-Admin-Vue/src/types/audit.ts`, `handoff/r10b-action-report-kinds-1208.md`, `scripts/check-contract-release-gate.mjs` / `.test.mjs`.
+
 ---
 
 # R-10b：Action Report 带上显式读数种类桶（2026-12-08）
@@ -95,3 +108,16 @@
 - 读数：全量单测 **459 套通过 / 1 跳过，4410 例通过 / 3 跳过**；`check:all` **34/36**（64.0 秒）。红的两项：`check:contract-release-gate` **只剩 C1**（pin 不在任何远端 ref 上 —— 契约分支仍只在本地）与 `check:java-vectors`（Java 快照缺 `v3/audit-action-report.schema.json` 及其样例）。
 - Java 快照：**已完成** —— `KeelBase4J` 的 `main` 上提交 `2622f60`（本地），用 `sync-vectors.sh --bump v1.26.0` 同步；258 个文件、无漂移；`mvn test` **518 例 / 0 失败 / 9 跳过**。`check:java-vectors` 已转绿。
 - 推送顺序：先把契约 tag `v1.26.0` 推上远端（Java 两个 workflow 现在都钉它），再推 `KeelBase4J` main，最后推本分支。pin 未到契约远端之前，CI 无法检出它。
+
+### 终验（本分支 `b8761bdc`）
+
+- `KEELBASE_JAVA_REPO=D:/Rain6fish/KeelBase4J npm run check:all` → **35/36**（高负载下 229.3 秒）。唯一红：`check:contract-release-gate` **C1** —— `v1.26.0`/`e60d10e` 不在任何远端 ref 上（契约 `origin` 与 `gitee` 的 main 仍是 `6b1059d`）。C2–C5 通过；`check:semantic-single-source`、`check:java-vectors`、`check:contract-matrix` 均绿。
+- pin 本地可解析：`e60d10e` 在本地契约仓中（`main` = tag `v1.26.0`）。工作树子模块的 `origin` 是主检出的子模块目录（`D:/Rain6fish/KeelBase/Server-NestJS/specs/protocol`，该目录自身指向 GitHub），故本机 C1 需要先把 tag 取进那个目录；CI 里 C1 读真实契约远端，推送后即绿。
+
+### 合入 main 的计划
+
+- 前置一：把契约 `main` 与 tag `v1.26.0` 推到 `origin`/`gitee`（跨仓发布，须用户批准）。
+- 前置二：推 `KeelBase4J` `main`（`2622f60`）—— 它的两个 workflow 现已钉 `v1.26.0`。
+- 合并方式：在 `main` 上 `git merge --no-ff claude/r10b-integration-1208`（与本仓 `merge(scope): …` 风格一致）；若偏好线性 main，也可 `--ff-only` —— 本分支是 `bc613b96` 的直系后代，两者皆可。
+- 合入后预期：契约 tag 到远端后 `check:all` **36/36**（C1 转绿）；单测保持 4410 通过 / 3 跳过。
+- 相对 `main` 的改动文件：`CLAUDE.md`、`Server-NestJS/specs/protocol`（gitlink）、`release-readings.ts` / `.spec.ts`、`audit-evidence.service.ts` / `.spec.ts`、`Web-Admin-Vue/src/types/audit.ts`、`handoff/r10b-action-report-kinds-1208.md`、`scripts/check-contract-release-gate.mjs` / `.test.mjs`。
