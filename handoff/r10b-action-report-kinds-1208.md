@@ -49,6 +49,7 @@
 ### Terminal verification (this branch, `b8761bdc`)
 
 - `KEELBASE_JAVA_REPO=D:/Rain6fish/KeelBase4J npm run check:all` → **35/36** (229.3 s under load). Only red: `check:contract-release-gate` **C1** — `v1.26.0`/`e60d10e` are on no remote ref (contract `origin` and `gitee` mains are still `6b1059d`). C2–C5 pass; `check:semantic-single-source`, `check:java-vectors`, `check:contract-matrix` all green.
+- Re-run at `6fa94c55` (before this note was appended) → **35/36** as well (813.7 s — the machine was saturated by another session's Java tests); still only C1.
 - Pin resolves locally: `e60d10e` is a commit in the local contract repo (`main` = tag `v1.26.0`). The worktree submodule's `origin` is the main checkout's submodule dir (`D:/Rain6fish/KeelBase/Server-NestJS/specs/protocol`, itself pointing at GitHub), so a local C1 needs the tag fetched into that directory; in CI, C1 reads the real contract remote and passes once pushed.
 
 ### Merge plan into `main`
@@ -112,6 +113,7 @@
 ### 终验（本分支 `b8761bdc`）
 
 - `KEELBASE_JAVA_REPO=D:/Rain6fish/KeelBase4J npm run check:all` → **35/36**（高负载下 229.3 秒）。唯一红：`check:contract-release-gate` **C1** —— `v1.26.0`/`e60d10e` 不在任何远端 ref 上（契约 `origin` 与 `gitee` 的 main 仍是 `6b1059d`）。C2–C5 通过；`check:semantic-single-source`、`check:java-vectors`、`check:contract-matrix` 均绿。
+- 在 `6fa94c55` 复跑（本注记追加之前）同样 **35/36**（813.7 秒 —— 机器被另一会话的 Java 测试压满）；仍只有 C1。
 - pin 本地可解析：`e60d10e` 在本地契约仓中（`main` = tag `v1.26.0`）。工作树子模块的 `origin` 是主检出的子模块目录（`D:/Rain6fish/KeelBase/Server-NestJS/specs/protocol`，该目录自身指向 GitHub），故本机 C1 需要先把 tag 取进那个目录；CI 里 C1 读真实契约远端，推送后即绿。
 
 ### 合入 main 的计划
