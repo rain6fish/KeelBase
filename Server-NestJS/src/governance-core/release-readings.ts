@@ -156,6 +156,45 @@ export function parseReleaseReadings(
   };
 }
 
+/**
+ * R-10b: the bucket a release decision falls in, for the Action Report's aggregate counts.
+ *
+ * <p>The rule follows the six-answer export: the decision is classified by the **newest copied
+ * reading's kind**, the same value that export prints. Three things are not interchangeable:
+ * - R-6b's «the target answered, but this ask left no row» is `not_recorded`, even when older
+ *   copied readings carry a kind. Those readings describe earlier asks; no kind describes this
+ *   decision, and counting it as `receipt` or `current_state` would claim a kind it does not have.
+ * - A copied reading whose kind was not declared is `not_recorded` too.
+ * - A release with **no** reading at all (a manual release, or a copied set that holds no usable
+ *   item) returns `null` and enters **none** of the buckets. An unreadable column is also `null`:
+ *   the report must not claim a kind it could not read.
+ *
+ * R-10b：一次释放决定落在哪个桶，供 Action Report 的聚合计数使用。
+ *
+ * <p>规则与六问导出一致：按**最新拷贝读数的种类**归类，正是导出印出的那个值。有三件事互不替代：
+ * - R-6b 的「目标答了、但这一次没留下读数行」记为 `not_recorded`，即使更早的拷贝读数带有种类。
+ *   那些读数描述的是更早的问次；没有种类能描述这一次决定，把它计成 `receipt` 或 `current_state`
+ *   等于声称一个它没有的种类。
+ * - 有拷贝读数但未声明种类的，同样记为 `not_recorded`。
+ * - 完全没有任何读数的释放（人工释放，或拷贝里没有可用条目）返回 `null`，**任何桶都不进**。读不出
+ *   的列也返回 `null`：报表不得声称一个它读不出的种类。
+ */
+export type ReadingKindBucket = 'receipt' | 'current_state' | 'not_recorded';
+
+export function releaseReadingBucket(
+  parsed: ReleaseReadings | null,
+): ReadingKindBucket | null {
+  if (!parsed) return null;
+  // The missing ask is judged first: the copied items are earlier asks (R-6b), so their kind does not
+  // describe this decision.
+  // 先判「这一次询问缺失」：拷贝条目是更早的问次（R-6b），它们的种类描述不了这一次决定。
+  if (parsed.askUnrecorded) return 'not_recorded';
+  if (parsed.latest === 'receipt') return 'receipt';
+  if (parsed.latest === 'current_state') return 'current_state';
+  if (parsed.latest === 'unknown') return 'not_recorded';
+  return null;
+}
+
 const WARRANT_USE_VALUES: readonly string[] = Object.values(READING_WARRANT_USE);
 const WARRANT_REASON_VALUES: readonly string[] = Object.values(READING_WARRANT_REASON);
 const DEDUP_STATE_VALUES: readonly string[] = DEDUP_WINDOW_STATES;

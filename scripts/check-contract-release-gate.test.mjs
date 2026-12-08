@@ -44,6 +44,19 @@ const MEMBERSHIP_SCHEMAS = [
 ];
 const MEMBERSHIP_FIELDS = ['tableIds', 'verifiedIds', 'unverifiedIds', 'unaccounted'];
 
+/**
+ * A schema that actually declares the parked capability, which is what the field-identity test reads.
+ * A `{"fixture":true}` blob was enough while the gate matched on the path alone; it is not a claim now.
+ *
+ * 真正声明暂缓能力的 schema —— 字段识别所要求的形状。按路径匹配时 `{"fixture":true}` 就够了；
+ * 现在它不是声称。
+ */
+const membershipSchemaBody = () =>
+  `${JSON.stringify({
+    type: 'object',
+    properties: Object.fromEntries(MEMBERSHIP_FIELDS.map((f) => [f, { type: 'array' }])),
+  })}\n`;
+
 let workDir;
 let seq = 0;
 
@@ -94,11 +107,19 @@ function makeWorld({
   claim = 'v1.1.0',
   membershipInRelease = false,
   membershipInPin = false,
+  membershipFields = true,
   javaImplemented = false,
   origin = true,
   pushTags = true,
   fromPreviousTag = true,
 } = {}) {
+  // `membershipFields:false` writes the same path without the parked fields — the shape the
+  // contract's v3 Action Report now has (R-10b's `readingKinds`), which claims nothing here.
+  // `membershipFields:false` 在同一路径写入不含暂缓字段的形状 —— 契约 v3 Action Report 现在的样子
+  //（R-10b 的 `readingKinds`），在这里不构成声称。
+  const schemaBody = membershipFields
+    ? membershipSchemaBody()
+    : '{"type":"object","properties":{"readingKinds":{"type":"object"}}}\n';
   const base = join(workDir, `world-${(seq += 1)}`);
   const root = join(base, 'consumer');
   const contract = join(root, ...SUB.split('/'));
@@ -121,7 +142,7 @@ function makeWorld({
 
   if (fromPreviousTag) {
     write(join(contract, 'CHANGELOG.md'), 'v1.1.0\n');
-    if (membershipInRelease) for (const s of MEMBERSHIP_SCHEMAS) write(join(contract, s), '{"fixture":true}\n');
+    if (membershipInRelease) for (const s of MEMBERSHIP_SCHEMAS) write(join(contract, s), schemaBody);
     git(contract, ['add', '-A']);
     git(contract, ['commit', '-q', '-m', 'v1.1.0']);
   } else {
@@ -137,7 +158,7 @@ function makeWorld({
   git(contract, ['tag', claim]);
 
   if (membershipInPin) {
-    for (const s of MEMBERSHIP_SCHEMAS) write(join(contract, s), '{"fixture":true}\n');
+    for (const s of MEMBERSHIP_SCHEMAS) write(join(contract, s), schemaBody);
     git(contract, ['add', '-A']);
     git(contract, ['commit', '-q', '-m', 'pin ahead']);
   }
@@ -196,6 +217,19 @@ test('a pin that drags a parked capability in fails: exit 1 / pin 把暂缓能�
   assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /C3/);
   assert.match(r.stdout, /暂缓能力/);
+});
+
+// The contract's v3 Action Report now lives at the parked capability's old path with a different
+// shape (`readingKinds`). The path alone must not make the gate claim a capability nobody asked for.
+// 契约 v3 Action Report 现在位于暂缓能力原来的路径、形状不同（`readingKinds`）。只凭路径，闸不得
+// 声称一个没人提出的能力。
+test('the same path without the capability fields is not a claim: exit 0 / 同一路径但未声明其字段不算声称：退出 0', () => {
+  const world = makeWorld({ membershipInPin: true, membershipFields: false, javaImplemented: false });
+  const r = run(world);
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /未引入暂缓能力/);
+  assert.match(r.stdout, /路径存在但未声明其字段/);
+  assert.match(r.stdout, /PASS/);
 });
 
 test('an unreadable remote is UNVERIFIED, not skipped: exit 1 / 远端读不出是未核验、不是跳过：退出 1', () => {

@@ -655,7 +655,13 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
       // 聚合响应已由 AuditStatsService 产出（阶段 3 拆分）——契约校验跟着响应走，断言不变
       noExtra(await statsService.getAllStats(), 'schemas/v2/audit-usage-stats.schema.json');
       noExtra(await statsService.getCostBreakdown(), 'schemas/v1/audit-cost-breakdown.schema.json');
-      noExtra(await service.getActionReport(), 'schemas/v2/audit-action-report.schema.json');
+      // R-10b: the pinned contract is v3, which names `readingKinds`; the runtime output must satisfy
+      // it in full. The explicit equality also pins the section's closed shape on an empty report.
+      // R-10b：当前 pin 的契约是 v3，其中已命名 `readingKinds`；运行时输出必须完整满足它。显式的
+      // 相等断言同时钉住空报表里这一段的值。
+      const report = await service.getActionReport();
+      noExtra(report, 'schemas/v3/audit-action-report.schema.json');
+      expect(report.readingKinds).toEqual({ receipt: 0, current_state: 0, not_recorded: 0 });
     });
 
   describe('getActionReport（§10 P1 合规证据包）', () => {
@@ -690,6 +696,39 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
       // B3：同日日志聚合到单个 byDay 桶（计数与 summary 对齐）
       expect(report.byDay).toHaveLength(1);
       expect(report.byDay[0]).toMatchObject({ executed: 1, approved: 1, rejected: 1, blocked: 1, refused: 0, errors: 2 });
+    });
+
+    // R-10b: the aggregate buckets. Two declared kinds must be distinguishable in the report; a
+    // reading whose kind was not recorded (or whose own ask left no row, R-6b) gets its own bucket;
+    // a release with no reading, a refusal with no column, and non-release rows enter none.
+    // R-10b：聚合桶。两种已声明读数必须在报表里可区分；种类未记录（或这一次询问没留下读数行，R-6b）
+    // 单独成桶；没有读数的释放、没有该列的拒绝行、非释放动作都不进任何桶。
+    it('R-10b：按释放读数种类分桶，无读数行不进桶', async () => {
+      logRepo.find.mockResolvedValue(rows([
+        { id: 1, userId: '1', action: 'claim_release', detail: 'released write claim #1', isError: false, releaseLookups: JSON.stringify({ count: 1, askable: true, items: [{ id: 9, basis: 'receipt' }] }), createdAt: new Date() },
+        { id: 2, userId: '1', action: 'claim_release', detail: 'released write claim #2', isError: false, releaseLookups: JSON.stringify({ count: 1, askable: true, items: [{ id: 10, basis: 'current_state' }] }), createdAt: new Date() },
+        // A reading exists but its kind was not declared. / 有读数，但没有声明种类。
+        { id: 3, userId: '1', action: 'claim_release', detail: 'released write claim #3', isError: false, releaseLookups: JSON.stringify({ count: 1, askable: true, items: [{ id: 11 }] }), createdAt: new Date() },
+        // R-6b: the target answered, but this ask left no row — an older receipt must not stand in.
+        // R-6b：目标答了，但这一次询问没留下读数行 —— 更早的 receipt 不得顶替。
+        { id: 4, userId: '1', action: 'claim_release', detail: 'released write claim #4', isError: false, releaseLookups: JSON.stringify({ count: 1, askable: true, recorded: false, items: [{ id: 12, basis: 'receipt' }] }), createdAt: new Date() },
+        // No reading at all. / 完全没有读数。
+        { id: 5, userId: '1', action: 'claim_release', detail: 'released write claim #5 (manual)', isError: false, releaseLookups: JSON.stringify({ count: 0, askable: true, items: [] }), createdAt: new Date() },
+        // A refusal carries no column. / 拒绝行没有该列。
+        { id: 6, userId: '1', action: 'claim_release', detail: 'release refused (stale_view)', isError: false, releaseLookups: null, createdAt: new Date() },
+        // A non-release action has no release reading. / 非释放动作没有释放读数。
+        { id: 7, userId: '1', action: 'tool_call', detail: 'create_event({})', isError: false, createdAt: new Date() },
+      ]));
+      effectsRepo.count.mockResolvedValue(0);
+      chain.verifyChain.mockReturnValue({ valid: true, checked: 7 });
+
+      const report = await service.getActionReport();
+
+      expect(report.readingKinds).toEqual({ receipt: 1, current_state: 1, not_recorded: 2 });
+      // The export embeds the same report, so the buckets ride along; they stay out of the canonical
+      // (asserted by the HMAC cases in the export describe).
+      // 导出内嵌同一份报表，故桶随之带走；它们不进 canonical（由导出相关 HMAC 用例钉住）。
+      expect((await service.getActionReportExport({})).report.readingKinds).toEqual(report.readingKinds);
     });
 
     // R4 转人工审批：isError=false（还没被拒）但 detail 是 pending_approval ⇒ **两格都不进** ——

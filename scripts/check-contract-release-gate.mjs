@@ -147,6 +147,33 @@ function treeHas(contract, rev, file) {
   return git(contract, ['cat-file', '-e', `${rev}:${file}`]).ok;
 }
 
+/**
+ * Whether the schema at `rev` actually declares the capability's fields. The parked capability is
+ * identified by its fields, not by a path: the contract's v3 Action Report now carries R-10b's
+ * `readingKinds` instead, and a path-only test would report a capability that is no longer claimed
+ * there. A schema that cannot be parsed falls back to a word scan, so an unreadable shape is not
+ * silently read as «not claimed».
+ *
+ * 判断该 rev 的 schema 是否真的声明了能力的字段。暂缓能力的身份是**字段**，不是路径：契约的 v3
+ * Action Report 现在承载 R-10b 的 `readingKinds`，只按路径判断会报出一个早已不在那里声称的能力。
+ * 解析不了的 schema 退回按词扫描，故读不出的形状不会被悄悄读成「未声称」。
+ */
+function schemaDeclaresFields(contract, rev, schema) {
+  if (!treeHas(contract, rev, schema.path)) return false;
+  const blob = git(contract, ['show', `${rev}:${schema.path}`]);
+  if (!blob.ok) return false;
+  try {
+    const parsed = JSON.parse(blob.stdout);
+    const props = parsed && typeof parsed === 'object' ? parsed.properties : null;
+    if (props && typeof props === 'object') {
+      return schema.fields.every((f) => Object.prototype.hasOwnProperty.call(props, f));
+    }
+  } catch {
+    // Not JSON: fall through to the word scan. / 不是 JSON：退回按词扫描。
+  }
+  return schema.fields.every((f) => new RegExp(`\\b${f}\\b`).test(blob.stdout));
+}
+
 const failures = [];
 const notes = [];
 
@@ -435,7 +462,9 @@ function main() {
             for (const schema of cap.schemas) {
               const pinHas = treeHas(contract, pin.stdout, schema.path);
               const claimHas = treeHas(contract, claimCommit, schema.path);
-              if (pinHas && !claimHas) dragged.push(`${cap.id}: ${schema.path}`);
+              if (pinHas && !claimHas && schemaDeclaresFields(contract, pin.stdout, schema)) {
+                dragged.push(`${cap.id}: ${schema.path}`);
+              }
             }
           }
           if (dragged.length > 0) {
@@ -508,19 +537,33 @@ function main() {
   if (claimCommit) {
     const claimedCapabilities = [];
     for (const cap of CAPABILITIES) {
+      let pathPresent = false;
       for (const schema of cap.schemas) {
-        const inClaim = treeHas(contract, claimCommit, schema.path);
-        const inPin = treeHas(contract, pin.stdout, schema.path);
-        if (inClaim || inPin) {
+        const declaresClaim =
+          treeHas(contract, claimCommit, schema.path) &&
+          schemaDeclaresFields(contract, claimCommit, schema);
+        const declaresPin =
+          treeHas(contract, pin.stdout, schema.path) &&
+          schemaDeclaresFields(contract, pin.stdout, schema);
+        if (declaresClaim || declaresPin) {
           claimedCapabilities.push({
             cap,
             schema,
-            where: inClaim ? `${claimed} 的契约树` : 'pin 的树（C3 已记）',
+            where: declaresClaim ? `${claimed} 的契约树` : 'pin 的树（C3 已记）',
           });
+        } else if (
+          treeHas(contract, claimCommit, schema.path) ||
+          treeHas(contract, pin.stdout, schema.path)
+        ) {
+          pathPresent = true;
         }
       }
       if (!claimedCapabilities.some((c) => c.cap === cap)) {
-        notes.push(`${cap.id} 不在本版契约树里 —— 未声称 / not present in ${claimed}, not claimed`);
+        notes.push(
+          pathPresent
+            ? `${cap.id}: 路径存在但未声明其字段 —— 不是该能力 / path present but it does not declare the capability's fields, not claimed`
+            : `${cap.id} 不在本版契约树里 —— 未声称 / not present in ${claimed}, not claimed`,
+        );
       }
     }
 
