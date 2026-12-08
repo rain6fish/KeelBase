@@ -315,14 +315,16 @@ first release rather than assembled when someone asks.
 | `KeelBase` (TypeScript) | `main`, **unreleased** | **v1.25.0** — bound as a submodule |
 | `KeelBase` (TypeScript) | `v1.0.11`, superseded | **v1.0.1** — carried in-tree; that release predates the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.22` | **v1.24.0** — vendored snapshot, taken from the contract repository |
-| [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `main`, **unreleased** | **v1.25.0** — vendored snapshot, taken from the contract repository |
+| [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `main`, **unreleased** | **v1.26.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.21`, superseded | **v1.23.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.20`, superseded | **v1.22.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.17`, superseded | **v1.20.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.16`, superseded | **v1.17.0** — vendored snapshot, taken from the contract repository |
 
-The `contract-matrix` gate verifies **only the TypeScript `main` row**. Every other row — including
-the 4J rows above — is maintained by hand and is not read by that gate.
+The `contract-matrix` gate verifies the TypeScript `main` row against the submodule pin. The three
+newest 4J rows above are generated from the 4J release tags' own pins and checked by the same
+workflow; older rows are kept as written. A release that lands without its row is red before a
+reader sees the table.
 
 A runtime that is behind the current contract is not broken; it simply does not yet answer for the
 newer version's objects. What moves a runtime forward is a deliberate act — the contract never reaches

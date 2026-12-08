@@ -304,14 +304,15 @@ Docker）· 想让存量 Java 系统具备 AI 能力：
 | **KeelBase**（TypeScript） | `main`，**未发布** | **v1.25.0**——以 submodule 绑定 |
 | **KeelBase**（TypeScript） | `v1.0.11`，已被取代 | **v1.0.1**——树内携带；该发布早于契约仓的建立 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.22` | **v1.24.0**——vendor 快照，取自契约仓 |
-| [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `main`，**未发布** | **v1.25.0**——vendor 快照，取自契约仓 |
+| [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `main`，**未发布** | **v1.26.0**——vendor 快照，取自契约仓 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.21`，已被取代 | **v1.23.0**——vendor 快照，取自契约仓 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.20`，已被取代 | **v1.22.0**——vendor 快照，取自契约仓 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.17`，已被取代 | **v1.20.0**——vendor 快照，取自契约仓 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.16`，已被取代 | **v1.17.0**——vendor 快照，取自契约仓 |
 
-`contract-matrix` 闸**只核验 TypeScript 的 `main` 行**。其余各行——包括上面的 4J 各行——由人工维护，
-本闸不读它们。
+`contract-matrix` 闸把 TypeScript 的 `main` 行对齐 submodule pin。上面最新的三条 4J 行由 4J 发布
+tag 自身的 pin 生成，并由同一条 workflow 校验；更旧的行原样保留。发了版却没跟上矩阵行，会在读者
+看到表之前就红。
 
 **落后于当前契约的 runtime 不是坏了**，它只是还没对更新版本的对象应答。推动一个 runtime 前进是
 **自觉的动作**——契约从不自己伸进 runtime。

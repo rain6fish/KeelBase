@@ -100,8 +100,8 @@ before(() => {
   writePin('v1.24.0')
   commit('v0.1.22 pin')
   git(['-C', fourj, 'tag', 'v0.1.22'])
-  writePin('v1.25.0')
-  commit('open the next line on v1.25.0')
+  writePin('v1.26.0')
+  commit('open the next line on v1.26.0')
 })
 
 after(() => {
