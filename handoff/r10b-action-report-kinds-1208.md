@@ -43,7 +43,8 @@
 - Pin commit `dda0e4f7`: `specs/protocol` `6b1059d…` (v1.25.0) → `e60d10e…` (`v1.25.0-2-ge60d10e`). PC-2 now reads `schemas/v3/audit-action-report.schema.json` with no allowance.
 - Gate fix `b0f420a3`: `check-contract-release-gate` identifies a parked capability by its declared fields, not its path. The v3 Action Report now carries `readingKinds`, so C3/C5 no longer claim the parked audit-membership capability; 7/7 gate tests pass.
 - Readings: full unit suite **459 suites passed / 1 skipped, 4410 tests passed / 3 skipped**; `check:all` **34/36** (64.0 s). Reds: `check:contract-release-gate` **C1 only** (the pin is on no remote ref — the contract branch is local-only) and `check:java-vectors` (the Java snapshot lacks `v3/audit-action-report.schema.json` and its sample).
-- Push order: push the contract branch carrying `e60d10e` (or tag and push `v1.26.0`) first; sync `KeelBase4J/conformance/vectors`; then push this branch. CI cannot check out the pin until it is on the contract remote.
+- Java snapshot: **done** — `KeelBase4J` `2622f60` on `main` (local), via `sync-vectors.sh --bump v1.26.0`; 258 files, no drift; `mvn test` **518 tests / 0 failures / 9 skipped**. `check:java-vectors` is green.
+- Push order: push the contract tag `v1.26.0` first (both Java workflows now pin it); then push `KeelBase4J` main; then push this branch. CI cannot check out the pin until the tag is on the contract remote.
 
 ---
 
@@ -92,4 +93,5 @@
 - pin 提交 `dda0e4f7`：`specs/protocol` `6b1059d…`（v1.25.0）→ `e60d10e…`（`v1.25.0-2-ge60d10e`）。PC-2 改读 `schemas/v3/audit-action-report.schema.json`，不再放行。
 - 闸修复 `b0f420a3`：`check-contract-release-gate` 按 schema **声明的字段**识别暂缓能力，不再只看路径。v3 Action Report 现在承载 `readingKinds`，故 C3/C5 不再声称暂缓的 audit-membership 能力；闸的 7/7 用例通过。
 - 读数：全量单测 **459 套通过 / 1 跳过，4410 例通过 / 3 跳过**；`check:all` **34/36**（64.0 秒）。红的两项：`check:contract-release-gate` **只剩 C1**（pin 不在任何远端 ref 上 —— 契约分支仍只在本地）与 `check:java-vectors`（Java 快照缺 `v3/audit-action-report.schema.json` 及其样例）。
-- 推送顺序：先把承载 `e60d10e` 的契约分支推上远端（或打 `v1.26.0` tag 并推送），再同步 `KeelBase4J/conformance/vectors`，最后推本分支。pin 未到契约远端之前，CI 无法检出它。
+- Java 快照：**已完成** —— `KeelBase4J` 的 `main` 上提交 `2622f60`（本地），用 `sync-vectors.sh --bump v1.26.0` 同步；258 个文件、无漂移；`mvn test` **518 例 / 0 失败 / 9 跳过**。`check:java-vectors` 已转绿。
+- 推送顺序：先把契约 tag `v1.26.0` 推上远端（Java 两个 workflow 现在都钉它），再推 `KeelBase4J` main，最后推本分支。pin 未到契约远端之前，CI 无法检出它。
