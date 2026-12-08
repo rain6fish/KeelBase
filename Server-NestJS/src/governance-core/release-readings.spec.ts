@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { parseReleaseReadings } from './release-readings';
+import { parseReleaseReadings, releaseReadingBucket } from './release-readings';
 
 /**
  * The off-chain `releaseLookups` column is the single source for a release's reading kind. These
@@ -155,5 +155,48 @@ describe('parseReleaseReadings', () => {
         )!.applicability,
       ).toBeNull();
     });
+  });
+});
+
+/**
+ * R-10b: the Action Report buckets. The classifier is the aggregate's only rule, so it gets its own
+ * cases: the newest kind decides; R-6b's missing ask is `not_recorded` even when an older copy has a
+ * kind; no reading and an unreadable column are in no bucket.
+ *
+ * R-10b：Action Report 的桶。分类器是聚合唯一的规则，故单独钉住：最新种类说了算；R-6b 的「这一次
+ * 询问缺失」记为 `not_recorded`，即使更早的拷贝带有种类；没有读数与读不出的列都不进任何桶。
+ */
+describe('releaseReadingBucket', () => {
+  const column = (items: unknown[], extra: Record<string, unknown> = {}): string =>
+    JSON.stringify({ count: 1, askable: true, items, ...extra });
+
+  it('classifies by the newest copied reading kind', () => {
+    expect(releaseReadingBucket(parseReleaseReadings(column([{ id: 1, basis: 'receipt' }])))).toBe('receipt');
+    expect(
+      releaseReadingBucket(parseReleaseReadings(column([{ id: 1, basis: 'current_state' }]))),
+    ).toBe('current_state');
+  });
+
+  it('a copied reading with no declared kind is not_recorded, never guessed', () => {
+    expect(releaseReadingBucket(parseReleaseReadings(column([{ id: 1 }])))).toBe('not_recorded');
+    expect(
+      releaseReadingBucket(parseReleaseReadings(column([{ id: 1, basis: 'event_log' }]))),
+    ).toBe('not_recorded');
+  });
+
+  it('R-6b: this ask missing is not_recorded even when older copies carry a kind', () => {
+    expect(
+      releaseReadingBucket(
+        parseReleaseReadings(column([{ id: 1, basis: 'receipt' }], { recorded: false })),
+      ),
+    ).toBe('not_recorded');
+  });
+
+  it('no reading at all, or an unreadable column, enters no bucket', () => {
+    expect(
+      releaseReadingBucket(parseReleaseReadings(JSON.stringify({ count: 0, askable: true, items: [] }))),
+    ).toBeNull();
+    expect(releaseReadingBucket(parseReleaseReadings(null))).toBeNull();
+    expect(releaseReadingBucket(parseReleaseReadings('not-json'))).toBeNull();
   });
 });
