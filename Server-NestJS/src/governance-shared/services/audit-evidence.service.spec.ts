@@ -655,18 +655,12 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
       // 聚合响应已由 AuditStatsService 产出（阶段 3 拆分）——契约校验跟着响应走，断言不变
       noExtra(await statsService.getAllStats(), 'schemas/v2/audit-usage-stats.schema.json');
       noExtra(await statsService.getCostBreakdown(), 'schemas/v1/audit-cost-breakdown.schema.json');
-      // R-10b: `readingKinds` is the aggregate section the contract repo is adding as
-      // `schemas/v3/audit-action-report.schema.json` (v1.26.0); the pinned v2 schema predates it.
-      // Allow exactly that one known addition (and pin its shape) so every **other** key still has
-      // to be in the frozen schema. When the contract pin carries v3, point this at it and drop the
-      // allowance — the runtime output must then satisfy v3 in full.
-      // R-10b：`readingKinds` 是契约仓以 `schemas/v3/audit-action-report.schema.json`（v1.26.0）
-      // 新增的聚合段，当前 pin 的 v2 schema 早于它。这里只放行这一处已知新增（并钉住它的形状），
-      // 其余键仍必须 ⊆ 冻结 schema。契约 pin 带入 v3 后，把这里指向它并删掉放行 —— 届时运行时输出
-      // 必须完整满足 v3。
-      const reportProps = propsOf('schemas/v2/audit-action-report.schema.json');
+      // R-10b: the pinned contract is v3, which names `readingKinds`; the runtime output must satisfy
+      // it in full. The explicit equality also pins the section's closed shape on an empty report.
+      // R-10b：当前 pin 的契约是 v3，其中已命名 `readingKinds`；运行时输出必须完整满足它。显式的
+      // 相等断言同时钉住空报表里这一段的值。
       const report = await service.getActionReport();
-      expect(Object.keys(report).filter((k) => !reportProps.includes(k))).toEqual(['readingKinds']);
+      noExtra(report, 'schemas/v3/audit-action-report.schema.json');
       expect(report.readingKinds).toEqual({ receipt: 0, current_state: 0, not_recorded: 0 });
     });
 
