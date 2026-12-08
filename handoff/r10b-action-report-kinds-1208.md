@@ -37,6 +37,14 @@
 - Shape check against the contract's `e60d10e` v3 schema (ajv one-off, nothing written): a report carrying `readingKinds` validates; a report missing it, or one with a fourth bucket key, is rejected.
 - `KEELBASE_JAVA_REPO=D:/Rain6fish/KeelBase4J npm run check:all` after the commit → **35/36**, 43.2 s: only `check:semantic-single-source` red (the contract pointer must advance in the same batch, see above); `check:contract-matrix` green (its earlier red during the dirty-tree run did not recur).
 
+## Integration (2026-12-08)
+
+- Branch `claude/r10b-integration-1208`, based on `bc613b96`; merge `760d5fc3` brings `2bc8c553` and `1647ce72`.
+- Pin commit `dda0e4f7`: `specs/protocol` `6b1059d…` (v1.25.0) → `e60d10e…` (`v1.25.0-2-ge60d10e`). PC-2 now reads `schemas/v3/audit-action-report.schema.json` with no allowance.
+- Gate fix `b0f420a3`: `check-contract-release-gate` identifies a parked capability by its declared fields, not its path. The v3 Action Report now carries `readingKinds`, so C3/C5 no longer claim the parked audit-membership capability; 7/7 gate tests pass.
+- Readings: full unit suite **459 suites passed / 1 skipped, 4410 tests passed / 3 skipped**; `check:all` **34/36** (64.0 s). Reds: `check:contract-release-gate` **C1 only** (the pin is on no remote ref — the contract branch is local-only) and `check:java-vectors` (the Java snapshot lacks `v3/audit-action-report.schema.json` and its sample).
+- Push order: push the contract branch carrying `e60d10e` (or tag and push `v1.26.0`) first; sync `KeelBase4J/conformance/vectors`; then push this branch. CI cannot check out the pin until it is on the contract remote.
+
 ---
 
 # R-10b：Action Report 带上显式读数种类桶（2026-12-08）
@@ -77,3 +85,11 @@
 - 全量单测：`npm test` → **459 套通过 / 1 跳过**（需活 PG 的那套）；**4410 例通过 / 3 跳过**，退出码 0，34.4 秒。
 - 按契约 `e60d10e` 的 v3 schema 验证形状（ajv 一次性，不写文件）：带 `readingKinds` 的报表通过；缺该字段、或桶里多出第四个键的，被拒。
 - `KEELBASE_JAVA_REPO=D:/Rain6fish/KeelBase4J npm run check:all`（提交后）→ **35/36**，43.2 秒：只有 `check:semantic-single-source` 红（契约指针须同批前进，见上）；`check:contract-matrix` 绿（脏树那次的瞬时红未复现）。
+
+## 集成（2026-12-08）
+
+- 分支 `claude/r10b-integration-1208`，基于 `bc613b96`；合并提交 `760d5fc3` 并入 `2bc8c553` 与 `1647ce72`。
+- pin 提交 `dda0e4f7`：`specs/protocol` `6b1059d…`（v1.25.0）→ `e60d10e…`（`v1.25.0-2-ge60d10e`）。PC-2 改读 `schemas/v3/audit-action-report.schema.json`，不再放行。
+- 闸修复 `b0f420a3`：`check-contract-release-gate` 按 schema **声明的字段**识别暂缓能力，不再只看路径。v3 Action Report 现在承载 `readingKinds`，故 C3/C5 不再声称暂缓的 audit-membership 能力；闸的 7/7 用例通过。
+- 读数：全量单测 **459 套通过 / 1 跳过，4410 例通过 / 3 跳过**；`check:all` **34/36**（64.0 秒）。红的两项：`check:contract-release-gate` **只剩 C1**（pin 不在任何远端 ref 上 —— 契约分支仍只在本地）与 `check:java-vectors`（Java 快照缺 `v3/audit-action-report.schema.json` 及其样例）。
+- 推送顺序：先把承载 `e60d10e` 的契约分支推上远端（或打 `v1.26.0` tag 并推送），再同步 `KeelBase4J/conformance/vectors`，最后推本分支。pin 未到契约远端之前，CI 无法检出它。
