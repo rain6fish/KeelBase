@@ -33,6 +33,7 @@ import { revokeWindow } from '../../governance-core/revoke-staleness';
 import { REVOKE_STATUS, type RevokeStatus } from '../../governance-core/revoke-status';
 import {
   parseReleaseReadings,
+  releaseReadingBucket,
   type ReleaseReading,
 } from '../../governance-core/release-readings';
 import type {
@@ -94,6 +95,31 @@ export interface ActionReport {
     refused: number; // 到了裁决并被拒（治理 / 越权 / R5 之外的拒绝，`outcome=refused`）
     errors: number; // 全部 error
     effects: number; // 可撤销副作用记录数
+  };
+  /**
+   * R-10b: the reading kinds behind the release decisions in this aggregate, counted by the newest
+   * copied reading — the same value the six-answer export prints. `receipt` and `current_state` are
+   * the two declared kinds; `not_recorded` covers a copied reading whose kind was not declared and
+   * R-6b's «the target answered, but this ask left no row». A release with **no** reading at all
+   * enters none of the buckets, and so does a row whose column cannot be read: the report does not
+   * guess a kind. Only `claim_release` rows are counted — other actions carry no release reading.
+   *
+   * <p>The section is derived from the same scoped rows as `summary` and is a **count, not an
+   * index**: individual readings stay in the signed evidence package. It is not part of the
+   * evidence-package canonical, so adding it changes no signature bytes.
+   *
+   * R-10b：本聚合中释放决定背后的读数种类，按最新拷贝读数计数 —— 与六问导出印出的是同一个值。
+   * `receipt` 与 `current_state` 是两个已声明种类；`not_recorded` 覆盖有读数但未声明种类的情形，
+   * 以及 R-6b 的「目标答了、但这一次没留下读数行」。完全没有任何读数的释放不进任何桶，读不出的
+   * 列同样不计入：报表不猜种类。只数 `claim_release` 行 —— 其它动作没有释放读数。
+   *
+   * <p>本段与 `summary` 出自同一批按范围收窄的行，和 `summary` 一样是**计数而非索引**：单次读数留在
+   * 入签证据包里。它不在证据包 canonical 内，故增加它不改变任何签名字节。
+   */
+  readingKinds: {
+    receipt: number;
+    current_state: number;
+    not_recorded: number;
   };
   byAction: Array<{ action: string; count: number }>;
   /** B3 时间趋势：按 UTC 日聚合执行/批准/拒绝/阻断/被治理拒绝/错误（升序），合规报告可看趋势 */
@@ -593,6 +619,10 @@ export class AuditEvidenceService {
         id: true, action: true, detail: true, isError: true, errorMessage: true, authorization: true,
         businessEvent: true, evidence: true, agentId: true, createdAt: true,
         outcome: true, tool: true,
+        // R-10b: the aggregate reading-kind buckets read this off-chain column as data, exactly as
+        // the six-answer export and the evidence packages do. It is not `detail` prose.
+        // R-10b：读数种类聚合桶按数据读这条链外列，与六问导出和证据包一样 —— 不解析 `detail` 散文。
+        releaseLookups: true,
       },
     });
 
@@ -602,6 +632,12 @@ export class AuditEvidenceService {
     let blocked = 0;
     let refused = 0;
     let errors = 0;
+    // R-10b: the explicit aggregate buckets. Each release decision falls in at most one bucket; the
+    // classifier is the single source shared with the per-row surfaces, so the count cannot disagree
+    // with what the export says about the same row.
+    // R-10b：显式聚合桶。每个释放决定至多落进一个桶；分类器与逐行读面共用同一处来源，故计数不会与
+    // 导出对同一行的说法相左。
+    const readingKinds = { receipt: 0, current_state: 0, not_recorded: 0 };
     const byAction = new Map<string, number>();
     for (const l of logs) {
       byAction.set(l.action, (byAction.get(l.action) ?? 0) + 1);
@@ -629,6 +665,15 @@ export class AuditEvidenceService {
       } else if (l.action === 'tool_confirmation') {
         if (outcome === 'approved') { approved++; }
         else if (outcome === 'declined') { rejected++; }
+      }
+      // A release decision's reading kind is read from the off-chain column. A refusal carries no
+      // column, a manual release with no reading copies none, and an unreadable column claims no
+      // kind — all three land in no bucket, which is the honest answer rather than a guessed one.
+      // 释放决定的读数种类读自链外列。拒绝行没有该列，没有读数的人工释放不拷贝任何东西，读不出的
+      // 列也不声称种类 —— 三者都不进任何桶，这是如实作答，而不是猜一个。
+      if (l.action === 'claim_release' && l.releaseLookups) {
+        const bucket = releaseReadingBucket(parseReleaseReadings(l.releaseLookups));
+        if (bucket) { readingKinds[bucket]++; }
       }
     }
     // B3 时间趋势：按 UTC 日聚 5 段（与 getAllStats 共享 _byDayAggregation，避免重复聚合逻辑）
@@ -674,6 +719,7 @@ export class AuditEvidenceService {
     const result = {
       period: { since: options.since ? options.since.toISOString() : null, to: new Date().toISOString() },
       summary: { executed, approved, rejected, blocked, refused, errors, effects },
+      readingKinds,
       byAction: Array.from(byAction.entries())
         .map(([action, count]) => ({ action, count }))
         .sort((a, b) => b.count - a.count),

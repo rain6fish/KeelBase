@@ -214,6 +214,15 @@ export interface ActionReport {
     errors: number
     effects: number
   }
+  /**
+   * R-10b: the reading kinds behind the release decisions in this aggregate, counted by the newest
+   * copied reading. `not_recorded` includes R-6b's «the target answered, but this ask left no row»;
+   * a release with no reading enters none of the buckets.
+   *
+   * R-10b：本聚合中释放决定背后的读数种类，按最新拷贝读数计数。`not_recorded` 含 R-6b 的
+   * 「目标答了、但这一次没留下读数行」；没有读数的释放不进任何桶。
+   */
+  readingKinds: { receipt: number; current_state: number; not_recorded: number }
   byAction: Array<{ action: string; count: number }>
   /** B3 时间趋势：按日聚合执行/批准/拒绝/阻断/被拒/错误（升序） */
   byDay: AuditByDayBucket[]
