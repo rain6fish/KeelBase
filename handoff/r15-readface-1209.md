@@ -74,6 +74,9 @@ Affected e2e suite (`NODE_ENV=test npx jest --config test/jest-e2e.json
 test/audit-reader-scope.e2e-spec.ts --runInBand`) — **20/20, 85.8 s**. This is the suite whose
 field whitelist gained `reading`; the logged 403/404 lines are the negative-path assertions.
 
+Full e2e (`npm run test:e2e`, four shards) — **50 suites / 486 tests, all passed**, exit 0
+(13/129 + 13/86 + 12/211 + 12/60).
+
 `npm run check:all` (repo root — note the script lives at the root, not under `Server-NestJS`):
 **33/36, 224.1 s**. The three reds are pre-existing and environmental:
 
@@ -110,8 +113,9 @@ Conflict row (frozen warrant supports retry, the ledger does not):
 
 ## Not done / limits
 
-- The full four-shard e2e suite was not run; only the affected `audit-reader-scope` suite was
-  executed (20/20). Run `npm run test:e2e` before merging.
+- The full four-shard e2e suite passed after this hand-off was first written (50/486). Unit,
+  affected e2e and full e2e are all green; nothing in this change remains unverified in this
+  worktree.
 - The frozen statement is only reachable under `decisionState: 'all'` (default in-flight rows are
   not releases). The console needs no change to read it, but showing it is a future UI decision.
 - `write_claim_id` is now written on `claim_release` rows; older release rows remain unlinked and
@@ -187,6 +191,9 @@ Conflict row (frozen warrant supports retry, the ledger does not):
 test/audit-reader-scope.e2e-spec.ts --runInBand`）—— **20/20，85.8 秒**。正是字段白名单新增
 `reading` 的那一套；日志里的 403/404 是负路径断言。
 
+全量 e2e（`npm run test:e2e`，四片）—— **50 套 / 486 例全过**，退出码 0
+（13/129 + 13/86 + 12/211 + 12/60）。
+
 `npm run check:all`（在**仓库根**跑 —— 该脚本在根，不在 `Server-NestJS` 下）：
 **33/36，224.1 秒**。三个红均为既有环境项：
 
@@ -222,8 +229,8 @@ test/audit-reader-scope.e2e-spec.ts --runInBand`）—— **20/20，85.8 秒**�
 
 ## 未做项 / 限制
 
-- 未跑四片全量 e2e；只跑了受影响的 `audit-reader-scope` 套件（20/20）。合并前请跑
-  `npm run test:e2e`。
+- 四片全量 e2e 已在交接件初稿之后跑完并通过（50/486）。单测、受影响 e2e 与全量 e2e 均绿；
+  本次改动在本 worktree 内已无未验证项。
 - 冻结陈述只在 `decisionState: 'all'` 下取得到（默认在途行不是释放）。控制台无需改动即可读，
   但把它展示出来是后续 UI 决定。
 - `write_claim_id` 现在写入 `claim_release` 行；更早的释放行保持不链，按设计读 `not_recorded` ——
