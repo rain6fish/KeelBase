@@ -117,10 +117,17 @@ export class AiAuditLog {
    * existed, and rows that never had a claim (denied / pending / read-only), stay unlinked — no
    * guessing by tool name plus time. Off-chain annotation column — **not part of the hash payload**.
    *
+   * R-15 also writes this edge on a `claim_release` decision row (the row is *about* the claim, not
+   * *triggered* by it), so the claims read face can find the decision's frozen statement without
+   * parsing `detail`. A row without the edge reads «not recorded» on that surface — never a guess.
+   *
    * AW-11：本行触发的那条占位行，使读者能从最权威的行类型**正向**走 —— 审计 → 占位 → 副作用 / 确认 ——
    * 而不只是反着走。与占位行的 `audit_row_id` 在**同一事务**写入（见 `WriteClaimStore.attachAuditRow`），
    * 且只在执行成功时写。`null` 是**如实**状态：本列之前写下的行，以及从来没有占位行的行
    * （拒绝 / 待批 / 只读），都保持不链 —— 不按工具名加时间猜。链外注解列 —— **不入 hash payload**。
+   *
+   * R-15 起 `claim_release` 决定行也写入这条边（那行是**关于**该占位，而不是**由它触发**），故 claims
+   * 读面无需解析 `detail` 就能找到决定的冻结陈述。没有边的行在那张面上读「未记录」—— 绝不猜。
    */
   @Column({ type: 'integer', nullable: true, name: 'write_claim_id' })
   writeClaimId?: number | null;

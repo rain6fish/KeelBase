@@ -728,6 +728,11 @@ export class WriteClaimDecisionService {
       // F-85b: the readings as data, off-chain — the prose says how many, this says which.
       // F-85b：读数以数据形式落库、且在链外 —— 散文说几次，这里说哪几次。
       ...(evidence ? { releaseLookups: evidence.releaseLookups } : {}),
+      // R-15: the stored edge back to the hold, so the claims read face can state the frozen
+      // statement without parsing `detail` or pairing by tool name plus time. Off-chain column.
+      // R-15：回到占位的已存储边，故 claims 读面无需解析 `detail`、也无需按工具名加时间配对就能陈述
+      // 冻结的保证。链外列。
+      writeClaimId: claim.id,
       source: 'claim_release',
     });
     return audit.id;

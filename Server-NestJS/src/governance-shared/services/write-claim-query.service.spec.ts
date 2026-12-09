@@ -11,6 +11,8 @@ import {
   AiWriteClaimOwnership,
   WRITE_CLAIM_OWNERSHIP_KIND,
 } from '../entities/ai-write-claim-ownership.entity';
+import { AiAuditLog } from '../entities/ai-audit-log.entity';
+import { deriveReadingWarrant } from '../../governance-core/reading-warrant';
 import { UserRole } from '../../common/entities/user.entity';
 import { WriteClaimQueryService } from './write-claim-query.service';
 
@@ -34,6 +36,8 @@ describe('AW-16 在途 claim 只读查询面', () => {
   /** R-14: the append-only participant events — ownership is derived from these, not stored twice. */
   // R-14：只追加的参与者事件 —— 归属从这里推出，不另存一份。
   const ownership = () => ds.getRepository(AiWriteClaimOwnership);
+  /** R-15: the release decision rows that carry the frozen reading statement. / R-15：携带冻结陈述的释放决定行。 */
+  const audit = () => ds.getRepository(AiAuditLog);
 
   /**
    * AW-17: a stand-in for the B-path probe. It answers only the one question the read side asks —
@@ -67,6 +71,7 @@ describe('AW-16 在途 claim 只读查询面', () => {
       repo(),
       lookups(),
       ownership(),
+      audit(),
       { get: (k: string) => (k === 'REVOKE_STALE_MINUTES' ? thresholdMinutes : config[k]) } as never,
       orgService as never,
       probe as never,
@@ -91,7 +96,7 @@ describe('AW-16 在途 claim 只读查询面', () => {
     ds = new DataSource({
       type: 'better-sqlite3',
       database: ':memory:',
-      entities: [AiWriteClaim, TargetStatusLookupRow, AiWriteClaimOwnership],
+      entities: [AiWriteClaim, TargetStatusLookupRow, AiWriteClaimOwnership, AiAuditLog],
       synchronize: true,
     });
     await ds.initialize();
@@ -149,6 +154,7 @@ describe('AW-16 在途 claim 只读查询面', () => {
         'readingStale',
         'readingStaleSince',
         'reconcilable',
+        'reading',
         'relation',
         'restriction',
         'runId',
@@ -415,6 +421,25 @@ describe('AW-16 在途 claim 只读查询面', () => {
       'closed_unknown',
       'open',
     ]);
+  });
+
+  /**
+   * R-15 makes the `all` reading's documented promise observable: history includes a hold the
+   * execution path closed (`released`), which is the only row a frozen reading statement can live on.
+   * A `settled` claim is not a hold any more, so it stays out.
+   *
+   * R-15 让 `all` 文档里那句话变得可观察：历史包含被执行路径关闭的占位（`released`）—— 冻结的读数陈述
+   * 只可能落在那样的行上。`settled` 占位已不是待办，故不列入。
+   */
+  it('F-64 / R-15：all 含已释放占位（冻结陈述只在那里），仍排除已落定', async () => {
+    await claim({ idempotencyKey: 'history-released', status: WRITE_CLAIM_STATUS.RELEASED });
+    await claim({ idempotencyKey: 'history-settled', status: WRITE_CLAIM_STATUS.SETTLED });
+
+    const all = await service.list({ decisionState: 'all' });
+    expect(all.items.map((r) => r.status)).toEqual([WRITE_CLAIM_STATUS.RELEASED]);
+    // The default in-flight view is unchanged: neither row is in it.
+    const inFlight = await service.list({});
+    expect(inFlight.total).toBe(0);
   });
 
   describe('AW-17：目标状态查询的读数（没问过 ≠ 问了没答 ≠ 执行过）', () => {
@@ -1030,6 +1055,152 @@ describe('AW-16 在途 claim 只读查询面', () => {
         (await service.ownershipFor(other.id, { userId: 7, role: UserRole.ADMIN }))?.events,
       ).toHaveLength(1);
       expect(await service.ownershipFor(9999, { userId: 1, role: UserRole.ADMIN })).toBeNull();
+    });
+  });
+
+  /**
+   * R-15: the read face must **state** the deciding reading's frozen warrant and scope beside the
+   * runtime permission, not leave them enforced and unstated. Three cases decide the shape:
+   *
+   * 1. a frozen statement is read verbatim from `releaseLookups` and agrees with `retryAllowed`;
+   * 2. no frozen statement (pre-R-15 row, never released, or a decision from an earlier attempt)
+   *    reads `not_recorded` — never a re-derived verdict;
+   * 3. the two disagree, and the disagreement is named rather than smoothed over.
+   *
+   * R-15：读面必须把决定读数的冻结保证与范围**陈述**在运行时许可旁边，而不是执行了却不说明。
+   * 三种情形决定了形状：
+   *
+   * 1. 冻结陈述按 `releaseLookups` 原样读出，且与 `retryAllowed` 一致；
+   * 2. 没有冻结陈述（R-15 之前的行、从未释放、或来自更早一次尝试的决定）读 `not_recorded` ——
+   *    绝不重推一个判决；
+   * 3. 两者不一致，且不一致被点名，而不是抹平。
+   */
+  describe('R-15 冻结的读数陈述与 retryAllowed 并排', () => {
+    /** A receipt-backed `not_executed` releases and opens the key — its `retry` verdict is true. */
+    // 收据支持的 not_executed 会释放并开键 —— retry 判决为 true。
+    const retryWarrant = () =>
+      deriveReadingWarrant({ conclusion: 'not_executed', basis: 'receipt', dedup: null });
+
+    const applicability = {
+      target: {
+        toolName: 'create_followup',
+        destination: 'local',
+        subjectUserId: '7',
+        askedPath: '/actions/k',
+      },
+      window: {
+        attemptStartedAt: minutesAgo(90).toISOString(),
+        observedAt: minutesAgo(60).toISOString(),
+      },
+      purpose: 'resolve-outcome' as const,
+    };
+
+    const releaseRow = (claimId: number, payload: Record<string, unknown>) =>
+      audit().save(
+        audit().create({
+          userId: 'admin-1',
+          action: 'claim_release',
+          writeClaimId: claimId,
+          releaseLookups: JSON.stringify(payload),
+        }),
+      );
+
+    it('有冻结陈述：warrant / applicability / resolvedAt 原样读出，且与 retryAllowed 一致', async () => {
+      const c = await claim({
+        idempotencyKey: 'r15-frozen',
+        status: WRITE_CLAIM_STATUS.RELEASED,
+        decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
+        claimedAt: minutesAgo(90),
+      });
+      const warrant = retryWarrant();
+      const resolvedAt = new Date().toISOString();
+      await releaseRow(c.id, {
+        count: 1,
+        askable: true,
+        warrant,
+        applicability,
+        resolvedAt,
+        items: [],
+      });
+
+      const row = (await service.list({ decisionState: 'all' })).items.find((r) => r.id === c.id)!;
+
+      // The runtime permission is unchanged …
+      expect(row.restriction).toEqual({ keyOccupied: false, retryAllowed: true });
+      // … and the evidence beside it is the frozen one, not a re-derivation.
+      expect(row.reading).toEqual({
+        state: 'recorded',
+        warrant,
+        applicability,
+        resolvedAt,
+        retryAgreement: 'agree',
+      });
+    });
+
+    it('无冻结陈述：历史行（R-15 之前）读 not_recorded，绝不现查重算', async () => {
+      const c = await claim({
+        idempotencyKey: 'r15-legacy',
+        status: WRITE_CLAIM_STATUS.RELEASED,
+        decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
+        claimedAt: minutesAgo(90),
+      });
+      // A release row from before R-15: it carries evidence, but no frozen statement.
+      await releaseRow(c.id, { count: 1, askable: true, items: [] });
+
+      const row = (await service.list({ decisionState: 'all' })).items.find((r) => r.id === c.id)!;
+
+      expect(row.reading).toEqual({
+        state: 'not_recorded',
+        warrant: null,
+        applicability: null,
+        resolvedAt: null,
+        retryAgreement: 'not_recorded',
+      });
+    });
+
+    it('无冻结陈述：来自更早一次尝试的决定不挂到当前尝试上', async () => {
+      const c = await claim({ idempotencyKey: 'r15-earlier', claimedAt: new Date() });
+      // The old decision predates the re-claim, so it answers about the previous attempt only.
+      const old = await releaseRow(c.id, {
+        count: 1,
+        askable: true,
+        warrant: retryWarrant(),
+        applicability,
+        resolvedAt: new Date(Date.now() - 90 * 60_000).toISOString(),
+        items: [],
+      });
+      await audit().update(old.id, { createdAt: minutesAgo(120) });
+
+      const row = (await service.list({})).items.find((r) => r.id === c.id)!;
+
+      expect(row.reading.state).toBe('not_recorded');
+      expect(row.reading.retryAgreement).toBe('not_recorded');
+    });
+
+    it('冲突：冻结 warrant 支持重试，而账本不允许 —— 以 conflict 明报，两个读数都不改写', async () => {
+      const c = await claim({
+        idempotencyKey: 'r15-conflict',
+        status: WRITE_CLAIM_STATUS.CLAIMED,
+        decisionState: WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
+        claimedAt: minutesAgo(90),
+      });
+      const warrant = retryWarrant();
+      expect(warrant.uses.retry.supported).toBe(true);
+      await releaseRow(c.id, {
+        count: 1,
+        askable: true,
+        warrant,
+        applicability,
+        resolvedAt: new Date().toISOString(),
+        items: [],
+      });
+
+      const row = (await service.list({})).items.find((r) => r.id === c.id)!;
+
+      expect(row.restriction.retryAllowed).toBe(false);
+      expect(row.reading.state).toBe('recorded');
+      expect(row.reading.warrant).toEqual(warrant);
+      expect(row.reading.retryAgreement).toBe('conflict');
     });
   });
 });

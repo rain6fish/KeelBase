@@ -80,6 +80,7 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
       repo(),
       { find: async () => [] } as never,
       { find: async () => [] } as never,
+      auditRepo(),
       undefined,
     );
   const STALE_AT = () => new Date(Date.now() - 90 * 60_000);
@@ -866,6 +867,7 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
         repo(),
         lookups(),
         { find: async () => [] } as never,
+        auditRepo(),
         undefined,
       );
       const listed = await readFace.list(
@@ -954,6 +956,9 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
 
       const row = await auditRepo().findOneByOrFail({ id: auditRowId });
       expect(row.action).toBe('claim_release');
+      // R-15: the decision row carries the stored edge the claims read face walks.
+      // R-15：决定行带上 claims 读面要走的已存储边。
+      expect(row.writeClaimId).toBe(claim.id);
       expect(row.detail).toContain('origin: target answered not_executed');
       expect(row.detail).toContain('lookup record missing');
       expect(row.detail).toContain('the target was asked, the lookup row was not recorded');
@@ -981,6 +986,10 @@ describe('AW-16 F-63/F-64：释放程序与过期策略', () => {
       const row = await auditRepo().findOneByOrFail({ action: 'claim_release' });
       expect(row.detail).toContain('lookups: none (never queried)');
       expect(row.detail).not.toContain('lookup record missing');
+      // R-15: the edge is written on the manual path too — the read face finds «no frozen
+      // statement» through the row, not through its absence.
+      // R-15：人工路径同样写这条边 —— 读面经由该行读到「无冻结陈述」，而不是靠行不存在来判断。
+      expect(row.writeClaimId).toBe(claim.id);
       // On the manual path zero really is "nobody asked"; the column is unchanged and the three
       // states stay distinguishable (no `recorded` field).
       //

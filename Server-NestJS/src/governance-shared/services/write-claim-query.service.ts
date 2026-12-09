@@ -11,8 +11,14 @@ import {
 } from '../entities/ai-write-claim.entity';
 import { TargetStatusLookupRow } from '../entities/target-status-lookup.entity';
 import { AiWriteClaimOwnership } from '../entities/ai-write-claim-ownership.entity';
+import { AiAuditLog } from '../entities/ai-audit-log.entity';
 import type { ClaimOwnershipView } from './tool-effects.types';
 import { deriveClaimOwnershipView } from './claim-ownership-view';
+import { parseReleaseReadings } from '../../governance-core/release-readings';
+import type {
+  ReadingApplicability,
+  ReadingWarrant,
+} from '../../governance-core/reading-warrant';
 import type {
   TargetStatusConclusion,
   TargetStatusLookupBasisView,
@@ -113,6 +119,22 @@ export class WriteClaimQueryService {
      */
     @InjectRepository(AiWriteClaimOwnership)
     private readonly ownershipRepo: Repository<AiWriteClaimOwnership>,
+    /**
+     * R-15: the audit rows that carry a release decision's frozen reading statement. **Not optional**,
+     * for the same reason as the two above: an absent repository would report every released row as
+     * «no statement recorded», which is a statement about the record rather than about the wiring.
+     *
+     * The edge is `ai_audit_logs.write_claim_id` — the same stored forward edge AW-11 uses. Release
+     * rows are now written with it so this surface can find the decision without parsing `detail`.
+     *
+     * R-15：携带释放决定冻结陈述的审计行。**不是可选的**，理由与上面两个仓储相同：仓储缺席会让每一条
+     * 已释放行都报「未记录陈述」—— 那是关于记录的陈述，而不是关于接线的。
+     *
+     * 边是 `ai_audit_logs.write_claim_id` —— AW-11 所用的同一条已存储正向边。释放行现在写入它，
+     * 于是本面无需解析 `detail` 就能找到那份决定。
+     */
+    @InjectRepository(AiAuditLog)
+    private readonly auditRepo: Repository<AiAuditLog>,
     // Optional like the other staleness readers: a unit test (or a deployment without config) falls
     // back to the Joi default rather than failing construction.
     // 与其余陈旧判定处一样是可选的：单测（或没有配置的部署）回落到 Joi 默认值，而不是构造失败。
@@ -154,9 +176,24 @@ export class WriteClaimQueryService {
     // 与 `listStaleClaims` 同一切点、同一阈值 —— 整块屏只用一把尺子。
     const cut = new Date(Date.now() - thresholdMinutes * 60_000);
 
-    const qb = this.claimsRepo
-      .createQueryBuilder('c')
-      .where('c.status = :status', { status: WRITE_CLAIM_STATUS.CLAIMED });
+    // AW-16 F-64: by default this is the **in-flight** view — a closed hold has been released by a
+    // human and is no longer "in flight", while a queued one still is (it is exactly the stuck part
+    // of the list). `all` is the only reading that also keeps rows the execution path closed.
+    // AW-16 F-64：默认给的是**在途**视图 —— 已关闭的占位由人释放，不再「在途」；待裁的仍在途
+    //（它正是列表里卡住的那一段）。只有 `all` 另含被执行路径关闭过的行。
+    //
+    // R-15: history keeps a target-driven release too. It ends as `released`, and the frozen reading
+    // statement lives only on a row this view can reach; a `settled` claim is not a hold any more
+    // (its effect carries the outcome), so it stays out.
+    // R-15：历史也保留目标驱动的释放 —— 它以 `released` 结束，而冻结的读数陈述只存在于这个视图取得到
+    // 的行上；`settled` 占位已不是待办（结局在副作用行上），故不列入。
+    const decisionState = query.decisionState ?? 'in_flight';
+    const qb = this.claimsRepo.createQueryBuilder('c');
+    if (decisionState === 'all') {
+      qb.where('c.status != :settled', { settled: WRITE_CLAIM_STATUS.SETTLED });
+    } else {
+      qb.where('c.status = :status', { status: WRITE_CLAIM_STATUS.CLAIMED });
+    }
     if (query.userId) qb.andWhere('c.userId = :userId', { userId: query.userId });
     if (query.toolName) qb.andWhere('c.toolName = :toolName', { toolName: query.toolName });
     // Closed on both ends, like the audit window: `since` and `until` describe the period asked for.
@@ -164,21 +201,17 @@ export class WriteClaimQueryService {
     if (query.since) qb.andWhere('c.claimedAt >= :since', { since: query.since });
     if (query.until) qb.andWhere('c.claimedAt <= :until', { until: query.until });
     if (query.staleOnly) qb.andWhere('c.claimedAt < :cut', { cut });
-    // AW-16 F-64: by default this is the **in-flight** view — a closed hold has been released by a
-    // human and is no longer "in flight", while a queued one still is (it is exactly the stuck part
-    // of the list). `all` is the only reading that includes closed rows, for history.
-    // AW-16 F-64：默认给的是**在途**视图 —— 已关闭的占位由人释放，不再「在途」；待裁的仍在途
-    //（它正是列表里卡住的那一段）。只有 `all` 读得到已关闭行，供查历史。
-    const decisionState = query.decisionState ?? 'in_flight';
-    if (decisionState === 'in_flight') {
-      qb.andWhere('c.decisionState IN (:...liveStates)', {
-        liveStates: [
-          WRITE_CLAIM_DECISION_STATE.OPEN,
-          WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
-        ],
-      });
-    } else if (decisionState !== 'all') {
-      qb.andWhere('c.decisionState = :decisionState', { decisionState });
+    if (decisionState !== 'all') {
+      if (decisionState === 'in_flight') {
+        qb.andWhere('c.decisionState IN (:...liveStates)', {
+          liveStates: [
+            WRITE_CLAIM_DECISION_STATE.OPEN,
+            WRITE_CLAIM_DECISION_STATE.AWAITING_DECISION,
+          ],
+        });
+      } else {
+        qb.andWhere('c.decisionState = :decisionState', { decisionState });
+      }
     }
     const scopeFragment = auditScopeSql(scope, 'c');
     if (scopeFragment) qb.andWhere(scopeFragment.sql, scopeFragment.params);
@@ -207,6 +240,11 @@ export class WriteClaimQueryService {
     // R-14：整页一次取回最新参与者事件 —— 归属是日志的读数、不是列，逐行读会在这张已列 500 行的屏上
     // 变成 N+1。
     const owners = await this.latestOwnership(rows.map((c) => c.id));
+    // R-15: the newest release decision per claim — one query for the page, on the stored edge so no
+    // prose is parsed and no row is paired by tool name plus time.
+    // R-15：每个占位最新的一条释放决定 —— 整页一次查询，走已存储的边，故不解析散文、也不按工具名加
+    // 时间配对。
+    const releases = await this.latestReleaseRows(rows.map((c) => c.id));
     const plan = this.reconcilePlan();
     const decisionBoundMinutes = claimDecisionBoundMinutes(
       this.configService?.get<number>('CLAIM_DECISION_BOUND_MINUTES'),
@@ -220,6 +258,7 @@ export class WriteClaimQueryService {
           this.canAsk(c.toolName),
           lookups.get(c.idempotencyKey),
           owners.get(c.id),
+          releases.get(c.id),
           plan,
           decisionBoundMinutes,
         ),
@@ -405,6 +444,7 @@ export class WriteClaimQueryService {
       | { count: number; latest: TargetStatusLookupRow; readings: TargetStatusLookupRow[] }
       | undefined,
     owner: AiWriteClaimOwnership | undefined,
+    release: AiAuditLog | undefined,
     plan: ClaimReconcilePlan,
     decisionBoundMinutes: number,
   ): InFlightClaimRow {
@@ -534,6 +574,12 @@ export class WriteClaimQueryService {
         keyOccupied: c.status === WRITE_CLAIM_STATUS.CLAIMED,
         retryAllowed: c.status === WRITE_CLAIM_STATUS.RELEASED,
       },
+      // R-15: the deciding reading's frozen statement, beside the runtime restriction — what the
+      // evidence supports next to what the ledger permits. `retryAgreement` is the one place the two
+      // are compared; absence of a frozen statement reads `not_recorded`, never a re-derived verdict.
+      // R-15：决定所依据那条读数的冻结陈述，与运行时的限制并排 —— 证据支持什么，紧挨着账本允许什么。
+      // `retryAgreement` 是两者唯一的比较处；没有冻结陈述时读 `not_recorded`，绝不重推一个判决。
+      reading: this.projectReading(c, release),
       // Investigation and redo are two authorisations on the relation, not two endpoints read side by
       // side: a reader can see that the relation can be investigated while the same call still may not
       // run again. `redo` follows the restriction — ownership never moves it.
@@ -608,6 +654,89 @@ export class WriteClaimQueryService {
       if (!owners.has(row.claimId)) owners.set(row.claimId, row);
     }
     return owners;
+  }
+
+  /**
+   * R-15: the newest release decision per claim, in one round trip. `DESC` + first-wins is the shape
+   * the other page-level lookups use. Only rows that carry the off-chain evidence column qualify: a
+   * refusal row is a release act's other ending, not a statement about a deciding reading.
+   *
+   * The edge is `write_claim_id`, written with every release row. Rows written before it existed have
+   * no edge and therefore no statement — the read face says `not_recorded` rather than guessing by
+   * tool name and time.
+   *
+   * R-15：每个占位最新的一条释放决定，一次往返取回。`DESC` + 先到者胜与其余整页取数同形。只有携带
+   * 链外证据列的行才算 —— 拒绝行是同一次动作的另一个结局，不是关于决定读数的陈述。
+   *
+   * 边是 `write_claim_id`，每条释放行都写入。在它存在之前写下的行没有边，因而没有陈述 —— 读面报
+   * `not_recorded`，绝不按工具名加时间猜。
+   */
+  private async latestReleaseRows(claimIds: number[]): Promise<Map<number, AiAuditLog>> {
+    const releases = new Map<number, AiAuditLog>();
+    const unique = [...new Set(claimIds)];
+    if (unique.length === 0) return releases;
+    const rows = await this.auditRepo.find({
+      where: { writeClaimId: In(unique), action: 'claim_release' },
+      order: { id: 'DESC' },
+      select: { id: true, writeClaimId: true, releaseLookups: true, createdAt: true },
+    });
+    for (const row of rows) {
+      if (row.writeClaimId == null || !row.releaseLookups) continue;
+      if (!releases.has(row.writeClaimId)) releases.set(row.writeClaimId, row);
+    }
+    return releases;
+  }
+
+  /**
+   * R-15: the frozen statement, read as data. Two independent statements travel:
+   *
+   * - **warrant** — what the deciding reading supports, per use;
+   * - **applicability** — the target, attempt and purpose it holds under.
+   *
+   * `retryAgreement` compares the warrant's `retry` verdict with the runtime `retryAllowed`. They are
+   * not supposed to disagree, so a disagreement is surfaced as `conflict` instead of being smoothed
+   * over; no frozen statement reads `not_recorded` and is never compared.
+   *
+   * A release decision from an **earlier** attempt is not this attempt's statement: a re-claim resets
+   * `claimedAt` and reuses the row, so only a decision written at or after that instant is attached.
+   *
+   * R-15：冻结陈述按数据读出。两份独立的陈述同行：
+   *
+   * - **warrant** —— 决定读数逐用途支持什么；
+   * - **applicability** —— 它成立在哪个目标、哪次尝试与哪个目的之下。
+   *
+   * `retryAgreement` 把 warrant 的 `retry` 判决与运行时 `retryAllowed` 作比较。两者本不应不一致，
+   * 故不一致以 `conflict` 明报，而不是抹平；没有冻结陈述时读 `not_recorded`，绝不参与比较。
+   *
+   * 来自**更早一次尝试**的释放决定不是本次的陈述：重占位会重置 `claimedAt` 并复用同一行，故只有
+   * 在该时刻及之后写下的决定才挂得上。
+   */
+  private projectReading(
+    claim: AiWriteClaim,
+    release: AiAuditLog | undefined,
+  ): ClaimReadingStatementView {
+    const retryAllowed = claim.status === WRITE_CLAIM_STATUS.RELEASED;
+    const parsed =
+      release && release.createdAt.getTime() >= claim.claimedAt.getTime()
+        ? parseReleaseReadings(release.releaseLookups)
+        : null;
+    const warrant = parsed?.warrant ?? null;
+    if (!warrant) {
+      return {
+        state: 'not_recorded',
+        warrant: null,
+        applicability: null,
+        resolvedAt: null,
+        retryAgreement: 'not_recorded',
+      };
+    }
+    return {
+      state: 'recorded',
+      warrant,
+      applicability: parsed?.applicability ?? null,
+      resolvedAt: parsed?.resolvedAt ?? null,
+      retryAgreement: warrant.uses.retry.supported === retryAllowed ? 'agree' : 'conflict',
+    };
   }
 
   private projectOwnershipEvent(e: AiWriteClaimOwnership): ClaimOwnershipEventView {
@@ -794,6 +923,32 @@ export interface InFlightClaimRow {
    */
   restriction: { keyOccupied: boolean; retryAllowed: boolean };
   /**
+   * R-15: the deciding reading's frozen statement, stated beside the restriction instead of being
+   * enforced and left unstated. `warrant` is what the reading supports per use, `applicability` is
+   * the target / attempt / purpose it holds under, and `resolvedAt` says when its destination was
+   * resolved. All three are read from the decision's frozen `releaseLookups` copy — never re-derived
+   * at read time, because a tool re-pointed since then would answer differently.
+   *
+   * `state` is the honest marker: `not_recorded` covers rows written before R-15, holds that were
+   * never released, and releases whose decision had no deciding reading (the manual path). It is
+   * not a blank to be filled — a reader must not read it as "supported".
+   *
+   * `retryAgreement` is the side-by-side comparison the warranty exists for: the warrant's `retry`
+   * verdict against `restriction.retryAllowed`. `conflict` is surfaced, never smoothed over;
+   * `not_recorded` means there was no frozen statement to compare.
+   *
+   * R-15：决定读数的冻结陈述，与限制并排陈述，而不是执行了却不说明。`warrant` 是读数逐用途支持
+   * 什么，`applicability` 是它成立在哪个目标 / 尝试 / 目的之下，`resolvedAt` 说目的地何时解析。
+   * 三者均读自决定冻结的 `releaseLookups` 拷贝 —— 绝不读时重推，因为此后被改指的工具会另答。
+   *
+   * `state` 是如实标记：`not_recorded` 覆盖 R-15 之前的行、从未释放过的占位，以及没有决定读数的
+   * 释放（人工路径）。它不是待填的空白 —— 读者不得把它读成「支持」。
+   *
+   * `retryAgreement` 正是保证存在的并排比较：warrant 的 `retry` 判决对 `restriction.retryAllowed`。
+   * `conflict` 明报，绝不抹平；`not_recorded` 表示没有冻结陈述可比。
+   */
+  reading: ClaimReadingStatementView;
+  /**
    * R-14: the relation's two authorisations, stated as one pair. Investigation is possible while the
    * relation is on this list; a redo is governed by the restriction (only a `released` row opens it),
    * and ownership never grants one.
@@ -811,6 +966,45 @@ export interface InFlightClaimRow {
    * 空缺不等于责任缺席：已释放的占位仍点名其持有者，直到对方放下。
    */
   ownership: ClaimOwnershipView;
+}
+
+/**
+ * R-15: the deciding reading's frozen statement as read back, with the one comparison that matters
+ * beside the runtime permission.
+ *
+ * `state` is not a style choice: R-15 is the first round that froze `warrant` / `applicability` /
+ * `resolvedAt`, so earlier rows, never-released holds and manual releases genuinely carry no
+ * statement. The read face says so in a field instead of letting a consumer mistake silence for
+ * support.
+ *
+ * R-15：决定读数的冻结陈述读形，旁边是那条真正要紧的比较。
+ *
+ * `state` 不是措辞选择：R-15 是首次冻结 `warrant` / `applicability` / `resolvedAt` 的一轮，故更早的
+ * 行、从未释放的占位与人工释放确实没有陈述。读面用字段说出来，而不是让消费方把沉默读成支持。
+ */
+export interface ClaimReadingStatementView {
+  /**
+   * `recorded` when the frozen copy carried a warrant; `not_recorded` for pre-R-15 rows, holds that
+   * were never released, and releases decided without a reading.
+   *
+   * 冻结拷贝带 warrant 时为 `recorded`；R-15 之前的行、从未释放的占位、以及没有读数就做出的释放为
+   * `not_recorded`。
+   */
+  state: 'recorded' | 'not_recorded';
+  /** What the deciding reading supports, per use; `null` when not recorded. / 决定读数逐用途支持什么；未记录为 null。 */
+  warrant: ReadingWarrant | null;
+  /** The target / attempt / purpose the reading holds under; `null` when not recorded. / 读数成立的目标 / 尝试 / 目的；未记录为 null。 */
+  applicability: ReadingApplicability | null;
+  /** When the frozen destination was resolved (ISO 8601); `null` when not recorded. / 冻结目的地解析时刻；未记录为 null。 */
+  resolvedAt: string | null;
+  /**
+   * The frozen `retry` verdict against `restriction.retryAllowed`. `conflict` means the two
+   * disagree — a fact about the record, not a verdict this surface gets to resolve.
+   *
+   * 冻结的 `retry` 判决对 `restriction.retryAllowed`。`conflict` 表示两者不一致 —— 这是关于记录的
+   * 事实，不是本面有权裁决的事。
+   */
+  retryAgreement: 'agree' | 'conflict' | 'not_recorded';
 }
 
 /** One recorded attempt to ask the target whether a write happened (AW-17). / 一次目标状态查询的读数。 */

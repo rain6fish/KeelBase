@@ -71,6 +71,15 @@ export interface AuditEntry {
   toolArgs?: string;
   /** F-85b: the release decision's query evidence (JSON, off-chain). / F-85b：释放决定的查询证据（JSON，链外列）。 */
   releaseLookups?: string;
+  /**
+   * AW-11: the write claim this row is about, as a stored edge (off-chain). Tool-call rows carry it
+   * through `WriteClaimStore.attachAuditRow`; since R-15 a `claim_release` decision row carries it
+   * too, so the claims read face can find the frozen statement without parsing `detail`.
+   *
+   * AW-11：本行所属的写占位行，作为一条已存储的边（链外）。工具调用行经 `WriteClaimStore.attachAuditRow`
+   * 写入；自 R-15 起 `claim_release` 决定行也写入它，故 claims 读面无需解析 `detail` 即可找到冻结陈述。
+   */
+  writeClaimId?: number;
 }
 
 
@@ -196,6 +205,10 @@ export class AuditService {
       // P0-19：与上面两列同一立场 —— 去的是**行**，不进 payload。
       toolArgs: entry.toolArgs,
       releaseLookups: entry.releaseLookups,
+      // R-15: the stored edge from a release decision back to its claim — off-chain, like the two
+      // columns above; putting it in the payload would fork the chain.
+      // R-15：从释放决定回到其占位的已存储边 —— 链外，与上面两列同一立场；入链会把链劈叉。
+      writeClaimId: entry.writeClaimId,
       payloadVersion: 2,
     };
 

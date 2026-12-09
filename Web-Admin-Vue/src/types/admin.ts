@@ -511,6 +511,8 @@ export interface InFlightClaim {
   relation?: ClaimRelation
   /** R-14: the occupied key and whether the same call may run again. / R-14：被占的键，以及同一调用能否再跑。 */
   restriction?: ClaimRestriction
+  /** R-15: the frozen warranty and scope, beside `restriction.retryAllowed`. / R-15：冻结的保证与范围，紧挨 `restriction.retryAllowed`。 */
+  reading?: ClaimReadingStatement
   /** R-14: who is accountable now — `held: false` is an explicit reading, not a missing value. / R-14：此刻谁负责；`held:false` 是明确读数，不是缺值。 */
   ownership?: ClaimOwnership
   /** R-14: investigation and redo stated as one pair; ownership never grants a redo. / R-14：调查与重做成对陈述；归属从不授予重做。 */
@@ -542,6 +544,49 @@ export interface ClaimOwnership {
   ownerUsername: string | null
   since: string | null
   authority: 'investigate' | null
+}
+
+/**
+ * R-15: the deciding reading's frozen statement, stated beside `retryAllowed` rather than left
+ * enforced and unstated. `state: 'not_recorded'` is a real reading — pre-R-15 rows, holds never
+ * released, and releases decided without a reading — and must not be read as «supported».
+ *
+ * R-15：决定读数的冻结陈述，陈述在 `retryAllowed` 旁边，而不是执行了却不说明。`state:
+ * 'not_recorded'` 是一个真实读数 —— R-15 之前的行、从未释放的占位、以及没有读数就做出的释放 ——
+ * 不得被读成「支持」。
+ */
+export interface ClaimReadingStatement {
+  state: 'recorded' | 'not_recorded'
+  warrant: ClaimReadingWarrant | null
+  applicability: ClaimReadingApplicability | null
+  resolvedAt: string | null
+  /** The frozen `retry` verdict against `retryAllowed`; `not_recorded` = nothing to compare. / 冻结 `retry` 判决对 `retryAllowed`；未记录 = 无可比较。 */
+  retryAgreement: 'agree' | 'conflict' | 'not_recorded'
+}
+
+/** R-15: one use's verdict, from the closed vocabulary. / R-15：单个用途的判决，取值来自闭集。 */
+export interface ClaimReadingWarrantVerdict {
+  use: 'settle' | 'release' | 'retry'
+  supported: boolean
+  reason: string
+  dedupState: string | null
+}
+
+/** R-15: what the deciding reading supports, one verdict per use. / R-15：决定读数逐用途支持什么。 */
+export interface ClaimReadingWarrant {
+  uses: Record<'settle' | 'release' | 'retry', ClaimReadingWarrantVerdict>
+}
+
+/** R-15: the target / attempt / purpose the reading holds under. / R-15：读数成立的目标 / 尝试 / 目的。 */
+export interface ClaimReadingApplicability {
+  target: {
+    toolName: string
+    destination: string | null
+    subjectUserId: string
+    askedPath: string
+  }
+  window: { attemptStartedAt: string; observedAt: string }
+  purpose: string
 }
 
 /**
