@@ -70,6 +70,10 @@ Targeted unit tests (`npx jest`):
 
 `Web-Admin-Vue`: `vue-tsc --noEmit` exit **0**.
 
+Affected e2e suite (`NODE_ENV=test npx jest --config test/jest-e2e.json
+test/audit-reader-scope.e2e-spec.ts --runInBand`) — **20/20, 85.8 s**. This is the suite whose
+field whitelist gained `reading`; the logged 403/404 lines are the negative-path assertions.
+
 `npm run check:all` (repo root — note the script lives at the root, not under `Server-NestJS`):
 **33/36, 224.1 s**. The three reds are pre-existing and environmental:
 
@@ -106,8 +110,8 @@ Conflict row (frozen warrant supports retry, the ledger does not):
 
 ## Not done / limits
 
-- No HTTP-level e2e run in this session; the changed e2e field-whitelist is typechecked but the
-  suite itself was not executed. Run `npm run test:e2e` before merging.
+- The full four-shard e2e suite was not run; only the affected `audit-reader-scope` suite was
+  executed (20/20). Run `npm run test:e2e` before merging.
 - The frozen statement is only reachable under `decisionState: 'all'` (default in-flight rows are
   not releases). The console needs no change to read it, but showing it is a future UI decision.
 - `write_claim_id` is now written on `claim_release` rows; older release rows remain unlinked and
@@ -179,6 +183,10 @@ Conflict row (frozen warrant supports retry, the ledger does not):
 
 `Web-Admin-Vue`：`vue-tsc --noEmit` 退出码 **0**。
 
+受影响 e2e 套件（`NODE_ENV=test npx jest --config test/jest-e2e.json
+test/audit-reader-scope.e2e-spec.ts --runInBand`）—— **20/20，85.8 秒**。正是字段白名单新增
+`reading` 的那一套；日志里的 403/404 是负路径断言。
+
 `npm run check:all`（在**仓库根**跑 —— 该脚本在根，不在 `Server-NestJS` 下）：
 **33/36，224.1 秒**。三个红均为既有环境项：
 
@@ -214,7 +222,7 @@ Conflict row (frozen warrant supports retry, the ledger does not):
 
 ## 未做项 / 限制
 
-- 本会话未跑 HTTP 级 e2e；改动的 e2e 字段白名单已过类型检查，但套件本身未执行。合并前请跑
+- 未跑四片全量 e2e；只跑了受影响的 `audit-reader-scope` 套件（20/20）。合并前请跑
   `npm run test:e2e`。
 - 冻结陈述只在 `decisionState: 'all'` 下取得到（默认在途行不是释放）。控制台无需改动即可读，
   但把它展示出来是后续 UI 决定。
