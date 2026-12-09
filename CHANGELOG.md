@@ -6,11 +6,11 @@ This file records all notable changes to KeelBase. The format follows [Keep a Ch
 
 ## [1.5.2] - 2026-12-08
 
-**v1.5.2 — Contract v1.25.0 in TypeScript: signed revoke state, frozen warrants, and a settle that is never read as a release / 契约 v1.25.0 的 TypeScript 实现：入签撤销态、冻结保证，落定不再读成释放**
+**v1.5.2 — Contract v1.26.0 in TypeScript: signed revoke state, frozen warrants, reading-kind buckets, and a settle that is never read as a release / 契约 v1.26.0 的 TypeScript 实现：入签撤销态、冻结保证、读数种类分桶，落定不再读成释放**
 
 ### Added
 
-- **Contract v1.25.0 is implemented in TypeScript.** The evidence root emits
+- **Contracts v1.25.0 and v1.26.0 are implemented in TypeScript.** The evidence root emits
   `keelbase-audit-evidence/7` with a required, signed `revokeState` section (the effect's revoke
   status, the live target soft-delete signal read through the same revoker the list face uses, and
   the observation instant), so `reversed` is derived offline from signed bytes. The action-report
@@ -36,8 +36,9 @@ This file records all notable changes to KeelBase. The format follows [Keep a Ch
 - **Target-event provenance can be derived offline.** An adapter maps the signed `/5` and `/6`
   sections into the R-12 derivation, and the admin side-effect list attaches `eventProvenance`
   beside its frozen `item` objects — no schema or contract change.
-- **The Action Report counts release readings by kind** (`receipt`, `current_state`,
-  `not_recorded`), over the same scoped rows as its summary.
+- **The Action Report emits schema v3 with a required top-level `readingKinds` section**, counting
+  release readings by kind (`receipt`, `current_state`, `not_recorded`) over the same scoped rows
+  as its summary.
 - **A caller can read their own six answers on an effect** through the personal read face.
 
 ### Changed
@@ -79,7 +80,7 @@ This file records all notable changes to KeelBase. The format follows [Keep a Ch
 
 ### 新增
 
-- **契约 v1.25.0 的 TypeScript 实现。** 证据根改发 `keelbase-audit-evidence/7`，带必填、入签的
+- **契约 v1.25.0 与 v1.26.0 的 TypeScript 实现。** 证据根改发 `keelbase-audit-evidence/7`，带必填、入签的
   `revokeState` 段（副作用行的撤销态、经列表读面同一撤销器读出的目标当下软删信号、读取时刻），
   于是 `reversed` 从入签字节离线推出。Action Report 包改发 `/8`，每个释放条目另带冻结的保证、适用范围
   与 `resolvedAt`；`/5` 条目一字未动，旧包仍可验。`claim_settle` 把落定决定与其 `not_applicable`
@@ -95,8 +96,8 @@ This file records all notable changes to KeelBase. The format follows [Keep a Ch
   可用委托身份写待办，`GET /api/v1/write-acceptances/{key}` 把受理记录暴露给审计者。
 - **目标事件来源可离线推出。** 适配层把入签的 `/5` 与 `/6` 段映射进 R-12 推导，管理端副作用列表在每个
   副作用旁给出 `eventProvenance` —— 不改 schema、不改契约。
-- **Action Report 按读数种类聚合释放读数**（`receipt`、`current_state`、`not_recorded`），范围与其
-  summary 相同。
+- **Action Report 改发 v3，顶层必填 `readingKinds`**，按读数种类（`receipt`、`current_state`、
+  `not_recorded`）聚合释放读数，范围与其 summary 相同。
 - **本人可通过个人读面读取某个副作用的六问。**
 
 ### 变更
