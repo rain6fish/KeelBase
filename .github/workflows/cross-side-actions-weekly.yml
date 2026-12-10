@@ -10,6 +10,13 @@
 # `ci.yml` 里的 push/PR 门禁只在本仓有动静时才比较两个运行时。只在 Java 侧发生的改动，在有人往本仓推送
 # 之前不可见；于是这道闸要防的无声明漂移能存活数周。本工作流按计划对着同级仓的 `main` 跑同一次比较，
 # 不夹带任何其它作业。
+#
+# It also runs the four TypeScript specs and the Java `AuditActionTest` the design names, so the
+# schedule records executed evidence, not only a static comparison. A missing spec or test class
+# fails the job with a message naming what is absent.
+#
+# 它还会跑设计件点名的四个 TypeScript spec 与 Java `AuditActionTest`，于是计划运行记录的是执行证据，
+# 而不只是静态比较。缺少 spec 或测试类时，作业红并点名缺的是哪一个。
 
 name: Weekly cross-side action gate
 
@@ -28,7 +35,7 @@ jobs:
   cross-side-actions:
     name: The two runtimes' audit-action declarations still agree
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,6 +49,38 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - name: Fail with a clear message when a named test artifact is missing
+        run: |
+          missing=0
+          for f in \
+            Server-NestJS/src/governance-shared/services/write-claim-decision.service.spec.ts \
+            Server-NestJS/src/governance-shared/services/target-status-reconcile.spec.ts \
+            Server-NestJS/src/governance-shared/services/audit-answers.service.spec.ts \
+            Server-NestJS/src/governance-shared/services/audit-export-vocabulary.spec.ts \
+            java-repo/keelbase4j-protocol/src/test/java/cn/com/keelbase/protocol/AuditActionTest.java; do
+            if [ ! -f "$f" ]; then
+              echo "::error::missing required artifact: $f — 缺少必需构件：$f"
+              missing=1
+            fi
+          done
+          exit "$missing"
       - run: node scripts/check-cross-side-actions.mjs --java java-repo
       - name: Run the gate's own regression tests
         run: node --test scripts/check-cross-side-actions.test.mjs
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'        # keelbase4j-protocol compiles at release 17 / 该模块按 17 编译
+      - name: Run the four TypeScript specs the design names
+        working-directory: Server-NestJS
+        run: |
+          npm ci
+          npx jest \
+            src/governance-shared/services/write-claim-decision.service.spec.ts \
+            src/governance-shared/services/target-status-reconcile.spec.ts \
+            src/governance-shared/services/audit-answers.service.spec.ts \
+            src/governance-shared/services/audit-export-vocabulary.spec.ts \
+            --forceExit --silent
+      - name: Run AuditActionTest in the sibling runtime
+        working-directory: java-repo
+        run: mvn -B -ntp -pl keelbase4j-protocol -Dtest=AuditActionTest test

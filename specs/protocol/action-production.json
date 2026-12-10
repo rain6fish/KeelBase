@@ -50,7 +50,8 @@
       "fields": {
         "action": "claim_settle",
         "sourceWhenProduced": "claim_settle",
-        "outcomeWhenProduced": null
+        "outcomeWhenProduced": null,
+        "releaseLookupsWhenProduced": null
       }
     }
   ]

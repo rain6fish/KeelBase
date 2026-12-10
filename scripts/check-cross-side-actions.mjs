@@ -24,6 +24,8 @@
  * be absent (one extra is red), a field it pins to a value must carry that value (one missing is red),
  * and a non-literal value is a malfunction (exit 2), not a pass. `source` is pinned on the TS side
  * only — Java's payload has no such column, and demanding one would be a 4J semantic change.
+ * `releaseLookups` is pinned null on the settle row, so that row cannot start carrying release
+ * evidence; the release row's dynamic evidence in that column is deliberately left unpinned.
  *
  * Usage:
  *   node scripts/check-cross-side-actions.mjs [--java <javaRepoDir>] [--root <repoDir>]
@@ -44,7 +46,8 @@
  * **fail-closed**：扫描不到东西退出 2，而不是 0。退出 1 表示声明与代码不符（正常的红）；退出 2 表示
  * 闸自己读不了输入。G7 把声明里的记录字段逐条对每个生产写入点取证：声明钉为 null 的字段必须缺席（多一个
  * 即红），钉了取值的字段必须带上该值（少一个即红），而取值不是字面量属故障（退出 2），不算通过。`source`
- * 只在 TS 侧钉 —— Java 的载荷没有这一列，要求它就得改 4J 语义。
+ * 只在 TS 侧钉 —— Java 的载荷没有这一列，要求它就得改 4J 语义。`releaseLookups` 在落定行钉为 null，使该行
+ * 不会开始携带释放证据；释放行在该列携带的动态证据则有意不钉。
  *
  * 用法：
  *   node scripts/check-cross-side-actions.mjs [--java <javaRepoDir>] [--root <repoDir>]
@@ -59,17 +62,25 @@ const FLOOR = 16;
 const VOCAB_FLOOR_MARGIN = 4;
 
 // G7 pins the record-level fields a producing write point must read. The keys are the declaration's
-// field names; the write-point names are `action`, `source`, `outcome`. Java's hashed payload is
-// `{action, userId, detail}` and has no `source` column at all (the design's §2.4), so `source` is
-// only evidenceable on the TS side — requiring it of Java would be a 4J semantic change, out of
-// scope for this gate.
-// G7 钉住产出写入点必须读到的记录级字段。左侧是声明里的字段名，写入点侧是 `action`/`source`/`outcome`。
-// Java 的哈希载荷只有 `{action, userId, detail}`，根本没有 `source` 列（设计件 §2.4），故 `source` 只在
-// TS 侧可取到证 —— 要求 Java 带上它属于改 4J 语义，不在本闸范围。
+// field names; the write-point names are `action`, `source`, `outcome`, `releaseLookups`. Java's
+// hashed payload is `{action, userId, detail}` and has no `source` column at all (the design's §2.4),
+// so `source` is only evidenceable on the TS side — requiring it of Java would be a 4J semantic
+// change, out of scope for this gate. `releaseLookups` is likewise a TS column, and it is pinned
+// only where the design demands absence: the `claim_settle` row must not start reading as a release.
+// The `claim_release` row legitimately carries dynamic evidence in that column, so its declaration
+// omits the key and G7 skips it — a null pin there would both demand a literal the runtime cannot
+// produce and redden a row that is supposed to carry the column.
+// G7 钉住产出写入点必须读到的记录级字段。左侧是声明里的字段名，写入点侧是 `action`/`source`/`outcome`/
+// `releaseLookups`。Java 的哈希载荷只有 `{action, userId, detail}`，根本没有 `source` 列（设计件 §2.4），
+// 故 `source` 只在 TS 侧可取到证 —— 要求 Java 带上它属于改 4J 语义，不在本闸范围。`releaseLookups` 同样
+// 是 TS 列，且只在设计件要求「缺席」处才钉：`claim_settle` 行不得开始被读成释放。`claim_release` 行合法地
+// 在该列携带动态证据，故其声明省略该键、G7 跳过它 —— 在那里钉 null 既会要求运行时给出它拿不出的字面量，
+// 又会把本该带这一列的行打红。
 const PIN_FIELDS = [
   { writeKey: 'action', declaredKey: 'action' },
   { writeKey: 'source', declaredKey: 'sourceWhenProduced' },
   { writeKey: 'outcome', declaredKey: 'outcomeWhenProduced' },
+  { writeKey: 'releaseLookups', declaredKey: 'releaseLookupsWhenProduced', optional: true },
 ];
 const PIN_WRITE_KEYS = PIN_FIELDS.map((pin) => pin.writeKey);
 const SIDE_PIN_WRITE_KEYS = {
@@ -180,15 +191,16 @@ function maskComments(source) {
 
 /**
  * Read one `auditService.log(` / `this.audit.log(` argument block and return the literal
- * `action: '<word>'` values inside it, plus the G7 field pins (`action`/`source`/`outcome`) the row
- * object reads. Parentheses are counted outside strings and comments, so a prose parenthesis in
- * `detail` cannot close the block early. A pin key whose value is not a string literal or `null` is
- * recorded as unreadable: the gate cannot corroborate it and must exit 2 rather than guess.
+ * `action: '<word>'` values inside it, plus the G7 field pins (`action`/`source`/`outcome`/
+ * `releaseLookups`) the row object reads. Parentheses are counted outside strings and comments, so a
+ * prose parenthesis in `detail` cannot close the block early. A pin key whose value is not a string
+ * literal or `null` is recorded as unreadable: the gate cannot corroborate it and must exit 2 rather
+ * than guess.
  *
  * 读一个 `auditService.log(` / `this.audit.log(` 的实参块，返回块内字面量 `action: '<word>'`，外加该行
- * 对象读到的 G7 字段钉（`action`/`source`/`outcome`）。括号只在字符串与注释之外计数，故 `detail` 散文里的
- * 括号不会提前把块收掉。取值不是字符串字面量或 `null` 的字段钉记为「读不出」：闸无法取证，必须退出 2，
- * 不得猜。
+ * 对象读到的 G7 字段钉（`action`/`source`/`outcome`/`releaseLookups`）。括号只在字符串与注释之外计数，故
+ * `detail` 散文里的括号不会提前把块收掉。取值不是字符串字面量或 `null` 的字段钉记为「读不出」：闸无法取证，
+ * 必须退出 2，不得猜。
  */
 function scanCall(source, openIndex) {
   const literals = [];
@@ -213,9 +225,14 @@ function scanCall(source, openIndex) {
         );
         if (key) {
           const tail = source.slice(i + key.length);
-          const literal = /^\s*:\s*(?:'([a-z_]+)'|(null)\b)/.exec(tail);
+          // A value is a string literal (single- or double-quoted) or `null`. `releaseLookups` values
+          // are serialised JSON, so the string body is read wholesale rather than narrowed to
+          // `[a-z_]+`; for the null pin only presence-versus-null matters.
+          // 取值是字符串字面量（单引号或双引号）或 `null`。`releaseLookups` 的取值是序列化 JSON，故整段
+          // 读入，不窄化为 `[a-z_]+`；对 null 钉而言只需区分「有值」与「null」。
+          const literal = /^\s*:\s*(?:'([^'\\]*)'|"([^"\\]*)"|(null)\b)/.exec(tail);
           if (literal) {
-            const value = literal[1] !== undefined ? literal[1] : null;
+            const value = literal[3] !== undefined ? null : (literal[1] ?? literal[2]);
             if (key === 'action') literals.push({ word: value, line: lineAt(source, i) });
             if (!(key in fields)) fields[key] = value;
             i += key.length + literal[0].length - 1;
@@ -576,7 +593,9 @@ for (const row of registry.rows) {
 // G7: every declared record field is read off each production write point. A field the declaration
 // pins to null must not appear (one extra), a field it pins to a value must appear with that value
 // (one missing, or a wrong value), and a pin whose value is not a literal is a malfunction, not a
-// pass. `action` is checked on both sides; `source` only on TS, whose row object carries it.
+// pass. `action` is checked on both sides; `source` and `releaseLookups` only on TS, whose row
+// object carries them. `releaseLookupsWhenProduced` is optional: a row that omits it (the release
+// row, whose column is dynamic evidence) is not checked for that field.
 for (const row of registry.rows) {
   const declared = row.fields;
   if (!declared || typeof declared !== 'object' || Array.isArray(declared)) {
@@ -587,7 +606,7 @@ for (const row of registry.rows) {
     die(`registry row ${row.action} fields has unknown key(s): ${unknown.join(', ')} — ${row.action} 的 fields 有未知键`);
   }
   for (const pin of PIN_FIELDS) {
-    if (!(pin.declaredKey in declared)) {
+    if (!(pin.declaredKey in declared) && !pin.optional) {
       die(`registry row ${row.action} fields lacks \`${pin.declaredKey}\` — ${row.action} 的 fields 缺 \`${pin.declaredKey}\``);
     }
   }
@@ -597,6 +616,7 @@ for (const row of registry.rows) {
 
   const renderValue = (value) => (value === null || value === undefined ? 'null' : `\`${value}\``);
   for (const pin of PIN_FIELDS) {
+    if (!(pin.declaredKey in declared)) continue;
     const expected = declared[pin.declaredKey] ?? null;
     if (expected !== null && !row.producedBy.some((side) => SIDE_PIN_WRITE_KEYS[side].includes(pin.writeKey))) {
       problem(`G7 \`${row.action}\` pins \`${pin.writeKey}\` to ${renderValue(expected)}, but no producing side carries that field — \`${row.action}\` 钉了 \`${pin.writeKey}\`，却没有产出一侧带该字段（${registryRef(row.action)}）`);
