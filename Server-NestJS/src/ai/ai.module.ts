@@ -47,6 +47,7 @@ import { FollowupPlansService } from '../followup_plans/followup_plans.service';
 import { ContractsModule } from '../contracts/contracts.module';
 import { ContractsService } from '../contracts/contracts.service';
 import { QueueModule } from '../queue/queue.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { StorageModule } from '../storage/storage.module';
 import { FeatureFlagsModule } from '../feature-flags/feature-flags.module';
 import { EventsService } from '../events/events.service';
@@ -71,6 +72,7 @@ import { AuditService } from '../governance-shared/services/audit.service';
 import { AiDailyUsageService } from './audit/ai-daily-usage.service';
 import { ToolResultRetentionService } from './audit/tool-result-retention.service';
 import { ToolGateService } from './tools/tool-gate.service';
+import { DestinationRefusalNotifierService } from './tools/destination-refusal-notifier.service';
 import { R4ApprovalService } from './approvals/r4-approval.service';
 import { ToolPresentationService } from './tools/tool-presentation.service';
 import { ToolExposureService } from './tools/tool-exposure.service';
@@ -252,6 +254,11 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
     PmModule,
     ApprovalModule,
     QueueModule.register(),
+    // B2 / F-22: destination refusals notify a named owner through the existing notifications face.
+    // No cycle: NotificationsModule → RealtimeModule, and RealtimeModule no longer imports AiModule.
+    // B2 / F-22：目的地拒绝经既有通知面告诉具名所有者。不成环：NotificationsModule → RealtimeModule，
+    // 而 RealtimeModule 已不再 import AiModule。
+    NotificationsModule,
     StorageModule,
     FeatureFlagsModule,
     AuditChainModule,
@@ -269,6 +276,7 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
     AiDailyUsageService,
     ToolGateService,
     ToolExecutionService,
+    DestinationRefusalNotifierService,
     R4ApprovalService,
     ToolPresentationService,
     // 0-B retention: keeps the tool-result body of audited calls (off-chain, masked, TTL'd).

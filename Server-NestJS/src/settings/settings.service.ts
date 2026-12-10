@@ -24,6 +24,16 @@ export const SETTING_KEYS = {
   AI_BEHAVIOR_COOLDOWN_MINUTES: 'ai_behavior_cooldown_minutes',
   /** AI Bridge B 路径：proxy 工具配置（JSON：{ baseUrl, audience, tools[] }） */
   PROXY_TOOLS: 'ai_proxy_tools',
+  /**
+   * B2 / F-22：目的地 → 站内通知收件人（JSON：{ "<audience|mcp:server>": [userId, ...] }）。
+   * 未配置且无兜底 ⇒ 目的地被拒时**不通知**（fail-closed，只留 warn）。
+   *
+   * B2 / F-22: destination → in-app notification owners (JSON: { "<audience|mcp:server>": [userId, ...] }).
+   * Absent (and with no fallback) ⇒ a refused destination sends nothing (fail-closed, warn only).
+   */
+  DESTINATION_OWNERS: 'ai_destination_owners',
+  /** B2 / F-22：映射未命中时的单一兜底收件人（userId）。/ Single fallback owner (userId) when no destination maps. */
+  DESTINATION_OWNER_FALLBACK: 'ai_destination_owner_fallback',
   /** N-6 AI-23 内容安全配置（JSON：{ enabled, sensitive[], jailbreak[] }，敏感词/越狱词表可配） */
   CONTENT_SAFETY: 'ai_content_safety',
 } as const;

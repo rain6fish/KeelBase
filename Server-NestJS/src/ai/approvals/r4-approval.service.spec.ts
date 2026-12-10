@@ -223,6 +223,20 @@ describe('R4ApprovalService（R4 双人审批域）', () => {
       expect(mockToolRegistry.execute).not.toHaveBeenCalled();
       expect(res.success).toBe(false);
       expect(res.message).toContain('destination changed since the confirmation was issued');
+
+      // The refusal is not an execution failure: the executor's own row says `refused` and carries
+      // the structured deny reasons. Before this fix it said `failed` with no reasons.
+      // 这不是执行失败：执行器自己的行写 `refused` 并带结构化拒绝原因。修复前它写 `failed` 且无原因。
+      const row = mockAuditService.log.mock.calls.at(-1)![0] as {
+        action: string;
+        outcome: string;
+        authorization?: string;
+      };
+      expect(row.action).toBe('tool_call');
+      expect(row.outcome).toBe('refused');
+      expect(JSON.parse(row.authorization!)).toEqual([
+        expect.objectContaining({ name: 'destination_binding', ok: false }),
+      ]);
     });
 
     // 回归：原先 findOne + save 读改写 → 双人同时批准时两人都通过 pending 检查 → 写工具执行两次。
@@ -517,6 +531,15 @@ describe('R4ApprovalService（R4 双人审批域）', () => {
       expect(result.success).toBe(false);
       expect(patches.some((p) => p.executionError === '目标系统不可达')).toBe(true);
       expect(patches.some((p) => p.executedAt instanceof Date)).toBe(false);
+
+      // A non-destination failure keeps the old spelling: `failed`, no deny reasons.
+      // 非目的地失败保持旧说法：`failed`，不带拒绝原因。
+      const row = mockAuditService.log.mock.calls.at(-1)![0] as {
+        outcome: string;
+        authorization?: string;
+      };
+      expect(row.outcome).toBe('failed');
+      expect(row.authorization).toBeUndefined();
     });
   });
 

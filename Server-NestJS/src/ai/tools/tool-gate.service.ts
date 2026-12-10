@@ -304,6 +304,38 @@ export class ToolGateService {
   }
 
   /**
+   * AUTHZ-1: verify the confirmation artifact's destination binding at the execution point.
+   *
+   * The check used to throw straight from the execution service, so it bypassed the gate's refusal
+   * counter and its single refusal exit. Routing it here — the same `_refuse` every other gate uses —
+   * makes `tool_gate_refusals_total{reason="destination_binding"}` report this refusal too. The
+   * message, checks and denial cause are byte-for-byte what the executor threw before.
+   *
+   * AUTHZ-1：在执行点校验确认 artifact 的目的地绑定。
+   *
+   * 这道检查此前由执行服务直接抛出，因而绕过了门控的拒绝计数器与唯一拒绝出口。改为走这里 ——
+   * 与其它闸门同一个 `_refuse` —— 使 `tool_gate_refusals_total{reason="destination_binding"}`
+   * 同样包含这道拒绝。消息、检查项与拒绝原因与执行器此前抛出的逐字一致。
+   */
+  assertDestinationBinding(toolName: string, confirmedFor: string, userId: string): void {
+    const current = this.destinationOf(toolName);
+    if (current === confirmedFor) return;
+    this._refuse(
+      userId,
+      {
+        name: 'destination_binding',
+        ok: false,
+        note: `确认绑定目的地 ${confirmedFor}，当前 ${current} —— 跨目标复用被拒`,
+      },
+      `Tool "${toolName}" destination changed since the confirmation was issued (confirmed for "${confirmedFor}", now "${current}")`,
+      {
+        kind: 'destination_changed',
+        params: { tool: toolName, confirmedFor, current },
+      },
+    );
+  }
+
+  /**
    * AUTHZ-2：治理策略声明的**可写字段域**与 **destination 白名单**，按**这一次的实际请求**校验。
    *
    * 与「确认绑定精确 args」的关系是**并存**而非取代：精确绑定答「是不是这组参数」（事后不可放宽，

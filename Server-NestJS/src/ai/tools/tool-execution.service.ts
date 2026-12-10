@@ -17,6 +17,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ToolRegistry } from './tool-registry';
 import { ToolGateService } from './tool-gate.service';
+import { DestinationRefusalNotifierService } from './destination-refusal-notifier.service';
 import { ExternalToolRegistry } from './external-tool-registry';
 import { WRITE_CLAIM_DECISION_STATE } from '../../governance-shared/entities/ai-write-claim.entity';
 import { ProxyTool } from '../proxy/proxy-tool';
@@ -79,6 +80,13 @@ export class ToolExecutionService {
     private readonly externalTools: ExternalToolRegistry,
     @Optional() private readonly toolEffectsService?: AiToolEffectsService,
     @Optional() private readonly snapshotCaptor?: SideEffectSnapshotCaptor,
+    /**
+     * B2 / F-22: tells the named destination owner when an artifact's destination binding is
+     * refused. Optional so trimmed assemblies behave exactly as before.
+     *
+     * B2 / F-22：目的地绑定被拒时告诉具名的目的地所有者。可选注入，使裁剪装配行为与之前逐字一致。
+     */
+    @Optional() private readonly destinationRefusalNotifier?: DestinationRefusalNotifierService,
   ) {}
 
   /** HS-10：读工具执行（内置走 toolRegistry，外部走 provider）。 */
@@ -136,27 +144,19 @@ export class ToolExecutionService {
     // 目标、外部 server 重新注册），那时「批准写往 A」的 artifact 会静默落到 B。
     // 没有 artifact 的写（免确认自动写 / 本轮信任）不传 audience，故不受此约束——受约束的是 artifact，
     // 不是每一次写。
+    //
+    // The check now runs through the gate's single refusal exit, so it is counted like every other
+    // gate. The notification is best-effort and comes after that refusal evidence; it can never turn
+    // the refusal into an execution or replace the thrown error.
+    //
+    // 该检查现在走门控的唯一拒绝出口，因而与其它闸门一样被计数。通知是尽力而为，且在这份拒绝证据之后；
+    // 它绝不能把拒绝变成执行，也不能替换抛出的错误。
     if (opts?.audience) {
-      const destination = this.toolGate.destinationOf(toolName);
-      if (destination !== opts.audience) {
-        throw new AuthorizationDeniedError(
-          `Tool "${toolName}" destination changed since the confirmation was issued (confirmed for "${opts.audience}", now "${destination}")`,
-          [
-            {
-              name: 'destination_binding',
-              ok: false,
-              note: `确认绑定目的地 ${opts.audience}，当前 ${destination} —— 跨目标复用被拒`,
-            },
-          ],
-          {
-            kind: 'destination_changed',
-            params: {
-              tool: toolName,
-              confirmedFor: opts.audience,
-              current: destination,
-            },
-          },
-        );
+      try {
+        this.toolGate.assertDestinationBinding(toolName, opts.audience, userId);
+      } catch (err) {
+        await this._notifyDestinationRefusal(err, opts.authorizationRef);
+        throw err;
       }
     }
 
@@ -369,6 +369,43 @@ export class ToolExecutionService {
       //   释放等于允许重试、也就等于邀请一次可能重复的外部写。占位留 `claimed`，待对账。
       if (effects && !isExternalWrite) await effects.releaseClaim(claimKey, 'execute_failed');
       throw err;
+    }
+  }
+
+  /**
+   * B2 / F-22: hand the refused destination pair to the notifier. Only the executor's own
+   * `destination_changed` denial qualifies — a refusal from any other gate is not this event and is
+   * never notified. The notifier is told the pair and the opaque reference only; the arguments, the
+   * user and the business object never leave this method.
+   *
+   * B2 / F-22：把被拒的目的地对交给通知器。只有执行器自己的 `destination_changed` 拒绝属于这个事件
+   * —— 其它闸门的拒绝一律不通知。交给通知器的只有目的地对与不透明引用；参数、用户与业务对象都不离开
+   * 本方法。
+   */
+  private async _notifyDestinationRefusal(
+    err: unknown,
+    authorizationRef?: string,
+  ): Promise<void> {
+    if (!this.destinationRefusalNotifier) return;
+    if (!(err instanceof AuthorizationDeniedError)) return;
+    if (err.denial?.kind !== 'destination_changed') return;
+    const params = err.denial.params ?? {};
+    const confirmedFor = typeof params.confirmedFor === 'string' ? params.confirmedFor : undefined;
+    const current = typeof params.current === 'string' ? params.current : undefined;
+    if (!confirmedFor || !current) return;
+    try {
+      await this.destinationRefusalNotifier.notify({
+        confirmedFor,
+        current,
+        confirmationRef: authorizationRef,
+      });
+    } catch (notifyErr) {
+      // Notification failure must not change the refusal: the caller still throws the original
+      // error, and this branch only leaves a warning.
+      // 通知失败不得改变拒绝：调用方仍抛出原始错误，本分支只留下一条告警。
+      this.logger.warn(
+        `[ToolExecution] destination refusal notification failed: ${(notifyErr as Error).message}`,
+      );
     }
   }
 

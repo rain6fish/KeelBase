@@ -389,6 +389,130 @@ describe('ToolExecutionService（执行域）', () => {
 
       expect(res).toEqual({ success: true, data: { id: 2 } });
     });
+
+    /**
+     * B2 / F-22: the refusal now runs through the gate's counter, and tells the destination owner
+     * through the notifier. The notification is best-effort: a notifier failure must leave both the
+     * count and the thrown refusal untouched.
+     *
+     * B2 / F-22：拒绝现在经门控计数，并经通知器告诉目的地所有者。通知是尽力而为的：通知器失败
+     * 不得改变计数，也不得改变抛出的拒绝。
+     */
+    it('目的地拒绝 → 门控计数 reason=destination_binding，通知器收到目的地对与确认引用', async () => {
+      mockToolRegistry.getTool.mockReturnValue(proxyTool('legacy-crm'));
+      const metrics = { toolGateRefusalsTotal: { inc: jest.fn() } };
+      const gate = new ToolGateService(
+        mockToolRegistry as any,
+        externalTools,
+        undefined,
+        undefined,
+        undefined,
+        metrics as any,
+      );
+      const notify = jest.fn().mockResolvedValue(undefined);
+      const svc = new ToolExecutionService(
+        mockToolRegistry as any,
+        gate,
+        externalTools,
+        undefined,
+        undefined,
+        { notify } as any,
+      );
+
+      const err = await svc
+        .executeWrite('create_invoice', { amount: 1 }, '1', 'c1', undefined, {
+          audience: 'legacy-erp',
+          authorizationRef: 'confirmation-token-1',
+        })
+        .catch((e: any) => e);
+
+      expect(err).toBeInstanceOf(AuthorizationDeniedError);
+      expect(metrics.toolGateRefusalsTotal.inc).toHaveBeenCalledWith({
+        reason: 'destination_binding',
+        source: 'production',
+      });
+      expect(notify).toHaveBeenCalledWith({
+        confirmedFor: 'legacy-erp',
+        current: 'legacy-crm',
+        confirmationRef: 'confirmation-token-1',
+      });
+    });
+
+    it('通知器抛错 → 拒绝仍按原样抛出，计数仍成立', async () => {
+      mockToolRegistry.getTool.mockReturnValue(proxyTool('legacy-crm'));
+      const metrics = { toolGateRefusalsTotal: { inc: jest.fn() } };
+      const gate = new ToolGateService(
+        mockToolRegistry as any,
+        externalTools,
+        undefined,
+        undefined,
+        undefined,
+        metrics as any,
+      );
+      const notify = jest.fn().mockRejectedValue(new Error('notification down'));
+      const svc = new ToolExecutionService(
+        mockToolRegistry as any,
+        gate,
+        externalTools,
+        undefined,
+        undefined,
+        { notify } as any,
+      );
+
+      const err = await svc
+        .executeWrite('create_invoice', { amount: 1 }, '1', 'c1', undefined, {
+          audience: 'legacy-erp',
+        })
+        .catch((e: any) => e);
+
+      expect(err).toBeInstanceOf(AuthorizationDeniedError);
+      expect(err.message).toContain('destination changed since the confirmation was issued');
+      expect(metrics.toolGateRefusalsTotal.inc).toHaveBeenCalledWith({
+        reason: 'destination_binding',
+        source: 'production',
+      });
+      expect(mockToolRegistry.execute).not.toHaveBeenCalled();
+    });
+
+    it('目的地一致或非目的地拒绝 → 不通知', async () => {
+      mockToolRegistry.getTool.mockReturnValue(proxyTool('legacy-erp'));
+      mockToolRegistry.execute.mockResolvedValue({ success: true, data: { id: 3 } });
+      const notify = jest.fn().mockResolvedValue(undefined);
+      const svc = new ToolExecutionService(
+        mockToolRegistry as any,
+        mockToolGate,
+        externalTools,
+        undefined,
+        undefined,
+        { notify } as any,
+      );
+
+      // Matching destination: the write runs, nothing is refused.
+      await svc.executeWrite('create_invoice', { amount: 1 }, '1', 'c1', undefined, {
+        audience: 'legacy-erp',
+      });
+      expect(notify).not.toHaveBeenCalled();
+
+      // A different gate (tool disabled) is not this event and must not notify.
+      const disabledGate = new ToolGateService(mockToolRegistry as any, externalTools, {
+        isToolEnabled: jest.fn().mockResolvedValue(false),
+        getAllowedRoles: jest.fn().mockResolvedValue([]),
+      } as any);
+      const svc2 = new ToolExecutionService(
+        mockToolRegistry as any,
+        disabledGate,
+        externalTools,
+        undefined,
+        undefined,
+        { notify } as any,
+      );
+      await svc2
+        .executeWrite('create_invoice', { amount: 1 }, '1', 'c1', undefined, {
+          audience: 'legacy-erp',
+        })
+        .catch(() => undefined);
+      expect(notify).not.toHaveBeenCalled();
+    });
   });
 
   describe('AUTHZ-2 授权层声明的可写字段域 / destination 白名单（执行点）', () => {

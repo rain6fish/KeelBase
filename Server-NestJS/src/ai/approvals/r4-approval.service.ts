@@ -26,7 +26,7 @@ import { deriveAiBusinessEvent } from '../audit/ai-business-event';
 import { boundedToolArgs, toolCallOutcome } from '../audit/tool-call-audit';
 import { ToolResultRetentionService } from '../audit/tool-result-retention.service';
 import { AiToolEffectsService } from '../../governance-shared/services/ai-tool-effects.service';
-import { PresentationText, ToolResult } from '../interfaces/tool.interface';
+import { AuthorizationDeniedError, PresentationText, ToolResult } from '../interfaces/tool.interface';
 import { buildConfirmationRenderProof } from '../confirmation/confirmation-render';
 import { UsersService } from '../../users/users.service';
 import { AuthorizationExplainerService, buildAllowSnapshot } from '../authorization-explainer.service';
@@ -329,6 +329,12 @@ export class R4ApprovalService {
         : 'R4 approved';
     }
     let result: ToolResult;
+    // A destination-binding refusal is not an execution failure: nothing ran, and the row must say
+    // so. Keep the denial so the row can carry `refused` plus the structured reasons; every other
+    // error stays `failed` (`toolCallOutcome`).
+    // 目的地绑定拒绝不是执行失败：什么都没跑，行必须如实说出来。保留该拒绝，使行能携带 `refused`
+    // 与结构化原因；其它错误仍记 `failed`（`toolCallOutcome`）。
+    let destinationRefusal: AuthorizationDeniedError | undefined;
     try {
       // AUTHZ-1：把 artifact 的 audience 带到执行点——本行从签发到执行跨请求（R4 可达小时/天级、
       // Action Center 离线裁决亦然），目的地在这段窗口里可被改指，故校验必须在执行点做。
@@ -345,6 +351,9 @@ export class R4ApprovalService {
         },
       );
     } catch (err) {
+      if (err instanceof AuthorizationDeniedError && err.denial?.kind === 'destination_changed') {
+        destinationRefusal = err;
+      }
       result = { success: false, error: err instanceof Error ? err.message : String(err) };
     }
     await this._settleExecution(req.token, result);
@@ -392,7 +401,9 @@ export class R4ApprovalService {
       // P0-19 的机器可读参数列，这扇门也要写 —— 对话流与 MCP 出口都已写；缺了它，同一个动作在这里
       // 就没有可解析的参数。
       toolArgs: boundedToolArgs(JSON.stringify(args)),
-      authorization: allowSnapshot,
+      authorization:
+        allowSnapshot ??
+        (destinationRefusal ? JSON.stringify(destinationRefusal.reasons) : undefined),
       isError: !result.success,
       errorMessage: result.success ? note : `${note}; execution failed: ${result.error}`,
       // 工具内部自调 LLM 时的开销记在工具自己这行
@@ -402,10 +413,12 @@ export class R4ApprovalService {
       businessEvent: deriveAiBusinessEvent(req.toolName) ?? undefined,
       // C-3's two out-of-chain attribution columns. This site writes its row by hand — it is the R4
       // executor, not the chat path — so it has to name them itself, and it names them through the
-      // same helper the chat path uses, so the two ends cannot spell one outcome two ways.
+      // same helper the chat path uses, so the two ends cannot spell one outcome two ways. A
+      // destination refusal is the one non-success that is *not* a failure: nothing ran.
       // C-3 的两列链外归因列。本处**自己拼行**（它是 R4 执行器那条路，不是对话那条），故得自己点名；
-      // 且经由对话那条**同一个** helper 点名，两端才不会把同一个结局写成两个词。
-      outcome: toolCallOutcome(result),
+      // 且经由对话那条**同一个** helper 点名，两端才不会把同一个结局写成两个词。目的地拒绝是唯一
+      // 一种「非成功但不是失败」的结局：它什么都没跑。
+      outcome: destinationRefusal ? 'refused' : toolCallOutcome(result),
       tool: req.toolName,
     });
     // 0-B: no model saw the result on this path, so `model_text` stays null; the body is retained.
