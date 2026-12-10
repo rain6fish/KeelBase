@@ -180,10 +180,29 @@ describe('REV-15 闸门拒绝计数', () => {
 });
 
 describe('REV-15 接真计数器：证据出现在暴露面上，而不是「名字存在」', () => {
-  it('拒绝之前只有 HELP/TYPE、没有 series；拒绝之后出现那一行', async () => {
-    // 真 MetricsService（prom-client 全局 registry）——证明 计数器 → 暴露面 这一段接通
-    const metrics = new MetricsService();
-    const gate = new ToolGateService(
+  let metrics: MetricsService;
+  let gate: ToolGateService;
+
+  /**
+   * 把暴露面上所有 `tool_gate_refusals_total{...} N` 行读成「标签 → 值」与总和。
+   * 用增量而非绝对值：prom-client 的 registry 是模块级共享的。
+   */
+  const readRefusals = async () => {
+    const text = await metrics.getMetrics();
+    const bySeries: Record<string, number> = {};
+    let total = 0;
+    for (const m of text.matchAll(/^tool_gate_refusals_total\{([^}]*)\} (\d+)$/gm)) {
+      bySeries[m[1]] = Number(m[2]);
+      total += Number(m[2]);
+    }
+    return { bySeries, total };
+  };
+
+  beforeAll(() => {
+    // 真 MetricsService（prom-client 全局 registry）——证明 计数器 → 暴露面 这一段接通。
+    // 同一文件里同名指标只能注册一次，故全 describe 共用一个实例。
+    metrics = new MetricsService();
+    gate = new ToolGateService(
       makeRegistry('R5'),
       NO_EXTERNAL,
       undefined,
@@ -191,7 +210,9 @@ describe('REV-15 接真计数器：证据出现在暴露面上，而不是「名
       undefined,
       metrics,
     );
+  });
 
+  it('拒绝之前只有 HELP/TYPE、没有 series；拒绝之后出现那一行', async () => {
     const before = await metrics.getMetrics();
     // ⚠ 名字在，但**没有 series**：零样本的计数器只暴露 HELP/TYPE（实测）。
     // 只看名字的话，「从未拒绝过」与「守得很好」读数完全相同——那正是本项要消除的东西。
@@ -202,6 +223,34 @@ describe('REV-15 接真计数器：证据出现在暴露面上，而不是「名
 
     const after = await metrics.getMetrics();
     expect(after).toMatch(/^tool_gate_refusals_total\{reason="risk_policy",source="production"\} 1$/m);
+  });
+
+  /**
+   * F-18 ③：**经同一个闸门、同一个计数器**断言夹具 origin 恰好一次。
+   *
+   * 评审的原话是「Assert the expected count through the same gate and the same counter… require
+   * exactly one refusal carrying that origin, and let absence fail」——只断言「series 在场」不够：
+   * 一条夹具用例**跑过但没拒**同样可能留下 0，而那正是「沉默」二义的来源。
+   *
+   * 这里一次夹具身份调用只允许让计数器移动 **1**，且移动必须落在 `source="fixture"` 上：
+   * - 0 ⇒ 失败（缺席不得读成通过）；
+   * - 2 ⇒ 失败（同一次调用不得重复计数，也不得顺带加动别的 series）。
+   */
+  it('**恰好一次**：一次夹具调用只让同一个计数器 +1，且只落在 fixture origin 上', async () => {
+    const before = await readRefusals();
+    const fixtureSeries = 'reason="risk_policy",source="fixture"';
+    const productionSeries = 'reason="risk_policy",source="production"';
+
+    await expect(
+      gate.assertToolAllowed('delete_customer', fixtureUserId(1758880000000)),
+    ).rejects.toThrow(/R5/);
+
+    const after = await readRefusals();
+    expect((after.bySeries[fixtureSeries] ?? 0) - (before.bySeries[fixtureSeries] ?? 0)).toBe(1);
+    // 整张计数器也只移动 1 —— 没有第二条 series 被同一次调用顺带加一次
+    expect(after.total - before.total).toBe(1);
+    // 生产 origin 不因夹具调用而移动
+    expect((after.bySeries[productionSeries] ?? 0) - (before.bySeries[productionSeries] ?? 0)).toBe(0);
   });
 });
 
