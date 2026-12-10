@@ -1,0 +1,45 @@
+# Weekly cross-side audit-action gate.
+#
+# The push/PR gate in `ci.yml` compares the two runtimes only when this repository moves. A change
+# made on the Java side alone is invisible until somebody pushes here, so the silent drift this gate
+# exists for can survive for weeks. This workflow runs the same comparison on a schedule, against the
+# sibling's `main`, with no other job in the way.
+#
+# 每周一次的跨侧审计动作门禁。
+#
+# `ci.yml` 里的 push/PR 门禁只在本仓有动静时才比较两个运行时。只在 Java 侧发生的改动，在有人往本仓推送
+# 之前不可见；于是这道闸要防的无声明漂移能存活数周。本工作流按计划对着同级仓的 `main` 跑同一次比较，
+# 不夹带任何其它作业。
+
+name: Weekly cross-side action gate
+
+on:
+  schedule:
+    - cron: '37 3 * * 1'  # 每周一 03:37 UTC，避开整点
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  cross-side-actions:
+    name: The two runtimes' audit-action declarations still agree
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true          # 契约枚举住在子模块里 / the contract enum lives in the submodule
+      - name: Check out the sibling runtime this gate compares against
+        uses: actions/checkout@v5
+        with:
+          repository: rain6fish/KeelBase4J
+          ref: main
+          path: java-repo
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node scripts/check-cross-side-actions.mjs --java java-repo

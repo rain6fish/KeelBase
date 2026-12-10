@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "scope": ["claim_release", "claim_settle"],
+  "rows": [
+    {
+      "action": "claim_release",
+      "producedBy": ["ts", "java"],
+      "absentOn": {},
+      "tests": {
+        "ts": [
+          "src/governance-shared/services/audit-answers.service.spec.ts#a claim_release row is a decision, not \"Create event / Executed\"",
+          "src/governance-shared/services/write-claim-decision.service.spec.ts#滞留占位：释放 = 转入 closed_unknown、**状态仍 claimed**、审计行落库且不带结论词"
+        ],
+        "java": [
+          "keelbase4j-runtime/src/test/java/cn/com/keelbase/runtime/ClaimReleaseIsOnTheChainTest.java#aStrandedHoldIsTakenOverOnTheChainAndReadBackFromBothFaces"
+        ]
+      },
+      "fields": {
+        "action": "claim_release",
+        "sourceWhenProduced": "claim_release",
+        "outcomeWhenProduced": null
+      }
+    },
+    {
+      "action": "claim_settle",
+      "producedBy": ["ts"],
+      "absentOn": {
+        "java": {
+          "reason": "Under the 2026-12-07 A + amended D boundary this runtime takes no external write; a settle only moves the ledger row to `settled` and writes no audit row.\n\n按 2026-12-07 的 A + 修订 D 边界，本运行时不承接外部写；落定只把账上行移到 `settled`，不写审计行。",
+          "owner": "The Java line (KeelBase4J) adopts the action when the A+D trigger fires.\n\nJava 线（KeelBase4J）在 A+D 触发后接纳该动作。",
+          "trigger": "The first deployment that declares an MCP write grant, or KeelBase4J taking a review screen.\n\n首个声明 MCP 写 grant 的部署，或 KeelBase4J 承接复核屏幕。",
+          "doc": {
+            "repo": "java",
+            "file": "README.md",
+            "mustContain": "**`claim_settle` is accepted as a word, not produced as a row.**"
+          }
+        }
+      },
+      "tests": {
+        "ts": [
+          "src/governance-shared/services/write-claim-decision.service.spec.ts#落定：action/source 都是 claim_settle，无 outcome、无 releaseLookups，不被读成释放",
+          "src/governance-shared/services/write-claim-decision.service.spec.ts#落定被拒：同一动作、不改状态语义，detail 点名不符的那一段",
+          "src/governance-shared/services/target-status-reconcile.spec.ts#目标答「执行过」⇒ 账收敛为 settled，并留下查询证据（何时 / 按什么查 / 结论）",
+          "src/governance-shared/services/target-status-reconcile.spec.ts#反向（落定）：executed 但观测早于尝试 ⇒ 不落定，账仍 claimed",
+          "src/governance-shared/services/audit-answers.service.spec.ts#a claim_settle row names the settle, never a release, and carries no reading kind",
+          "src/governance-shared/services/audit-export-vocabulary.spec.ts#a decision or undo row says what happened, not which tool it was about"
+        ],
+        "java": []
+      },
+      "fields": {
+        "action": "claim_settle",
+        "sourceWhenProduced": "claim_settle",
+        "outcomeWhenProduced": null
+      }
+    }
+  ]
+}

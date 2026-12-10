@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * Regression tests for check-cross-side-actions.mjs (node:test, zero dependencies).
+ *
+ * The gate exists to be made red. Each case mutates one declaration or one source fact in a
+ * throwaway tree and requires the gate to name what changed: dropping a word from the TS union,
+ * moving a write point, a Java file that starts writing the absent action, a deleted boundary
+ * sentence, a renamed cited test, and a stale declaration. Two cases prove the fail-closed side:
+ * a scan that finds no write point, and a contract enum under the floor, must exit 2 rather than 0.
+ *
+ * Run: node --test scripts/check-cross-side-actions.test.mjs
+ *
+ * 回归测试：check-cross-side-actions.mjs（node:test，零依赖）。
+ *
+ * 这道闸存在的意义就是能被改红。每个用例在一次性目录树里改掉一条声明或一个源码事实，要求闸点名改了什么：
+ * TS 联合类型掉一个词、写入点挪走、Java 文件开始写缺席的动作、边界句子被删、被引测试改名、声明过期。另有
+ * 两例证明 fail-closed：扫描零写入点、契约枚举低于下限，都必须退出 2 而不是 0。
+ *
+ * 运行：node --test scripts/check-cross-side-actions.test.mjs
+ */
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT = fileURLToPath(new URL('./check-cross-side-actions.mjs', import.meta.url));
+
+const WORDS = [
+  'chat', 'tool_call', 'navigate', 'error', 'login', 'plan', 'analyze', 'knowledge',
+  'delegate', 'tool_confirmation', 'flow_node', 'content_blocked', 'effect_revoke',
+  'audit_review', 'claim_release', 'claim_settle',
+];
+
+const SETTLE_CASE = '落定：action/source 都是 claim_settle';
+const RELEASE_CASE = 'a claim_release row is a decision';
+const JAVA_CASE = 'releaseWritesOneRow';
+const ANCHOR = '**`claim_settle` is accepted as a word, not produced as a row.**';
+
+const TMP = [];
+after(() => {
+  for (const dir of TMP) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function write(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text, 'utf8');
+}
+
+function registry() {
+  return {
+    version: 1,
+    scope: ['claim_release', 'claim_settle'],
+    rows: [
+      {
+        action: 'claim_release',
+        producedBy: ['ts', 'java'],
+        absentOn: {},
+        tests: {
+          ts: [`src/governance-shared/services/write.spec.ts#${RELEASE_CASE}`],
+          java: ['keelbase4j-runtime/src/test/java/cn/com/keelbase/runtime/ClaimReleaseIsOnTheChainTest.java#releaseWrites'],
+        },
+        fields: { action: 'claim_release', sourceWhenProduced: 'claim_release', outcomeWhenProduced: null },
+      },
+      {
+        action: 'claim_settle',
+        producedBy: ['ts'],
+        absentOn: {
+          java: {
+            reason: 'This runtime writes no settle row.\n\n本运行时不写落定行。',
+            owner: 'The Java line adopts it on trigger.\n\nJava 线在触发后接纳。',
+            trigger: 'The first external write grant.\n\n首个外部写 grant。',
+            doc: { repo: 'java', file: 'README.md', mustContain: ANCHOR },
+          },
+        },
+        tests: {
+          ts: [`src/governance-shared/services/write.spec.ts#${SETTLE_CASE}`],
+          java: [],
+        },
+        fields: { action: 'claim_settle', sourceWhenProduced: 'claim_settle', outcomeWhenProduced: null },
+      },
+    ],
+  };
+}
+
+function makeFixture() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cross-side-actions-'));
+  TMP.push(base);
+  const root = path.join(base, 'main');
+  const java = path.join(base, 'java');
+
+  const union = WORDS.map((word) => `'${word}'`).join(' | ');
+  write(
+    path.join(root, 'Server-NestJS/src/governance-shared/services/audit.service.ts'),
+    `export interface AuditEntry {\n  action: ${union};\n}\n`,
+  );
+  write(
+    path.join(root, 'Server-NestJS/src/governance-shared/services/write.ts'),
+    [
+      'export class WriteClaim {',
+      '  async release() {',
+      '    const audit = await this.auditService.log({',
+      "      userId: '1',",
+      "      action: 'claim_release',",
+      "      detail: 'released',",
+      "      source: 'claim_release',",
+      '    });',
+      '    return audit.id;',
+      '  }',
+      '  async settle() {',
+      '    const audit = await this.auditService.log({',
+      "      userId: '1',",
+      "      action: 'claim_settle',",
+      "      detail: 'settled (not_applicable)',",
+      "      source: 'claim_settle',",
+      '    });',
+      '    return audit.id;',
+      '  }',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  write(
+    path.join(root, 'Server-NestJS/src/governance-shared/services/write.spec.ts'),
+    `it('${SETTLE_CASE}', () => {});\nit('${RELEASE_CASE}', () => {});\n`,
+  );
+  write(
+    path.join(root, 'Server-NestJS/specs/protocol/schemas/v5/audit-payload.schema.json'),
+    JSON.stringify({ properties: { action: { enum: WORDS } } }, null, 2),
+  );
+  write(path.join(root, 'specs/protocol/action-production.json'), JSON.stringify(registry(), null, 2));
+
+  write(
+    path.join(java, 'keelbase4j-protocol/src/main/java/cn/com/keelbase/protocol/AuditAction.java'),
+    [
+      'package cn.com.keelbase.protocol;',
+      'import java.util.List;',
+      'public final class AuditAction {',
+      '    public static final List<String> VOCABULARY = List.of(',
+      `            ${WORDS.map((word) => `"${word}"`).join(', ')});`,
+      '}',
+      '',
+    ].join('\n'),
+  );
+  write(
+    path.join(java, 'keelbase4j-core/src/main/java/cn/com/keelbase/runtime/WriteClaimReleaseService.java'),
+    'package cn.com.keelbase.runtime;\nclass WriteClaimReleaseService {\n  void release() {\n    audit.append("claim_release", actor.userId(), detail);\n  }\n}\n',
+  );
+  write(
+    path.join(java, 'keelbase4j-runtime/src/test/java/cn/com/keelbase/runtime/ClaimReleaseIsOnTheChainTest.java'),
+    `class ClaimReleaseIsOnTheChainTest {\n  void ${JAVA_CASE}() {}\n}\n`,
+  );
+  write(path.join(java, 'README.md'), `# Runtime\n\n${ANCHOR}\n`);
+
+  return { root, java };
+}
+
+function run(fixture, extra = []) {
+  return spawnSync(process.execPath, [SCRIPT, '--root', fixture.root, '--java', fixture.java, ...extra], {
+    encoding: 'utf8',
+  });
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+test('a clean fixture passes and prints the summary — 干净夹具通过并打印汇总', () => {
+  const fixture = makeFixture();
+  const result = run(fixture);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /contract 16 · ts-vocab 16 · java-vocab 16 · scope 2 · produced ts=2 java=1 · declarations 2/);
+});
+
+test('G1: dropping a word from the TS union is red — TS 联合类型掉一个词 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/audit.service.ts');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(" | 'claim_settle'", ''), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G1 contract has `claim_settle` but ts lacks it/);
+});
+
+test('G3: moving the settle write point is red — 落定写入点挪走 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("action: 'claim_settle'", "action: 'claim_release'"), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G3 `claim_settle` is declared produced by ts, but no literal write point was found/);
+});
+
+test('G3: Java starting to write the absent action is red — Java 开始写缺席动作 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.java, 'keelbase4j-core/src/main/java/cn/com/keelbase/runtime/WriteClaimReleaseService.java');
+  fs.appendFileSync(file, '// audit.append("claim_settle", actor.userId(), detail);\n', 'utf8');
+  const stillGreen = run(fixture);
+  assert.equal(stillGreen.status, 0, 'a commented-out append must not count — 注释里的 append 不算');
+
+  fs.writeFileSync(
+    file,
+    'package cn.com.keelbase.runtime;\nclass WriteClaimReleaseService {\n  void settle() {\n    audit.append("claim_settle", actor.userId(), detail);\n  }\n}\n',
+    'utf8',
+  );
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G3 `claim_settle` is declared absent on java, but/);
+});
+
+test('G4: a stale absence entry on a two-sided action is red — 两侧都产出却留着缺席条目 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const registryFile = path.join(fixture.root, 'specs/protocol/action-production.json');
+  const data = readJson(registryFile);
+  data.rows[1].producedBy = ['ts', 'java'];
+  fs.writeFileSync(registryFile, JSON.stringify(data, null, 2), 'utf8');
+  const javaFile = path.join(fixture.java, 'keelbase4j-core/src/main/java/cn/com/keelbase/runtime/WriteClaimReleaseService.java');
+  fs.appendFileSync(javaFile, 'class S { void s() { audit.append("claim_settle", u, d); } }\n', 'utf8');
+
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G4 `claim_settle` is produced by both sides, but absentOn.java remains/);
+});
+
+test('G4: a one-sided action without absentOn is red — 单侧产出却没有缺席条目 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const registryFile = path.join(fixture.root, 'specs/protocol/action-production.json');
+  const data = readJson(registryFile);
+  data.rows[1].absentOn = {};
+  fs.writeFileSync(registryFile, JSON.stringify(data, null, 2), 'utf8');
+
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G4 `claim_settle` is produced only by ts, but absentOn.java is missing/);
+});
+
+test('G5: renaming a cited case is red — 被引用例改名 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.spec.ts');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(SETTLE_CASE, 'renamed settle case'), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G5 `claim_settle` cites a case .* that is no longer present/);
+});
+
+test('G6: deleting the boundary sentence is red — 边界句子被删 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.java, 'README.md');
+  fs.writeFileSync(file, '# Runtime\n', 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G6 `claim_settle` anchor java:README.md no longer contains/);
+});
+
+test('G2: a declaration for a word outside the contract is red — 声明了契约没有的词 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const registryFile = path.join(fixture.root, 'specs/protocol/action-production.json');
+  const data = readJson(registryFile);
+  data.rows[1].action = 'claim_settled';
+  fs.writeFileSync(registryFile, JSON.stringify(data, null, 2), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G2 registry declares `claim_settled`, which the contract enum does not have/);
+});
+
+test('G0: a production scan with no write point exits 2, not 0 — 产出扫描零命中 ⇒ 退出 2', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/auditService\.log\(/g, 'sink('), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /TS production scan found no audit log call site/);
+});
+
+test('G0: a contract enum under the floor exits 2 — 契约枚举低于下限 ⇒ 退出 2', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/specs/protocol/schemas/v5/audit-payload.schema.json');
+  fs.writeFileSync(file, JSON.stringify({ properties: { action: { enum: ['chat', 'plan', 'claim_settle'] } } }), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /contract enum has 3 words/);
+});

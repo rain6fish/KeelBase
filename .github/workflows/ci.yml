@@ -668,7 +668,14 @@ jobs:
               # 第二道检查搭同一个 checkout：缺口登记表的 Java 副本有同样的失效模式（一份没人比对的副本）。
               node scripts/check-coverage-gaps-sync.mjs --java java-repo || rc=$?
               if [ "$rc" -eq 0 ]; then
-                exit 0
+                # The third check owns the relation the two runtimes' own suites cannot see: which
+                # actions each side writes, and why an absent one is absent. Same checkout, same token.
+                # 第三道检查守的是两个运行时各自套件都看不见的那层关系：各侧写哪些动作，缺席的那个为何缺席。
+                # 同一个 checkout、同一个 token。
+                node scripts/check-cross-side-actions.mjs --java java-repo || rc=$?
+                if [ "$rc" -eq 0 ]; then
+                  exit 0
+                fi
               fi
             fi
             if [ "$rc" -ne 1 ]; then
