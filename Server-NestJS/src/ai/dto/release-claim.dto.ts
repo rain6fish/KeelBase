@@ -4,6 +4,7 @@ import { IsDefined, IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength, Val
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WRITE_CLAIM_DECISION_STATE } from '../../governance-shared/entities/ai-write-claim.entity';
+import { NamesReleaseEvidence } from './release-evidence-note.validator';
 // Type-only: it decorates a plain property (no DI token behind it), and `isolatedModules` +
 // `emitDecoratorMetadata` require a type import for a type used in a decorated signature.
 // 仅类型导入：它标注的是普通属性（背后没有 DI 令牌），而 `isolatedModules` + `emitDecoratorMetadata`
@@ -69,13 +70,19 @@ export class ReleaseClaimViewDto {
  */
 export class ReleaseClaimDto {
   @ApiProperty({
-    description: '为何释放（必填，原样记入审计行）',
+    description:
+      '为何释放（必填，原样记入审计行；必须点名所依据的证据：查过什么、可核对的引用，或明确「维持未知」的决定）',
     minLength: 8,
     maxLength: 500,
   })
   @IsString()
   @MinLength(8)
   @MaxLength(500)
+  // F-67 / F-66 ①: a length bound alone lets `queue pressure` (14 chars) through. The note has to
+  // name the evidence the release rests on; see `release-evidence-note.validator.ts`.
+  // F-67 / F-66 ①：只卡长度会让「queue pressure」（14 字符）通过。理由必须点名释放所依据的证据；
+  // 见 `release-evidence-note.validator.ts`。
+  @NamesReleaseEvidence()
   note!: string;
 
   @ApiPropertyOptional({

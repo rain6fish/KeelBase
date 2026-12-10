@@ -597,7 +597,12 @@ is `not_released`.
 
 **A hold nobody can resolve gets a disposition, not a verdict.** A write claim whose outcome stayed
 unknown past `REVOKE_STALE_MINUTES` can be released by an administrator with a written note and an
-optional external reference. The claim moves to `closed_unknown`; `status` deliberately stays
+optional external reference. The note has to name the evidence the release rests on — what was
+consulted (the target, a lookup, a receipt, a log, the review screen's frozen view), a concrete
+reference (a row or ticket id, a URL, an HTTP call, an `@name`), or an explicit decision to leave
+the hold open. A note that names none of these — `queue pressure` is the canonical example — is
+refused with a 400 whose message lists the missing kinds. The check is lexical: it does not judge
+whether the stated evidence is true. The claim moves to `closed_unknown`; `status` deliberately stays
 `claimed`, because nothing has established whether the write landed — writing `released` would assert
 "confirmed not stored". The key stays occupied, so the same call is refused by `claimWrite` and is
 never silently retried. The act itself is one chained AI-audit row (`action=claim_release`), carrying
@@ -800,7 +805,10 @@ hand-off (`handoff/r13-qualification-1203.md`).
 释放的证据）。结果种类为 `not_released`。
 
 **滞留的占位得到的是一份处置，不是一句判决。** 结局越过 `REVOKE_STALE_MINUTES` 仍未明的写占位，可由管理员
-带书面说明（可选外部引用）释放。占位转为 `closed_unknown`，而 `status` **有意**保持 `claimed` —— 没有任何
+带书面说明（可选外部引用）释放。说明必须点名释放所依据的证据 —— 查过什么（目标、查询、回执、日志、复核屏幕
+冻结的视图）、一个可核对的引用（行号或工单号、URL、一次 HTTP 调用、`@某人`），或明确「维持未知」的决定；
+一个证据都不点名的说明 ——「queue pressure」是最典型的例子 —— 以 400 拒绝，文案列出缺的是哪几类。这道校验
+是词法的：它不判断写下的证据是否属实。占位转为 `closed_unknown`，而 `status` **有意**保持 `claimed` —— 没有任何
 东西证明这次写是否落库，写成 `released` 等于断言「确认未落库」。键仍被占住，故同一次调用会被 `claimWrite`
 拒绝，绝不会被静默重试。动作本身是一条带链 AI 审计行（`action=claim_release`），带说明与引用，**不**带
 任何结局词。该行同时陈述**询问说了什么**：散文写次数，不论几次都是 `lookups: N asked (see releaseLookups)`

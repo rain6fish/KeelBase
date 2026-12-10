@@ -506,6 +506,14 @@ describe('AW-2 audit reader: field whitelist + org/period scope', () => {
         await releaseAs(auditor.token, 'e2e-release-auditor').expect(403);
         await releaseAs(admin.token, 'short').expect(400);
 
+        // F-67 / F-66 ①: a 14-character excuse clears the length bound, so the 400 must come from
+        // the note naming no evidence at all — and say which evidence is missing.
+        // F-67 / F-66 ①：14 个字符的空话越过了长度下限，因此 400 必须来自「理由没点名任何证据」，
+        // 并说明缺的是哪几类证据。
+        const excuse = await releaseAs(admin.token, 'queue pressure').expect(400);
+        expect(String(excuse.body.message)).toContain('证据');
+        expect(String(excuse.body.message)).toContain('target/lookup/status/receipt/history/log');
+
         const res = await releaseAs(admin.token, 'e2e: target has no record for this request').expect(200);
         expect(res.body.data).toMatchObject({
           outcome: 'released_unknown',
