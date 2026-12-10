@@ -820,17 +820,88 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
       expect(result.total).toBe(2);
       expect(result.items[0]).toMatchObject({ status: 'executed', targetExists: true, targetSoftDeleted: false, targetTitle: '晨会' });
       // ② 绑定：Action Center item 键集 == side-effect-revoke.item 契约（v3，含 change + 级联组两键）
+      //    + `disputed`（F-55：本人面新增的布尔状态；契约 v3 已发布且不改，故在本地绑定处显式列出，
+      //    契约多一列或少一列仍会红）。
+      // ② Binding: the Action Center item key set == the side-effect-revoke.item contract (v3, with
+      //    change + the two cascade keys) + `disputed` (F-55's boolean state on the own face; the
+      //    published v3 contract is unchanged, so the one additive key is named here and any contract
+      //    drift still fails).
       const defs = (
         JSON.parse(
           readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v3/side-effect-revoke.schema.json'), 'utf8'),
         ) as { definitions: { item: { properties: Record<string, unknown> } } }
       ).definitions;
-      expect(Object.keys(result.items[0]).sort()).toEqual(Object.keys(defs.item.properties).sort());
+      expect(Object.keys(result.items[0]).sort()).toEqual(
+        [...Object.keys(defs.item.properties), 'disputed'].sort(),
+      );
       expect(result.items[1]).toMatchObject({ status: 'revoked', targetExists: true, targetSoftDeleted: true, targetTitle: '买牛奶' });
       // 数据最小化：清单不回显 argsHash / before/after 快照
       expect(result.items[0]).not.toHaveProperty('argsHash');
       expect(result.items[0]).not.toHaveProperty('beforeSnapshot');
       expect(result.items[0]).not.toHaveProperty('afterSnapshot');
+    });
+
+    // F-55: the person who triggered the action must see that the two sides disagreed. The owner
+    // face carries the state only; the diff and the evidence stay on the operator face.
+    // F-55：触发这次动作的人必须看到「两边对不上」。本人面只带状态；差集与证据留在运营面。
+    it('带未了结争议的行 disputed=true；无争议与已确认的争议为 false（不带证据原文）', async () => {
+      const openDispute = JSON.stringify({
+        declared: [{ resultType: 'event', resultId: 42 }],
+        stored: [],
+        onlyDeclared: [{ resultType: 'event', resultId: 42 }],
+        onlyStored: [],
+        decidedAt: '2026-12-10T00:00:00.000Z',
+      });
+      const acknowledged = JSON.stringify({
+        declared: [{ resultType: 'event', resultId: 44 }],
+        stored: [],
+        onlyDeclared: [{ resultType: 'event', resultId: 44 }],
+        onlyStored: [],
+        decidedAt: '2026-12-10T00:00:00.000Z',
+        acknowledgedAt: '2026-12-10T01:00:00.000Z',
+        acknowledgedBy: 'admin',
+      });
+      repo.findAndCount.mockResolvedValue([
+        [
+          { ...baseEffect(1, 'event', 42), revokeDispute: openDispute },
+          { ...baseEffect(2, 'event', 43), revokeDispute: null },
+          { ...baseEffect(3, 'event', 44), revokeDispute: acknowledged },
+        ],
+        3,
+      ]);
+      entityManager.getRepository.mockReturnValue({
+        findOne: jest.fn().mockResolvedValue({ title: 't', deletedAt: null }),
+      });
+
+      const result = await service.listOwned('42', {});
+
+      expect(result.items[0]).toMatchObject({ id: 1, disputed: true });
+      expect(result.items[1]).toMatchObject({ id: 2, disputed: false });
+      expect(result.items[2]).toMatchObject({ id: 3, disputed: false });
+      // Data minimisation: the boolean travels, the diff/evidence does not.
+      // 数据最小化：只下发布尔状态，不下发差集/证据。
+      expect(result.items[0]).not.toHaveProperty('dispute');
+    });
+
+    // The new field must not widen the scope: the query is still narrowed to the caller, so another
+    // user's rows (disputed or not) cannot appear.
+    // 新字段不得放宽范围：查询仍收窄到调用方，故他人的行（无论是否争议）不会出现。
+    it('争议行也只取本人：where userId 不放宽，他人行不出现', async () => {
+      repo.findAndCount.mockResolvedValue([
+        [{ ...baseEffect(1, 'event', 42), revokeDispute: '{"onlyDeclared":[{"resultType":"event","resultId":42}]}' }],
+        1,
+      ]);
+      entityManager.getRepository.mockReturnValue({
+        findOne: jest.fn().mockResolvedValue({ title: 't', deletedAt: null }),
+      });
+
+      const result = await service.listOwned('42', {});
+
+      expect(repo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: '42' } }),
+      );
+      expect(result.items.map((i) => i.id)).toEqual([1]);
+      expect(result.items[0].disputed).toBe(true);
     });
 
     it('D2：由快照导出紧凑变更摘要（created / updated 字段名；仍不回显快照值）', async () => {

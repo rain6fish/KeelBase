@@ -2053,6 +2053,19 @@ describe('App (e2e)', () => {
         evtOther.id,
       );
 
+      // F-55: mark the owner's row as disputed (declaration vs held). The own face must carry the
+      // state, not the diff; the other user's list must still exclude the row.
+      // F-55：把本人的行标成争议（声明与持有不一致）。本人面必须带出状态而非差集；他人清单仍不含该行。
+      await ds.getRepository('ai_tool_side_effects').update(effectOwner.id, {
+        revokeDispute: JSON.stringify({
+          declared: [{ resultType: 'event', resultId: evtOwner.id }],
+          stored: [],
+          onlyDeclared: [{ resultType: 'event', resultId: evtOwner.id }],
+          onlyStored: [],
+          decidedAt: new Date().toISOString(),
+        }),
+      });
+
       // 未认证 → 401
       await request(app.getHttpServer()).get('/api/v1/ai/my/tool-effects').expect(401);
 
@@ -2068,17 +2081,20 @@ describe('App (e2e)', () => {
       expect(row.resultId).toBe(evtOwner.id);
       expect(row.targetTitle).toBe('我的 AI 事件');
       expect(row.status).toBe('executed');
+      expect(row.disputed).toBe(true);
+      expect(row).not.toHaveProperty('dispute');
       expect(row).not.toHaveProperty('argsHash');
       expect(row).not.toHaveProperty('beforeSnapshot');
       expect(row).not.toHaveProperty('afterSnapshot');
 
-      // 隔离：他人清单不含我的 effect
+      // 隔离：他人清单不含我的 effect，也看不到我的争议
       const otherRes = await request(app.getHttpServer())
         .get('/api/v1/ai/my/tool-effects')
         .set(authHeader(other.accessToken))
         .expect(200);
       expect(otherRes.body.data.items.map((i: any) => i.id)).not.toContain(effectOwner.id);
       expect(otherRes.body.data.items.length).toBe(1);
+      expect(otherRes.body.data.items[0].disputed).toBe(false);
 
       // 本人撤销后 → status=revoked（服务端归一，目标软删）
       await request(app.getHttpServer())

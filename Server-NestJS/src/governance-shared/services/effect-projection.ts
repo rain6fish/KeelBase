@@ -374,6 +374,12 @@ export class EffectProjection {
           // KB-6：撤销能力档位 + 归一状态（4 值，禁把 governed_external 显示为 revoked）
           revokeClass: this.readRevokeClass(effect),
           revokeStatus: effect.revokeStatus ?? null,
+          // REV-1 / ARC-6: whether this row carries an open dispute, as a boolean. The person who
+          // triggered the action must see that the two sides disagreed (F-55); the diff itself stays
+          // on the operator side, so this face carries the state and not the evidence.
+          // REV-1 / ARC-6：本行是否带未了结争议，以布尔值呈现。触发这次动作的人必须看到「两边对不上」
+          //（F-55）；差集原文留在运营面，故本人面只带状态、不带证据。
+          disputed: this.dispute.hasOpenDispute(effect),
           // 级联补偿（v3）：组标识 + 根引用
           compensationGroup: effect.compensationGroup ?? null,
           parentEffectId: effect.parentEffectId ?? null,

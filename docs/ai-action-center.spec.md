@@ -114,6 +114,9 @@ This is the productized slice of the Trust North Star: the same backend evidence
       "targetExists": true,
       "targetSoftDeleted": false,
       "status": "executed",        // 服务端归一：targetSoftDeleted ? 'revoked' : 'executed'
+      // F-55: true when this row carries an open declaration-vs-held dispute; the state only — no diff.
+      // F-55：本行有未了结的「声明与持有不一致」争议时为 true；只给状态，不给差集。
+      "disputed": false,
       "conversationId": 318,       // 关联会话 → 轨迹下钻
       "createdAt": "2026-09-04T09:30:00Z"
     }],
@@ -123,6 +126,10 @@ This is the productized slice of the Trust North Star: the same backend evidence
 ```
 
 - 数据最小化 / Data minimization：列表**不返回**原始 `args`/`argsHash`/`before/after` 快照；属主要答六问时经 §5.1b 的**单行**读面取自己的前后快照（仍不回参数）；其它字段级证据经「查看证据」走 B4/审计面（管理端既有脱敏/打码纪律不变）。
+
+- Dispute state (F-55). `disputed` is the boolean reading of "the declaration and what was held disagreed", from the same `hasOpenDispute` predicate the operator face uses. A row is `true` only while the dispute is open; an admin acknowledgement (ARC-6) turns it back to `false`. The own face carries the state alone — the diff and evidence stay on the operator face and in the evidence detail, and are not copied into this row.
+- 争议状态（F-55）：`disputed` 是「声明与持有不一致」的布尔读数，与运营面共用同一个 `hasOpenDispute` 判据。只有争议未了结时才为 `true`；管理员确认（ARC-6）后回到 `false`。本人面只带状态 —— 差集与证据留在运营面与证据详情，不在本行复制原文。
+
 - 边界 / Edge cases：空 → `items: []`；无该副作用 → 不进列表；非本人查询他人 → 结果恒空（不 403，防存在性枚举）；管理员调用 → 返回其本人（管理员账号自己的动作），不回全部。
 
 ### 5.1b `GET /api/v1/ai/my/tool-effects/:id/audit`（单身份六问）/ 5.1b GET /api/v1/ai/my/tool-effects/:id/audit (single-identity six answers)
