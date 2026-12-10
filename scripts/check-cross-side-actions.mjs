@@ -19,7 +19,11 @@
  * other side does not.
  *
  * Fail-closed: a scan that finds nothing exits 2, not 0. Exit 1 means a declaration disagrees with
- * the code (the normal red); exit 2 means the gate itself could not read its inputs.
+ * the code (the normal red); exit 2 means the gate itself could not read its inputs. G7 reads the
+ * declared record fields off every production write point: a field the declaration pins to null must
+ * be absent (one extra is red), a field it pins to a value must carry that value (one missing is red),
+ * and a non-literal value is a malfunction (exit 2), not a pass. `source` is pinned on the TS side
+ * only — Java's payload has no such column, and demanding one would be a 4J semantic change.
  *
  * Usage:
  *   node scripts/check-cross-side-actions.mjs [--java <javaRepoDir>] [--root <repoDir>]
@@ -38,7 +42,9 @@
  * 哪个侧产出哪个动作、另一侧为什么不产出。
  *
  * **fail-closed**：扫描不到东西退出 2，而不是 0。退出 1 表示声明与代码不符（正常的红）；退出 2 表示
- * 闸自己读不了输入。
+ * 闸自己读不了输入。G7 把声明里的记录字段逐条对每个生产写入点取证：声明钉为 null 的字段必须缺席（多一个
+ * 即红），钉了取值的字段必须带上该值（少一个即红），而取值不是字面量属故障（退出 2），不算通过。`source`
+ * 只在 TS 侧钉 —— Java 的载荷没有这一列，要求它就得改 4J 语义。
  *
  * 用法：
  *   node scripts/check-cross-side-actions.mjs [--java <javaRepoDir>] [--root <repoDir>]
@@ -51,6 +57,25 @@ import { fileURLToPath } from 'node:url';
 
 const FLOOR = 16;
 const VOCAB_FLOOR_MARGIN = 4;
+
+// G7 pins the record-level fields a producing write point must read. The keys are the declaration's
+// field names; the write-point names are `action`, `source`, `outcome`. Java's hashed payload is
+// `{action, userId, detail}` and has no `source` column at all (the design's §2.4), so `source` is
+// only evidenceable on the TS side — requiring it of Java would be a 4J semantic change, out of
+// scope for this gate.
+// G7 钉住产出写入点必须读到的记录级字段。左侧是声明里的字段名，写入点侧是 `action`/`source`/`outcome`。
+// Java 的哈希载荷只有 `{action, userId, detail}`，根本没有 `source` 列（设计件 §2.4），故 `source` 只在
+// TS 侧可取到证 —— 要求 Java 带上它属于改 4J 语义，不在本闸范围。
+const PIN_FIELDS = [
+  { writeKey: 'action', declaredKey: 'action' },
+  { writeKey: 'source', declaredKey: 'sourceWhenProduced' },
+  { writeKey: 'outcome', declaredKey: 'outcomeWhenProduced' },
+];
+const PIN_WRITE_KEYS = PIN_FIELDS.map((pin) => pin.writeKey);
+const SIDE_PIN_WRITE_KEYS = {
+  ts: PIN_WRITE_KEYS,
+  java: ['action', 'outcome'],
+};
 const SKIP_DIRS = new Set(['.git', '.claude', 'node_modules', 'target', 'dist', 'coverage', 'build']);
 function die(message) {
   console.error(`✗ ${message}`);
@@ -155,14 +180,20 @@ function maskComments(source) {
 
 /**
  * Read one `auditService.log(` / `this.audit.log(` argument block and return the literal
- * `action: '<word>'` values inside it. Parentheses are counted outside strings and comments, so a
- * prose parenthesis in `detail` cannot close the block early.
+ * `action: '<word>'` values inside it, plus the G7 field pins (`action`/`source`/`outcome`) the row
+ * object reads. Parentheses are counted outside strings and comments, so a prose parenthesis in
+ * `detail` cannot close the block early. A pin key whose value is not a string literal or `null` is
+ * recorded as unreadable: the gate cannot corroborate it and must exit 2 rather than guess.
  *
- * 读一个 `auditService.log(` / `this.audit.log(` 的实参块，返回块内字面量 `action: '<word>'`。括号只在
- * 字符串与注释之外计数，故 `detail` 散文里的括号不会提前把块收掉。
+ * 读一个 `auditService.log(` / `this.audit.log(` 的实参块，返回块内字面量 `action: '<word>'`，外加该行
+ * 对象读到的 G7 字段钉（`action`/`source`/`outcome`）。括号只在字符串与注释之外计数，故 `detail` 散文里的
+ * 括号不会提前把块收掉。取值不是字符串字面量或 `null` 的字段钉记为「读不出」：闸无法取证，必须退出 2，
+ * 不得猜。
  */
 function scanCall(source, openIndex) {
   const literals = [];
+  const fields = {};
+  const unreadable = [];
   let depth = 0;
   let state = 'code';
   for (let i = openIndex; i < source.length; i++) {
@@ -175,14 +206,23 @@ function scanCall(source, openIndex) {
       if (c === '(') depth++;
       else if (c === ')') {
         depth--;
-        if (depth === 0) return { end: i, literals };
-      } else if ((c === 'a' || c === 'A') && /[A-Za-z0-9_]/.test(source[i - 1] ?? '')) {
-        // A preceding identifier character means this is not the start of a key. / 前一字符是标识符字符 ⇒ 不是键的开头。
-      } else if (source.startsWith('action', i)) {
-        const match = /^action\s*:\s*'([a-z_]+)'/.exec(source.slice(i, i + 80));
-        if (match) {
-          literals.push({ word: match[1], line: lineAt(source, i) });
-          i += match[0].length - 1;
+        if (depth === 0) return { end: i, literals, fields, unreadable };
+      } else if (!/[A-Za-z0-9_$]/.test(source[i - 1] ?? '')) {
+        const key = PIN_WRITE_KEYS.find(
+          (candidate) => source.startsWith(candidate, i) && !/[A-Za-z0-9_$]/.test(source[i + candidate.length] ?? ''),
+        );
+        if (key) {
+          const tail = source.slice(i + key.length);
+          const literal = /^\s*:\s*(?:'([a-z_]+)'|(null)\b)/.exec(tail);
+          if (literal) {
+            const value = literal[1] !== undefined ? literal[1] : null;
+            if (key === 'action') literals.push({ word: value, line: lineAt(source, i) });
+            if (!(key in fields)) fields[key] = value;
+            i += key.length + literal[0].length - 1;
+          } else if (/^\s*:/.test(tail) && !(key in fields)) {
+            fields[key] = undefined;
+            unreadable.push({ key, line: lineAt(source, i) });
+          }
         }
       }
     } else if (state === 'line') {
@@ -195,14 +235,57 @@ function scanCall(source, openIndex) {
       else if (c === quote) state = 'code';
     }
   }
-  return { end: source.length, literals };
+  return { end: source.length, literals, fields, unreadable };
 }
 
-function addHit(map, word, file, line, label) {
+/**
+ * Split a Java call's argument list at top-level commas. Strings and nested bracket groups are
+ * skipped, so `detail(claim, note, evidence)` stays one argument. Returns the trimmed argument
+ * texts; a missing trailing argument is simply absent.
+ *
+ * 按顶层逗号切 Java 调用的实参表。字符串与嵌套括号组会被跳过，故 `detail(claim, note, evidence)` 仍是
+ * 一个实参。返回去掉首尾空白的实参文本；缺的尾参就是不出现。
+ */
+function readJavaArguments(source, openIndex) {
+  const args = [];
+  let start = openIndex + 1;
+  let depth = 0;
+  let state = 'code';
+  for (let i = openIndex + 1; i < source.length; i++) {
+    const c = source[i];
+    const n = source[i + 1];
+    if (state === 'code') {
+      if (c === '/' && n === '/') { state = 'line'; i++; continue; }
+      if (c === '/' && n === '*') { state = 'block'; i++; continue; }
+      if (c === '"' || c === "'") { state = c === '"' ? 'double' : 'single'; continue; }
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') {
+        if (c === ')' && depth === 0) { args.push(source.slice(start, i).trim()); return args; }
+        depth--;
+      } else if (c === ',' && depth === 0) {
+        args.push(source.slice(start, i).trim());
+        start = i + 1;
+      }
+    } else if (state === 'line') {
+      if (c === '\n') state = 'code';
+    } else if (state === 'block') {
+      if (c === '*' && n === '/') { state = 'code'; i++; }
+    } else {
+      const quote = state === 'double' ? '"' : "'";
+      if (c === '\\') i++;
+      else if (c === quote) state = 'code';
+    }
+  }
+  return args;
+}
+
+function addHit(map, word, file, line, label, fields = {}, unreadable = []) {
   if (!map.has(word)) map.set(word, []);
   const hits = map.get(word);
   const key = `${label}|${line}`;
-  if (!hits.some((hit) => `${hit.label}|${hit.line}` === key)) hits.push({ label, line });
+  if (!hits.some((hit) => `${hit.label}|${hit.line}` === key)) {
+    hits.push({ label, line, fields: { ...fields, action: word }, unreadable });
+  }
 }
 
 // ── Input 1: the contract's action enum ────────────────────────────────────────────────────────
@@ -259,8 +342,8 @@ walk(TS_SRC_DIR, (file) => {
   while ((call = callPattern.exec(masked)) !== null) {
     tsCallSites++;
     const openIndex = masked.indexOf('(', call.index + call[0].length - 1);
-    const { literals } = scanCall(source, openIndex);
-    for (const literal of literals) addHit(tsProduction, literal.word, file, literal.line, REL(file));
+    const { literals, fields, unreadable } = scanCall(source, openIndex);
+    for (const literal of literals) addHit(tsProduction, literal.word, file, literal.line, REL(file), fields, unreadable);
   }
 });
 if (tsCallSites === 0) die('TS production scan found no audit log call site — TS 产出扫描零命中');
@@ -277,7 +360,22 @@ walk(JAVA_REPO, (file) => {
   let append;
   while ((append = appendPattern.exec(masked)) !== null) {
     javaWritePoints++;
-    addHit(javaProduction, append[1], file, lineAt(source, append.index), REL(file));
+    // The outcome is the fifth argument of the seven-argument overload (`action, userId, detail,
+    // isError, outcome, tool, conversationId`). A shorter overload defaults it to null; a
+    // non-literal expression cannot be corroborated and is recorded as unreadable.
+    // outcome 是七参重载的第 5 个实参（`action, userId, detail, isError, outcome, tool, conversationId`）。
+    // 更短的重载默认它为 null；非常量表达式无法取证，记为读不出。
+    const openIndex = masked.indexOf('(', append.index);
+    const args = readJavaArguments(masked, openIndex);
+    const outcomeArg = args[4];
+    let outcome = null;
+    const unreadable = [];
+    if (outcomeArg !== undefined && outcomeArg !== 'null') {
+      const literal = /^"([a-z_]+)"$/.exec(outcomeArg);
+      if (literal) outcome = literal[1];
+      else { outcome = undefined; unreadable.push({ key: 'outcome', line: lineAt(source, append.index) }); }
+    }
+    addHit(javaProduction, append[1], file, lineAt(source, append.index), REL(file), { outcome }, unreadable);
   }
 });
 if (javaWritePoints === 0) die('Java production scan found no audit.append literal — Java 产出扫描零命中');
@@ -471,6 +569,54 @@ for (const row of registry.rows) {
     }
     if (!readFileSync(full, 'utf8').includes(doc.mustContain)) {
       problem(`G6 \`${row.action}\` anchor ${doc.repo}:${doc.file} no longer contains \`${doc.mustContain}\` — 锚点句子已改掉（${registryRef(row.action)}）`);
+    }
+  }
+}
+
+// G7: every declared record field is read off each production write point. A field the declaration
+// pins to null must not appear (one extra), a field it pins to a value must appear with that value
+// (one missing, or a wrong value), and a pin whose value is not a literal is a malfunction, not a
+// pass. `action` is checked on both sides; `source` only on TS, whose row object carries it.
+for (const row of registry.rows) {
+  const declared = row.fields;
+  if (!declared || typeof declared !== 'object' || Array.isArray(declared)) {
+    die(`registry row ${row.action} has no fields object for G7 — ${row.action} 没有供 G7 使用的 fields 对象`);
+  }
+  const unknown = Object.keys(declared).filter((key) => !PIN_FIELDS.some((pin) => pin.declaredKey === key));
+  if (unknown.length > 0) {
+    die(`registry row ${row.action} fields has unknown key(s): ${unknown.join(', ')} — ${row.action} 的 fields 有未知键`);
+  }
+  for (const pin of PIN_FIELDS) {
+    if (!(pin.declaredKey in declared)) {
+      die(`registry row ${row.action} fields lacks \`${pin.declaredKey}\` — ${row.action} 的 fields 缺 \`${pin.declaredKey}\``);
+    }
+  }
+  if (declared.action !== row.action) {
+    problem(`G7 \`${row.action}\` fields.action pins \`${declared.action}\` — 声明的 fields.action 与行动作不符（${registryRef(row.action)}）`);
+  }
+
+  const renderValue = (value) => (value === null || value === undefined ? 'null' : `\`${value}\``);
+  for (const pin of PIN_FIELDS) {
+    const expected = declared[pin.declaredKey] ?? null;
+    if (expected !== null && !row.producedBy.some((side) => SIDE_PIN_WRITE_KEYS[side].includes(pin.writeKey))) {
+      problem(`G7 \`${row.action}\` pins \`${pin.writeKey}\` to ${renderValue(expected)}, but no producing side carries that field — \`${row.action}\` 钉了 \`${pin.writeKey}\`，却没有产出一侧带该字段（${registryRef(row.action)}）`);
+    }
+    for (const side of row.producedBy) {
+      if (!SIDE_PIN_WRITE_KEYS[side].includes(pin.writeKey)) continue;
+      for (const hit of productionBySide[side].get(row.action) ?? []) {
+        const unreadable = (hit.unreadable ?? []).find((entry) => entry.key === pin.writeKey);
+        if (unreadable) {
+          die(`${side} write point ${hit.label}:${unreadable.line} gives \`${pin.writeKey}\` a non-literal value — ${side} 写入点 ${hit.label}:${unreadable.line} 的 \`${pin.writeKey}\` 不是字面量，闸读不出`);
+        }
+        const actual = hit.fields?.[pin.writeKey] ?? null;
+        if (actual === expected) continue;
+        const kind = expected === null
+          ? 'sets a field the declaration pins to null (one extra) — 多一个'
+          : actual === null
+            ? 'omits a field the declaration pins (one missing) — 少一个'
+            : 'disagrees with the declaration — 取值不符';
+        problem(`G7 \`${row.action}\` ${side} write point ${hit.label}:${hit.line} ${kind}: \`${pin.writeKey}\` is ${renderValue(actual)}, declaration pins ${renderValue(expected)} — G7 字段钉失败（${registryRef(row.action)}）`);
+      }
     }
   }
 }

@@ -43,3 +43,5 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: node scripts/check-cross-side-actions.mjs --java java-repo
+      - name: Run the gate's own regression tests
+        run: node --test scripts/check-cross-side-actions.test.mjs

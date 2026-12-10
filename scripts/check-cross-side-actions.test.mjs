@@ -8,6 +8,9 @@
  * moving a write point, a Java file that starts writing the absent action, a deleted boundary
  * sentence, a renamed cited test, and a stale declaration. Two cases prove the fail-closed side:
  * a scan that finds no write point, and a contract enum under the floor, must exit 2 rather than 0.
+ * G7 cases pin each declared record field against both sides' write points (an extra `outcome`, a
+ * missing `source`, a wrong value) and prove a non-literal value exits 2. The B2 case pins the
+ * weekly workflow to this suite, so the schedule runs more than the static comparison.
  *
  * Run: node --test scripts/check-cross-side-actions.test.mjs
  *
@@ -15,7 +18,9 @@
  *
  * 这道闸存在的意义就是能被改红。每个用例在一次性目录树里改掉一条声明或一个源码事实，要求闸点名改了什么：
  * TS 联合类型掉一个词、写入点挪走、Java 文件开始写缺席的动作、边界句子被删、被引测试改名、声明过期。另有
- * 两例证明 fail-closed：扫描零写入点、契约枚举低于下限，都必须退出 2 而不是 0。
+ * 两例证明 fail-closed：扫描零写入点、契约枚举低于下限，都必须退出 2 而不是 0。G7 用例把声明里的每个记录
+ * 字段对两侧写入点取证（多写 `outcome`、少写 `source`、取值不符），并证明非常量取值退出 2。B2 用例把每周
+ * 工作流钉到本套测试上，使定时运行不止跑静态比较。
  *
  * 运行：node --test scripts/check-cross-side-actions.test.mjs
  */
@@ -281,4 +286,92 @@ test('G0: a contract enum under the floor exits 2 — 契约枚举低于下限 �
   const result = run(fixture);
   assert.equal(result.status, 2);
   assert.match(result.stderr, /contract enum has 3 words/);
+});
+
+// ── G7: the declaration's fields are read off the production write points ─────────────────────────
+
+test('G7: a settle write point that adds outcome is red — 落定行多写 outcome ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(
+    file,
+    fs.readFileSync(file, 'utf8').replace("source: 'claim_settle',", "source: 'claim_settle',\n      outcome: 'executed',"),
+    'utf8',
+  );
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G7 `claim_settle` ts write point .*one extra.*outcome/);
+});
+
+test('G7: a settle write point that drops source is red — 落定行少写 source ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("      source: 'claim_settle',\n", ''), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G7 `claim_settle` ts write point .*one missing.*source/);
+});
+
+test('G7: a settle write point with the wrong source value is red — 落定行 source 取值不符 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("source: 'claim_settle'", "source: 'claim_release'"), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G7 `claim_settle` ts write point .*disagrees with the declaration.*source/);
+});
+
+test('G7: a Java release write point that passes an outcome is red — Java 释放行带 outcome ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.java, 'keelbase4j-core/src/main/java/cn/com/keelbase/runtime/WriteClaimReleaseService.java');
+  fs.writeFileSync(
+    file,
+    'package cn.com.keelbase.runtime;\nclass WriteClaimReleaseService {\n  void release() {\n    audit.append("claim_release", actor.userId(), detail, false, "executed");\n  }\n}\n',
+    'utf8',
+  );
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G7 `claim_release` java write point .*one extra.*outcome/);
+});
+
+test('G7: a declaration pin with no matching write-point value is red — 声明取值与写入点不符 ⇒ 红', () => {
+  const fixture = makeFixture();
+  const registryFile = path.join(fixture.root, 'specs/protocol/action-production.json');
+  const data = readJson(registryFile);
+  data.rows[1].fields.outcomeWhenProduced = 'executed';
+  fs.writeFileSync(registryFile, JSON.stringify(data, null, 2), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G7 `claim_settle` ts write point .*one missing.*outcome/);
+});
+
+test('G7: a non-literal TS field value exits 2 — TS 字段取值非常量 ⇒ 退出 2', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("source: 'claim_settle'", 'source: settleSource'), 'utf8');
+  const result = run(fixture);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /non-literal value/);
+});
+
+test('G7: a non-literal Java outcome exits 2 — Java outcome 非常量 ⇒ 退出 2', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.java, 'keelbase4j-core/src/main/java/cn/com/keelbase/runtime/WriteClaimReleaseService.java');
+  fs.appendFileSync(
+    file,
+    'class S { void s() { audit.append("claim_release", u, d, false, computedOutcome); } }\n',
+    'utf8',
+  );
+  const result = run(fixture);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /non-literal value/);
+});
+
+// ── B2: the weekly workflow runs this regression suite ───────────────────────────────────────────
+
+test('B2: the weekly workflow runs this suite in the same job — 每周工作流在同作业跑本测试', () => {
+  const workflowFile = path.join(path.dirname(SCRIPT), '..', '.github/workflows/cross-side-actions-weekly.yml');
+  const workflow = fs.readFileSync(workflowFile, 'utf8');
+  assert.match(workflow, /^\s*run:\s*node --test scripts\/check-cross-side-actions\.test\.mjs\s*$/m);
+  assert.doesNotMatch(workflow, /continue-on-error/);
 });
