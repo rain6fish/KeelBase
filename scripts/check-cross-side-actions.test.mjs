@@ -8,9 +8,10 @@
  * moving a write point, a Java file that starts writing the absent action, a deleted boundary
  * sentence, a renamed cited test, and a stale declaration. Two cases prove the fail-closed side:
  * a scan that finds no write point, and a contract enum under the floor, must exit 2 rather than 0.
- * G7 cases pin each declared record field against both sides' write points (an extra `outcome`, a
- * missing `source`, a wrong value) and prove a non-literal value exits 2. The B2 case pins the
- * weekly workflow to this suite, so the schedule runs more than the static comparison.
+ * G7 cases pin each declared record field against both sides' write points (an extra `outcome` or
+ * `releaseLookups`, a missing `source`, a wrong value) and prove a non-literal value exits 2. The B2
+ * cases pin the weekly workflow to this suite and to the four TS specs plus `AuditActionTest`, so the
+ * schedule runs more than the static comparison.
  *
  * Run: node --test scripts/check-cross-side-actions.test.mjs
  *
@@ -19,8 +20,8 @@
  * 这道闸存在的意义就是能被改红。每个用例在一次性目录树里改掉一条声明或一个源码事实，要求闸点名改了什么：
  * TS 联合类型掉一个词、写入点挪走、Java 文件开始写缺席的动作、边界句子被删、被引测试改名、声明过期。另有
  * 两例证明 fail-closed：扫描零写入点、契约枚举低于下限，都必须退出 2 而不是 0。G7 用例把声明里的每个记录
- * 字段对两侧写入点取证（多写 `outcome`、少写 `source`、取值不符），并证明非常量取值退出 2。B2 用例把每周
- * 工作流钉到本套测试上，使定时运行不止跑静态比较。
+ * 字段对两侧写入点取证（多写 `outcome` 或 `releaseLookups`、少写 `source`、取值不符），并证明非常量取值退出
+ * 2。B2 用例把每周工作流钉到本套测试，并钉到四个 TS spec 与 `AuditActionTest`，使定时运行不止跑静态比较。
  *
  * 运行：node --test scripts/check-cross-side-actions.test.mjs
  */
@@ -85,7 +86,7 @@ function registry() {
           ts: [`src/governance-shared/services/write.spec.ts#${SETTLE_CASE}`],
           java: [],
         },
-        fields: { action: 'claim_settle', sourceWhenProduced: 'claim_settle', outcomeWhenProduced: null },
+        fields: { action: 'claim_settle', sourceWhenProduced: 'claim_settle', outcomeWhenProduced: null, releaseLookupsWhenProduced: null },
       },
     ],
   };
@@ -367,11 +368,66 @@ test('G7: a non-literal Java outcome exits 2 — Java outcome 非常量 ⇒ 退�
   assert.match(result.stderr, /non-literal value/);
 });
 
-// ── B2: the weekly workflow runs this regression suite ───────────────────────────────────────────
+test('G7: a settle write point that adds releaseLookups is red — 落定行多写 releaseLookups ⇒ 红', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(
+    file,
+    fs.readFileSync(file, 'utf8').replace("source: 'claim_settle',", "source: 'claim_settle',\n      releaseLookups: '{\"count\":0}',"),
+    'utf8',
+  );
+  const result = run(fixture);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /G7 `claim_settle` ts write point .*one extra.*releaseLookups/);
+});
+
+test('G7: a dynamic releaseLookups on the release row is skipped when undeclared — 释放行动态 releaseLookups 未声明则跳过', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(
+    file,
+    fs.readFileSync(file, 'utf8').replace("source: 'claim_release',", "source: 'claim_release',\n      releaseLookups: evidence.releaseLookups,"),
+    'utf8',
+  );
+  const result = run(fixture);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('G7: a non-literal releaseLookups on the settle row exits 2 — 落定行 releaseLookups 非常量 ⇒ 退出 2', () => {
+  const fixture = makeFixture();
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/write.ts');
+  fs.writeFileSync(
+    file,
+    fs.readFileSync(file, 'utf8').replace("source: 'claim_settle',", "source: 'claim_settle',\n      releaseLookups: settleEvidence,"),
+    'utf8',
+  );
+  const result = run(fixture);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /non-literal value/);
+});
+
+// ── B2: the weekly workflow runs this regression suite and the design's wider case set ───────────
 
 test('B2: the weekly workflow runs this suite in the same job — 每周工作流在同作业跑本测试', () => {
   const workflowFile = path.join(path.dirname(SCRIPT), '..', '.github/workflows/cross-side-actions-weekly.yml');
   const workflow = fs.readFileSync(workflowFile, 'utf8');
   assert.match(workflow, /^\s*run:\s*node --test scripts\/check-cross-side-actions\.test\.mjs\s*$/m);
+  assert.doesNotMatch(workflow, /continue-on-error/);
+});
+
+test('B2: the weekly workflow runs the four named TS specs and AuditActionTest — 每周工作流跑四个 TS spec 与 AuditActionTest', () => {
+  const workflowFile = path.join(path.dirname(SCRIPT), '..', '.github/workflows/cross-side-actions-weekly.yml');
+  const workflow = fs.readFileSync(workflowFile, 'utf8');
+  const specs = [
+    'src/governance-shared/services/write-claim-decision.service.spec.ts',
+    'src/governance-shared/services/target-status-reconcile.spec.ts',
+    'src/governance-shared/services/audit-answers.service.spec.ts',
+    'src/governance-shared/services/audit-export-vocabulary.spec.ts',
+  ];
+  for (const spec of specs) assert.ok(workflow.includes(spec), `weekly workflow must run ${spec}`);
+  assert.match(workflow, /npx jest[\s\S]*?--forceExit --silent/);
+  assert.match(workflow, /working-directory: java-repo/);
+  assert.match(workflow, /mvn -B -ntp -pl keelbase4j-protocol -Dtest=AuditActionTest test/);
+  assert.match(workflow, /missing required artifact/);
   assert.doesNotMatch(workflow, /continue-on-error/);
 });
