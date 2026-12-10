@@ -7,7 +7,7 @@ import { createI18n } from 'vue-i18n'
 import zh from '@/i18n/zh'
 import en from '@/i18n/en'
 
-const { logsMock, statsMock, verifyMock, interpretationMock, identityChainMock, coverageMock, reviewsMock, objectTypesMock, answersMock, toolResultMock, errorMock, successMock, warningMock, showMock, csvMock } = vi.hoisted(() => ({
+const { logsMock, statsMock, verifyMock, interpretationMock, identityChainMock, coverageMock, reviewsMock, objectTypesMock, answersMock, toolResultMock, errorMock, successMock, warningMock, showMock, csvMock, routeMock } = vi.hoisted(() => ({
   logsMock: vi.fn(),
   statsMock: vi.fn(),
   verifyMock: vi.fn(),
@@ -23,6 +23,7 @@ const { logsMock, statsMock, verifyMock, interpretationMock, identityChainMock, 
   warningMock: vi.fn(),
   showMock: vi.fn(),
   csvMock: vi.fn(),
+  routeMock: { query: {} as Record<string, string> },
 }))
 
 vi.mock('@/api/audit', () => ({
@@ -48,7 +49,7 @@ vi.mock('@/stores/snackbar', () => ({
 }))
 vi.mock('@/utils/csv', () => ({ downloadCsv: csvMock }))
 // M2 Agent→审计联动（ffe096d）组件读 route.query.agentId，测试需 mock useRoute
-vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+vi.mock('vue-router', () => ({ useRoute: () => routeMock }))
 
 import ElementPlus from 'element-plus'
 import { ApiError } from '@/api/client'
@@ -91,6 +92,7 @@ function mountView(i18n = makeI18n()) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  routeMock.query = {}
   verifyMock.mockResolvedValue({ valid: true, checked: 0, brokenIndex: null, chain: [] })
   coverageMock.mockResolvedValue(null)
   reviewsMock.mockResolvedValue(null)
@@ -129,6 +131,28 @@ describe('AiAuditView', () => {
 
     expect(logsMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, denied: 'true' }))
     wrapper.unmount()
+  })
+
+  it('B2：?outcome=refused → 主日志查询带 outcome=refused；未知结果码忽略', async () => {
+    logsMock.mockResolvedValue([])
+    statsMock.mockResolvedValue({ totalTokens: 0 })
+
+    // The refusal notification links here with a frozen result word.
+    // 拒绝通知用它链接到这里，且该词在冻结词表内。
+    routeMock.query = { outcome: 'refused' }
+    const wrapper = mountView()
+    await flushPromises()
+    expect(logsMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, outcome: 'refused' }))
+    wrapper.unmount()
+
+    // An unknown word is not forwarded — it would match no rows while looking like a filter.
+    // 未知词不转发 —— 它会匹配不到任何行，却看起来像一次过滤。
+    vi.clearAllMocks()
+    routeMock.query = { outcome: 'not-a-result-word' }
+    const second = mountView()
+    await flushPromises()
+    expect(logsMock).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, outcome: undefined }))
+    second.unmount()
   })
 
   it('U1：导出六问 → 原样写出服务端给的六列（控制台不加列、不改词）', async () => {

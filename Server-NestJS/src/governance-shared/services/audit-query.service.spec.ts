@@ -97,6 +97,19 @@ describe('AuditQueryService（从 AuditService 拆出的查询域）', () => {
       );
     });
 
+    it('B2：getLogs outcome 过滤按等值谓词施加（通知链接的 ?outcome=refused）', async () => {
+      const qb = mockQueryBuilder();
+      await service.getLogs({ outcome: 'refused' });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.outcome = :outcome', { outcome: 'refused' });
+    });
+
+    it('B2：getUserLogs 也保留 outcome 过滤（用户维度与结果码取 AND）', async () => {
+      const qb = mockQueryBuilder();
+      await service.getUserLogs('42', { outcome: 'refused' });
+      expect(qb.where).toHaveBeenCalledWith('log.userId = :userId', { userId: '42' });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.outcome = :outcome', { outcome: 'refused' });
+    });
+
     it('A-8：getLogs denied 过滤（越权/阻断 = is_error true + **拒绝理由数组**；放行快照对象不算）', async () => {
       const qb = mockQueryBuilder();
       await service.getLogs({ denied: 'true' });

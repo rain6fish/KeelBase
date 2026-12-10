@@ -93,6 +93,13 @@ interface AuditRowQueryOptions {
   isError?: 'true' | 'false';
   denied?: 'true';
   /**
+   * Filter by the frozen result word (for example `refused`). The value is validated at the DTO
+   * boundary against the contract vocabulary; here it is only an equality predicate.
+   *
+   * 按冻结的结果码过滤（例如 `refused`）。取值在 DTO 边界按契约词表校验；这里只做等值谓词。
+   */
+  outcome?: string;
+  /**
    * Row ids already selected by another criterion — today, the business-object index. Applied as
    * an AND with every other filter and before paging, so a page can never contain a row the other
    * criterion did not select. An empty array is "nothing matched", not "no filter".
@@ -115,7 +122,7 @@ export class AuditQueryService {
 
   async getUserLogs(
     userId: string,
-    options: { limit?: number; offset?: number; since?: Date; until?: Date; ids?: number[] } = {},
+    options: { limit?: number; offset?: number; since?: Date; until?: Date; ids?: number[]; outcome?: string } = {},
     reader?: AuditReaderContext,
   ): Promise<AiAuditLogWithUser[]> {
     return this._queryLogs({ userId, ...options }, reader);
@@ -197,6 +204,10 @@ export class AuditQueryService {
     if (options.feedback) qb.andWhere('log.feedback = :feedback', { feedback: options.feedback });
     if (options.agentId) qb.andWhere('log.agent_id = :agentId', { agentId: options.agentId });
     if (options.isError) qb.andWhere('log.is_error = :isError', { isError: options.isError === 'true' });
+    // B2: the refusal notification links to the audit list with `?outcome=refused`; without this
+    // predicate the link opened a list that ignored its own filter.
+    // B2：拒绝通知把审计列表链到 `?outcome=refused`；缺这条谓词时，链接打开的列表会忽略它自己的过滤。
+    if (options.outcome) qb.andWhere('log.outcome = :outcome', { outcome: options.outcome });
     // A-8: error rows carrying **deny reasons** — judged by **shape**, not by "non-empty". Deny reasons
     // are a JSON **array**, an allow snapshot is a JSON **object**. Since 2026-10-28 the never-executed
     // rows (timeout / declined) carry an allow snapshot too, and "non-empty" would read them as denials.

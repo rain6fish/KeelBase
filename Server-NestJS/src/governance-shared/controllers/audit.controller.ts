@@ -95,6 +95,7 @@ export class AuditController {
   @ApiQuery({ name: 'since', required: false, description: '起始时间（ISO 8601）' })
   @ApiQuery({ name: 'isError', required: false, description: '按是否错误过滤（E-2 异常视图）' })
   @ApiQuery({ name: 'denied', required: false, description: '仅越权/阻断事件（A-8：isError + authorization 非空）' })
+  @ApiQuery({ name: 'outcome', required: false, description: '按结果码过滤（B2：如 refused；取值限冻结词表）' })
   @ApiQuery({ name: 'until', required: false, description: '结束时间（ISO 8601）—— 与 since 一起构成闭合期间' })
   @ApiQuery({ name: 'objectType', required: false, description: '业务对象类型（与 objectId 成对）' })
   @ApiQuery({ name: 'objectId', required: false, description: '业务对象 id（与 objectType 成对）' })
@@ -109,6 +110,10 @@ export class AuditController {
       since: query.since ? new Date(query.since) : undefined,
       until: query.until ? new Date(query.until) : undefined,
       ids,
+      // Absent means "no filter" — keep the key out so the query object stays exactly as before
+      // for callers that did not ask for it.
+      // 缺席即「不过滤」—— 不请求它的调用方，查询对象保持与之前完全一致。
+      ...(query.outcome ? { outcome: query.outcome } : {}),
     };
     const reader = { userId: user.sub, role: user.role };
     const rows = query.userId
