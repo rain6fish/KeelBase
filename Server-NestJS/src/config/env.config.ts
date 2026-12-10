@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: Apache-2.0
 
 import * as Joi from 'joi';
+import { parseAuditReviewBindings } from '../governance-core/audit-review-bindings';
 
 export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string().valid('development', 'staging', 'production', 'test').default('development'),
@@ -98,6 +99,26 @@ export const envValidationSchema = Joi.object({
   // `record-review-unassigned`（unknown）。配置了 owner 时，只有该用户名的账号能签复核回执。
   AUDIT_REVIEW_OWNER: Joi.string().max(64).allow('').default(''),
   AUDIT_REVIEW_CADENCE_DAYS: Joi.number().integer().min(1).allow('').default(''),
+  // F-70: per-record-class / per-risk-level review assignment, as a JSON array. Validated at boot
+  // with the same parser the service reads, so a misspelled action or an exemption without a reason
+  // stops the process instead of silently matching nothing.
+  //
+  // F-70：按记录类 / 风险级的复核指派，JSON 数组。启动时用服务读取的**同一个**解析器校验，故拼错的动作名
+  // 或没有理由的豁免会让进程停下，而不是静默地匹配不到任何行。
+  AUDIT_REVIEW_BINDINGS: Joi.string()
+    .allow('')
+    .default('')
+    .custom((value: string, helpers) => {
+      try {
+        parseAuditReviewBindings(value);
+        return value;
+      } catch (err) {
+        return helpers.error('any.invalid', { detail: (err as Error).message });
+      }
+    })
+    .messages({
+      'any.invalid': '{{#label}} is not a valid review-binding list: {{#detail}}',
+    }),
 
   // OAuth 第三方登录
   OAUTH_ENABLED_PROVIDERS: Joi.string().allow('').default('wechat,alipay,qq'),

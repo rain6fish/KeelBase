@@ -40,6 +40,7 @@ const CLEAN: CoverageFacts = {
   externalWriteTargetWithoutStatusQuery: false,
   recordReviewConfigured: true,
   packageHasUnreviewedRows: false,
+  packageHasNotApplicableRows: false,
 };
 
 const facts = (overrides: Partial<CoverageFacts> = {}): CoverageFacts => ({ ...CLEAN, ...overrides });
@@ -173,5 +174,28 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
       (g) => g.id,
     );
     expect(ids).not.toContain('record-review-unassigned');
+  });
+
+  it('F-70：声明豁免的行报自己的 partial 缺口，**不与** unknown 的未复核缺口混同', () => {
+    const exempt = facts({ packageHasNotApplicableRows: true });
+    const ids = applicableGaps(exempt).map((g) => g.id);
+    expect(ids).toContain('record-review-not-applicable');
+    expect(ids).not.toContain('record-review-unreviewed-window');
+    // `partial`：缺什么说得清（这些行按决定不在义务内）；把它报成 `unknown` 等于说「没人知道」。
+    // `partial`: what is missing is nameable; calling it `unknown` would say nobody can tell.
+    expect(deriveVerdict(exempt)).toBe('partial');
+  });
+
+  it('F-70：豁免与真正的漏读并存时，两条缺口各报各的，后者把结论拉到 unknown', () => {
+    const mixed = facts({ packageHasNotApplicableRows: true, packageHasUnreviewedRows: true });
+    const ids = applicableGaps(mixed).map((g) => g.id);
+    expect(ids).toContain('record-review-not-applicable');
+    expect(ids).toContain('record-review-unreviewed-window');
+    expect(deriveVerdict(mixed)).toBe('unknown');
+  });
+
+  it('F-70 反向：没有豁免行 ⇒ 这条缺口不出现（不当成常设噪音）', () => {
+    const ids = applicableGaps(facts({ packageHasNotApplicableRows: false })).map((g) => g.id);
+    expect(ids).not.toContain('record-review-not-applicable');
   });
 });

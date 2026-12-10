@@ -54,4 +54,24 @@ describe('validateEnv', () => {
       validateEnv({ ...validSecrets, NODE_ENV: 'development', JWT_SECRET: PUBLISHED_JWT_SECRET }),
     ).not.toThrow();
   });
+
+  it('F-70：合法的复核绑定清单通过，空值同样合法（= 没有绑定）', () => {
+    const bindings = JSON.stringify([
+      { action: 'tool_call', riskLevel: 'R4', owner: 'alice', cadenceDays: 3 },
+      { action: 'navigate', notApplicable: true, owner: 'alice', reason: 'no business data' },
+    ]);
+    expect(() => validateEnv({ ...validSecrets, AUDIT_REVIEW_BINDINGS: bindings })).not.toThrow();
+    expect(validateEnv({ ...validSecrets }).AUDIT_REVIEW_BINDINGS).toBe('');
+  });
+
+  it('F-70：没有理由（或拼错动作名）的绑定在启动时就拒绝，不静默地当作空绑定', () => {
+    const missingReason = JSON.stringify([
+      { action: 'navigate', notApplicable: true, owner: 'alice' },
+    ]);
+    expect(() => validateEnv({ ...validSecrets, AUDIT_REVIEW_BINDINGS: missingReason })).toThrow(
+      /AUDIT_REVIEW_BINDINGS/,
+    );
+    const typo = JSON.stringify([{ action: 'tool_cal', owner: 'alice' }]);
+    expect(() => validateEnv({ ...validSecrets, AUDIT_REVIEW_BINDINGS: typo })).toThrow(/AUDIT_REVIEW_BINDINGS/);
+  });
 });

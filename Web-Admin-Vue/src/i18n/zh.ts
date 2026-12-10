@@ -1763,6 +1763,8 @@ const zh = {
     '没有配置复核人或复核频度 ⇒ 系统里没有任何人被指派去读这些记录；有记录不等于有人读过',
   'coverageGap_record-review-unreviewed-window':
     '这一期里有审计行没有链上的复核回执 ⇒ 无法确证有人读过它们；未复核的记录不等于已复核',
+  'coverageGap_record-review-not-applicable':
+    '这一期里有行属于部署声明为无需复核的记录类，且带责任人与写明理由；豁免是配置决定，不是有人读过这些行的证据',
   filterByUser: '按用户过滤',
   filterByAgent: '按 Agent 过滤',
   // U1：按业务对象 + 区间检索，并导出六问

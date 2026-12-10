@@ -241,6 +241,23 @@ export class CoverageService {
     const unreviewedRows = this.auditReview
       ? await this.auditReview.unreviewedRowsInWindow({ since, until }, reader)
       : auditRows;
+    // F-70: declared-exempt rows are their own fact. They are not counted as unreviewed (above), and
+    // the statement must still say they exist — otherwise «outside the obligation by decision» and
+    // «nothing to review here» would read identically.
+    //
+    // F-70：已声明豁免的行是**单独**的事实。它们不算未复核（见上），而声明仍须说出它们存在 —— 否则
+    // 「按决定不在义务内」与「这里无需复核」会读成同一件事。
+    const notApplicableRows = this.auditReview
+      ? await this.auditReview.notApplicableRowsInWindow({ since, until }, reader)
+      : 0;
+    // F-70: assignment is per class now, so «configured» is asked of the window's own classes rather
+    // than of one global pair. Absent the review service the pessimistic reading stands.
+    //
+    // F-70：指派已按类进行，故「已指派」问的是**本窗口出现过的类**，而不是一对全局配置。复核服务缺席时
+    // 取悲观读数。
+    const recordReviewConfigured = this.auditReview
+      ? await this.auditReview.isWindowAssigned({ since, until })
+      : false;
 
     const facts: CoverageFacts = {
       runtime: 'ts',
@@ -256,8 +273,9 @@ export class CoverageService {
       packageHasStalledRevoke: stalledRevoke > 0,
       packageHasChatRow: chatRows > 0,
       externalWriteTargetWithoutStatusQuery: await this.hasWriteTargetWithoutStatusQuery(),
-      recordReviewConfigured: this.auditReview ? this.auditReview.reviewConfig().configured : false,
+      recordReviewConfigured,
       packageHasUnreviewedRows: unreviewedRows > 0,
+      packageHasNotApplicableRows: notApplicableRows > 0,
     };
 
     // Only the sources this statement actually read — the list is "what was consulted", not "what

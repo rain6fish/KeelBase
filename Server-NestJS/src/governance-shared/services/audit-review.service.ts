@@ -4,15 +4,24 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  InternalServerErrorException,
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Between, Repository } from 'typeorm';
 import { AiAuditLog } from '../entities/ai-audit-log.entity';
 import { AuditService } from './audit.service';
 import { sortKeys } from '../../common/canonical-json';
 import { OrgService } from '../../org/org.service';
+import {
+  parseAuditReviewBindings,
+  resolveReviewAssignment,
+  notApplicableActions,
+  type AuditReviewBinding,
+  type AuditReviewConfig,
+  type EffectiveReviewAssignment,
+} from '../../governance-core/audit-review-bindings';
 import {
   auditScopeSql,
   resolveAuditReaderScope,
@@ -54,12 +63,8 @@ import {
 
 export const AUDIT_REVIEW_ACTION = 'audit_review';
 
-export interface AuditReviewConfig {
-  /** Both an owner and a cadence are present — the deployment actually assigned the reading. */
-  configured: boolean;
-  owner: string | null;
-  cadenceDays: number | null;
-}
+/** Re-exported so callers keep one import for the review surface. */
+export type { AuditReviewBinding, AuditReviewConfig, EffectiveReviewAssignment };
 
 export interface AuditReviewScopeClaim {
   fromId: number;
@@ -84,6 +89,23 @@ export interface UnreviewedRange extends ReviewedRange {
   firstRowAt: string | null;
 }
 
+/**
+ * A record class the deployment declared not subject to review (F-70). The owner and the reason come
+ * from configuration; the counts come from the chain, so a declared class with no rows is visible as
+ * a declaration rather than mistaken for a reading.
+ *
+ * 部署声明为**无需复核**的记录类（F-70）。owner 与理由来自配置；计数来自链，故一条没有行的声明会如实
+ * 显示为「声明」，不会被误当成一次阅读。
+ */
+export interface NotApplicableClass {
+  action: string;
+  owner: string;
+  reason: string;
+  rows: number;
+  firstRowAt: string | null;
+  lastRowAt: string | null;
+}
+
 export interface AuditReviewStatus {
   config: AuditReviewConfig;
   maxAuditId: number | null;
@@ -94,6 +116,19 @@ export interface AuditReviewStatus {
   unreviewedRows: number;
   reviewedRanges: ReviewedRange[];
   unreviewedRanges: UnreviewedRange[];
+  /**
+   * Declared exemptions (F-70), with the accountable owner, the reason and how many chain rows of
+   * that class exist. These rows are **not** counted in `reviewableRows`, `reviewedRows` or
+   * `unreviewedRows`: a legal absence is not a missed reading. The coverage statement carries its own
+   * gap id for the same fact, so the two never read as one state.
+   *
+   * 已声明的豁免（F-70）：责任人、理由，以及该类在链上有多少行。这些行**不**计入 `reviewableRows` /
+   * `reviewedRows` / `unreviewedRows`：合法缺席不是漏读。覆盖声明为同一事实带自己的缺口 id，故两者
+   * 永远不会被读成同一个状态。
+   */
+  notApplicableClasses: NotApplicableClass[];
+  /** Total rows in declared-exempt classes. / 声明豁免类的行数合计。 */
+  notApplicableRows: number;
   /** Most recent receipts, newest first. */
   receipts: AuditReviewReceipt[];
   /**
@@ -203,11 +238,54 @@ export class AuditReviewService {
           ? Number(String(rawCadence).trim())
           : NaN;
     const cadenceDays = Number.isInteger(cadence) && cadence > 0 ? cadence : null;
+    // F-70: a malformed binding list is a deployment error, not an empty list. `env.config.ts`
+    // validates the same JSON at boot; this second read covers assemblies that bypass the schema
+    // (unit tests, hand-built services) and must still fail closed.
+    //
+    // F-70：绑定清单写坏是**部署错误**，不是空清单。`env.config.ts` 在启动时校验同一份 JSON；这里再读一遍
+    // 是为了覆盖绕过 schema 的装配（单测、手工装配）——它们同样必须 fail-closed。
+    let bindings: AuditReviewBinding[];
+    try {
+      bindings = parseAuditReviewBindings(this.configService.get<string>('AUDIT_REVIEW_BINDINGS'));
+    } catch (err) {
+      throw new InternalServerErrorException(
+        `复核绑定配置非法（AUDIT_REVIEW_BINDINGS）/ invalid review bindings: ${(err as Error).message}`,
+      );
+    }
     return {
       configured: Boolean(owner && cadenceDays),
       owner: owner || null,
       cadenceDays,
+      bindings,
     };
+  }
+
+  /**
+   * The effective assignment for one row (F-70). Pure apart from reading the configuration: no
+   * database, no clock — the same decision the write guard and the evidence package use.
+   *
+   * 一行的**有效**指派（F-70）。除读配置外是纯的：不查库、不读时钟 —— 与写入门禁和证据包用的是同一个
+   * 决定。
+   */
+  assignmentFor(row: { action: string; authorization?: string | null }): EffectiveReviewAssignment {
+    return resolveReviewAssignment(row, this.reviewConfig());
+  }
+
+  /**
+   * Whether this row has an assigned reading: an explicit exemption, or both an owner and a cadence.
+   * Used by the single-action evidence package, where the question is that one row.
+   *
+   * 这一行有没有被指派的阅读：明确的豁免，或 owner 与频度齐全。单条动作的证据包用它 —— 那里问的就是
+   * 那一行。
+   */
+  isAssigned(row: { action: string; authorization?: string | null }): boolean {
+    const assignment = this.assignmentFor(row);
+    return assignment.notApplicable || Boolean(assignment.owner && assignment.cadenceDays);
+  }
+
+  /** Whether this row's class was declared not subject to review (F-70). / 这一行的类是否已声明无需复核。 */
+  isNotApplicable(row: { action: string; authorization?: string | null }): boolean {
+    return this.assignmentFor(row).notApplicable;
   }
 
   /**
@@ -222,11 +300,6 @@ export class AuditReviewService {
     claim: { fromId: number; throughId: number },
   ): Promise<AuditReviewReceipt> {
     const config = this.reviewConfig();
-    if (config.owner && reviewer.username !== config.owner) {
-      throw new ForbiddenException(
-        `记录复核由 ${config.owner} 负责（AUDIT_REVIEW_OWNER）；/ record review is assigned to ${config.owner}`,
-      );
-    }
     const { fromId, throughId } = claim;
     if (!Number.isInteger(fromId) || !Number.isInteger(throughId) || fromId < 1 || throughId < fromId) {
       throw new BadRequestException('复核区间非法：需要 1 ≤ fromId ≤ throughId / invalid review range');
@@ -238,11 +311,58 @@ export class AuditReviewService {
       );
     }
 
+    // F-70: who may sign is decided **per row**, not by one global name. A range is a contiguous run
+    // of chain positions and may span several record classes; if any row it covers is assigned to
+    // someone else, the receipt would attest a reading this account was not assigned to do.
+    //
+    // When the range holds no rows (a deleted or empty range), fall back to the global owner check —
+    // the same guard this method had before bindings existed.
+    //
+    // F-70：谁能签**按行**决定，不再由一个全局名字决定。区间是一段连续的链位，可能横跨多个记录类；只要
+    // 其中任何一行指派给了别人，这张回执就是在见证一次本账号并未被指派的阅读。
+    //
+    // 区间里没有行时（已删除或空区间）退回全局 owner 检查 —— 即绑定出现之前这个方法就有的那道门。
+    const rows = await this.rowsInRange(fromId, throughId);
+    if (rows.length === 0) {
+      if (config.owner && reviewer.username !== config.owner) {
+        throw new ForbiddenException(
+          `记录复核由 ${config.owner} 负责（AUDIT_REVIEW_OWNER）；/ record review is assigned to ${config.owner}`,
+        );
+      }
+    }
+    const cadences: number[] = [];
+    for (const row of rows) {
+      // A receipt is not a record to review: it occupies a chain position but carries no reading
+      // obligation, so it must never block a range from being signed by the owner of the records
+      // inside it.
+      // 回执不是待复核的记录：它占一个链位，但不带阅读义务，故绝不能把区间挡住、让区间内真正记录的
+      // 负责人签不了。
+      if (row.action === AUDIT_REVIEW_ACTION) continue;
+      const assignment = resolveReviewAssignment(row, config);
+      if (assignment.notApplicable) continue;
+      if (assignment.owner && assignment.owner !== reviewer.username) {
+        throw new ForbiddenException(
+          `审计行 #${row.id}（${row.action}）的记录复核由 ${assignment.owner} 负责；` +
+            ` / record review of row #${row.id} (${row.action}) is assigned to ${assignment.owner}`,
+        );
+      }
+      if (assignment.cadenceDays) cadences.push(assignment.cadenceDays);
+    }
+    // The receipt keeps one cadence because its `detail` shape is published: the **tightest** cadence
+    // among the rows it covers (the shortest beat at which some covered class must be read), falling
+    // back to the global cadence when no row carries one. Storing the loosest would understate the
+    // obligation; storing each class's cadence would change a published claim shape for no reader.
+    //
+    // 回执只保留一个频度，因为它的 `detail` 形状已发布：取它所覆盖各行中**最紧**的频度（某个被覆盖的类
+    // 必须被读的最短节拍），没有行带频度时退回全局。存最松的会低估义务；逐类存会为一个读者换掉已发布的
+    // 声明形状。
+    const receiptCadence = cadences.length > 0 ? Math.min(...cadences) : config.cadenceDays;
+
     const scope: Record<string, unknown> = {
       kind: AUDIT_REVIEW_ACTION,
       fromId,
       throughId,
-      cadenceDays: config.cadenceDays,
+      cadenceDays: receiptCadence,
     };
     const saved = await this.auditService.log({
       userId: String(reviewer.id),
@@ -257,7 +377,7 @@ export class AuditReviewService {
       signedAt: new Date(saved.createdAt).toISOString(),
       fromId,
       throughId,
-      cadenceDays: config.cadenceDays,
+      cadenceDays: receiptCadence,
     };
   }
 
@@ -293,12 +413,22 @@ export class AuditReviewService {
     const maxAuditId = await this.maxAuditId();
     const totalRows = maxAuditId == null ? 0 : await this.logRepo.count();
     const receiptRowsCount = await this.logRepo.count({ where: { action: AUDIT_REVIEW_ACTION } });
-    const reviewableRows = Math.max(0, totalRows - receiptRowsCount);
+    // F-70: rows of a declared-exempt class are not obligations. They are counted here, under their
+    // own heading, and removed from every reviewed/unreviewed figure — a legal absence must not be
+    // read as a missed reading, nor as a reading that happened.
+    //
+    // F-70：已声明豁免类的行不是义务。它们在这里单独计数，并从每一个「已复核 / 未复核」数字里扣除 ——
+    // 合法缺席既不能被读成漏读，也不能被读成读过。
+    const naActions = notApplicableActions(config.bindings);
+    const notApplicableClasses = await this.describeNotApplicableClasses(config);
+    const notApplicableRows = notApplicableClasses.reduce((sum, c) => sum + c.rows, 0);
+    const reviewableRows = Math.max(0, totalRows - receiptRowsCount - notApplicableRows);
 
     const unreviewedRanges = await this.describeRanges(
       maxAuditId == null ? [] : uncoveredRanges(reviewedRanges, maxAuditId),
+      naActions,
     );
-    const reviewedRows = await this.countInRanges(reviewedRanges);
+    const reviewedRows = await this.countInRanges(reviewedRanges, naActions);
 
     return {
       config,
@@ -309,6 +439,8 @@ export class AuditReviewService {
       unreviewedRows: Math.max(0, reviewableRows - reviewedRows),
       reviewedRanges,
       unreviewedRanges: unreviewedRanges.ranges,
+      notApplicableClasses,
+      notApplicableRows,
       receipts: receipts.slice(-MAX_RECEIPTS_RETURNED).reverse(),
       receiptsTotal: receipts.length,
       receiptsTruncated: receipts.length > MAX_RECEIPTS_RETURNED,
@@ -319,9 +451,12 @@ export class AuditReviewService {
 
   /**
    * How many rows **in this window** have no receipt covering them. The coverage statement reads this
-   * one — the number is scoped like the rows the statement describes (AW-2).
+   * one — the number is scoped like the rows the statement describes (AW-2). Declared-exempt classes
+   * are excluded: they are not obligations, so counting them as unreviewed would report a legal
+   * absence as a missed reading (F-70).
    *
    * 这个窗口里有多少行**没有被任何回执覆盖**。覆盖声明读的就是它 —— 计数与声明所描述的行同一范围（AW-2）。
+   * 已声明豁免的类被排除：它们不是义务，把它们算成未复核等于把合法缺席报成漏读（F-70）。
    */
   async unreviewedRowsInWindow(
     window: { since: Date; until: Date },
@@ -329,13 +464,72 @@ export class AuditReviewService {
   ): Promise<number> {
     const covered = mergeRanges(await this.coveredRanges());
     const scope = auditScopeSql(await resolveAuditReaderScope(reader, this.orgService));
-    const total = await this.countWindow(window, scope);
+    const naActions = notApplicableActions(this.reviewConfig().bindings);
+    const total = await this.countWindow(window, scope, undefined, naActions);
     if (total === 0) return 0;
     let coveredInWindow = 0;
     for (const range of covered) {
-      coveredInWindow += await this.countWindow(window, scope, range);
+      coveredInWindow += await this.countWindow(window, scope, range, naActions);
     }
     return Math.max(0, total - coveredInWindow);
+  }
+
+  /**
+   * How many rows in this window belong to a declared-exempt class (F-70). The coverage statement
+   * needs this as its **own** fact so «legally absent» produces its own gap instead of disappearing
+   * into either the green side or the unknown side.
+   *
+   * 本窗口里有多少行属于已声明豁免的类（F-70）。覆盖声明需要把这一事实**单独**取数，使「合法缺席」产生
+   * 自己的缺口，而不是无声地落进绿色或 unknown 任何一侧。
+   */
+  async notApplicableRowsInWindow(
+    window: { since: Date; until: Date },
+    reader?: AuditReaderContext,
+  ): Promise<number> {
+    const naActions = notApplicableActions(this.reviewConfig().bindings);
+    if (naActions.length === 0) return 0;
+    const scope = auditScopeSql(await resolveAuditReaderScope(reader, this.orgService));
+    const qb = this.logRepo
+      .createQueryBuilder('log')
+      .where('log.action IN (:...naActions)', { naActions })
+      .andWhere('log.createdAt >= :since', { since: window.since })
+      .andWhere('log.createdAt <= :until', { until: window.until });
+    if (scope) qb.andWhere(scope.sql, scope.params);
+    return qb.getCount();
+  }
+
+  /**
+   * Whether every record class present in this window has an assigned reading (owner + cadence, or a
+   * declared exemption). This is the fact behind `record-review-unassigned`: with per-class bindings a
+   * global pair is no longer the only way to assign a reader, and a deployment whose bindings cover
+   * every class that actually occurs must not be reported as unassigned.
+   *
+   * Risk-level bindings deliberately do **not** count as assignment here: they narrow who reads rows
+   * of a class, they cannot establish that every row of the class has a reader. Treating them as
+   * assignment would report a partially covered class as covered — the optimistic reading this fact
+   * exists to refuse.
+   *
+   * 本窗口里出现的每个记录类是否都被指派了阅读（owner + 频度，或已声明豁免）。这就是
+   * `record-review-unassigned` 背后的事实：有了逐类绑定，全局一对不再是唯一的指派方式，一个由绑定覆盖了
+   * 实际出现过的每个类的部署，不能再被报成未指派。
+   *
+   * 风险级绑定**有意**不算作指派：它们收窄的是「谁读这个类的某些行」，不能确立该类的每一行都有人读。把它们
+   * 算作指派，会把只覆盖了一部分的类报成已覆盖 —— 那正是本事实要拒绝的乐观读数。
+   */
+  async isWindowAssigned(window: { since: Date; until: Date }): Promise<boolean> {
+    const config = this.reviewConfig();
+    if (config.configured) return true;
+    if (config.bindings.length === 0) return false;
+    const rows = await this.logRepo
+      .createQueryBuilder('log')
+      .select('log.action', 'action')
+      .addSelect('COUNT(*)', 'rows')
+      .where('log.action != :reviewAction', { reviewAction: AUDIT_REVIEW_ACTION })
+      .andWhere('log.createdAt >= :since', { since: window.since })
+      .andWhere('log.createdAt <= :until', { until: window.until })
+      .groupBy('log.action')
+      .getRawMany<{ action: string; rows: string | number }>();
+    return rows.every((row) => this.actionIsAssigned(config, row.action));
   }
 
   /**
@@ -347,6 +541,38 @@ export class AuditReviewService {
   async isRowCovered(rowId: number): Promise<boolean> {
     const ranges = mergeRanges(await this.coveredRanges());
     return ranges.some((range) => rowId >= range.fromId && rowId <= range.throughId);
+  }
+
+  private actionIsAssigned(
+    config: AuditReviewConfig,
+    action: string,
+  ): boolean {
+    // Only a class-level binding (no risk selector) can establish that a class has a reader: a
+    // risk-scoped binding covers some rows of the class, not all of them.
+    // 只有**类级**绑定（不带风险级选择器）能确立一个类有读者：风险级绑定覆盖的是该类的一部分行，不是全部。
+    const binding = config.bindings.find((b) => b.action === action && b.riskLevel === undefined);
+    if (!binding) return false;
+    if (binding.notApplicable === true) return true;
+    const owner = binding.owner ?? config.owner;
+    const cadenceDays = binding.cadenceDays ?? config.cadenceDays;
+    return Boolean(owner && cadenceDays);
+  }
+
+  /** Rows in a chain range, reduced to what per-class assignment needs. / 链位区间内的行，只带逐类指派所需的列。 */
+  private async rowsInRange(
+    fromId: number,
+    throughId: number,
+  ): Promise<Array<{ id: number; action: string; authorization: string | null }>> {
+    const rows = await this.logRepo.find({
+      select: { id: true, action: true, authorization: true },
+      where: { id: Between(fromId, throughId) },
+      order: { id: 'ASC' },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      action: row.action,
+      authorization: row.authorization ?? null,
+    }));
   }
 
   private async coveredRanges(): Promise<ReviewedRange[]> {
@@ -374,16 +600,58 @@ export class AuditReviewService {
     });
   }
 
+  /**
+   * One entry per declared-exempt class (F-70): its accountable owner, its reason, and how many chain
+   * rows of that class exist. A declared class with zero rows is listed with `rows: 0` — the
+   * declaration is a fact about the deployment, and hiding it would make an exemption look like it
+   * had been applied to real records.
+   *
+   * 每个已声明豁免的类一条（F-70）：责任人、理由，以及该类在链上有多少行。已声明但零行的类以 `rows: 0`
+   * 列出 —— 声明是关于部署的事实，藏起来会让豁免看起来像已经作用在真实记录上了。
+   */
+  private async describeNotApplicableClasses(
+    config: AuditReviewConfig,
+  ): Promise<NotApplicableClass[]> {
+    const out: NotApplicableClass[] = [];
+    for (const binding of config.bindings) {
+      if (binding.notApplicable !== true || !binding.action) continue;
+      const raw = await this.logRepo
+        .createQueryBuilder('log')
+        .select('COUNT(*)', 'rows')
+        .addSelect('MIN(log.createdAt)', 'firstRowAt')
+        .addSelect('MAX(log.createdAt)', 'lastRowAt')
+        .where('log.action = :action', { action: binding.action })
+        .getRawOne<{
+          rows: string | number;
+          firstRowAt: string | null;
+          lastRowAt: string | null;
+        }>();
+      out.push({
+        action: binding.action,
+        owner: binding.owner as string,
+        reason: binding.reason as string,
+        rows: Number(raw?.rows ?? 0),
+        firstRowAt: raw?.firstRowAt ? new Date(raw.firstRowAt).toISOString() : null,
+        lastRowAt: raw?.lastRowAt ? new Date(raw.lastRowAt).toISOString() : null,
+      });
+    }
+    return out;
+  }
+
   private async countWindow(
     window: { since: Date; until: Date },
     scope: { sql: string; params: Record<string, unknown> } | null,
     range?: ReviewedRange,
+    naActions: string[] = [],
   ): Promise<number> {
     const qb = this.logRepo
       .createQueryBuilder('log')
       .where('log.action != :reviewAction', { reviewAction: AUDIT_REVIEW_ACTION })
       .andWhere('log.createdAt >= :since', { since: window.since })
       .andWhere('log.createdAt <= :until', { until: window.until });
+    if (naActions.length > 0) {
+      qb.andWhere('log.action NOT IN (:...naActions)', { naActions });
+    }
     if (range) qb.andWhere('log.id BETWEEN :rangeFrom AND :rangeThrough', {
       rangeFrom: range.fromId,
       rangeThrough: range.throughId,
@@ -392,20 +660,24 @@ export class AuditReviewService {
     return qb.getCount();
   }
 
-  private async countInRanges(ranges: ReviewedRange[]): Promise<number> {
+  private async countInRanges(ranges: ReviewedRange[], naActions: string[] = []): Promise<number> {
     let total = 0;
     for (const range of ranges) {
-      total += await this.logRepo
+      const qb = this.logRepo
         .createQueryBuilder('log')
         .where('log.action != :reviewAction', { reviewAction: AUDIT_REVIEW_ACTION })
-        .andWhere('log.id BETWEEN :from AND :through', { from: range.fromId, through: range.throughId })
-        .getCount();
+        .andWhere('log.id BETWEEN :from AND :through', { from: range.fromId, through: range.throughId });
+      if (naActions.length > 0) {
+        qb.andWhere('log.action NOT IN (:...naActions)', { naActions });
+      }
+      total += await qb.getCount();
     }
     return total;
   }
 
   private async describeRanges(
     ranges: ReviewedRange[],
+    naActions: string[] = [],
   ): Promise<{ ranges: UnreviewedRange[]; truncated: boolean }> {
     const limited = ranges.slice(0, MAX_UNREVIEWED_RANGES);
     const out: UnreviewedRange[] = [];
@@ -422,6 +694,9 @@ export class AuditReviewService {
         .addSelect('MIN(log.createdAt)', 'firstRowAt')
         .where('log.action != :reviewAction', { reviewAction: AUDIT_REVIEW_ACTION })
         .andWhere('log.id BETWEEN :from AND :through', { from: range.fromId, through: range.throughId });
+      if (naActions.length > 0) {
+        qb.andWhere('log.action NOT IN (:...naActions)', { naActions });
+      }
       const raw = await qb.getRawOne<{
         rows: string | number;
         minId: string | number | null;

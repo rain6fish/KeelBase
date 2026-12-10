@@ -28,6 +28,7 @@ const facts = (overrides: Partial<CoverageFacts> = {}): CoverageFacts => ({
   externalWriteTargetWithoutStatusQuery: false,
   recordReviewConfigured: true,
   packageHasUnreviewedRows: false,
+  packageHasNotApplicableRows: false,
   ...overrides,
 });
 
@@ -125,5 +126,43 @@ describe('AW-3 coverage statement (assembly)', () => {
     await expect(
       service({ hasWriteTargetWithoutStatusQuery: () => true }).hasWriteTargetWithoutStatusQuery(),
     ).resolves.toBe(true);
+  });
+
+  it('F-70: an exemption is stated as its own partial gap — never as complete, never as unknown', () => {
+    const exempt = service().forFacts({
+      kind: 'period',
+      since: new Date('2026-11-01T00:00:00Z'),
+      to: new Date('2026-11-02T00:00:00Z'),
+      subjectRef: null,
+      sources: [],
+      facts: facts({ packageHasNotApplicableRows: true, packageHasExternalAnchor: true }),
+    });
+
+    const reviewGaps = exempt.gaps.map((g) => g.id).filter((id) => id.startsWith('record-review'));
+    expect(reviewGaps).toEqual(['record-review-not-applicable']);
+    expect(exempt.verdict).toBe('partial');
+    // The wire statement says plainly that the exemption is a decision, not a reading.
+    // 出门的陈述明说：豁免是决定，不是「读过」。
+    expect(exempt.gaps[0].statement).toMatch(/not evidence that anyone read/);
+  });
+
+  it('F-70: exemption plus a genuine miss reports both gaps, and the miss decides the verdict', () => {
+    const mixed = service().forFacts({
+      kind: 'period',
+      since: new Date('2026-11-01T00:00:00Z'),
+      to: new Date('2026-11-02T00:00:00Z'),
+      subjectRef: null,
+      sources: [],
+      facts: facts({
+        packageHasNotApplicableRows: true,
+        packageHasUnreviewedRows: true,
+        packageHasExternalAnchor: true,
+      }),
+    });
+
+    const ids = mixed.gaps.map((g) => g.id);
+    expect(ids).toContain('record-review-not-applicable');
+    expect(ids).toContain('record-review-unreviewed-window');
+    expect(mixed.verdict).toBe('unknown');
   });
 });

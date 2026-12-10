@@ -15,6 +15,7 @@ import { actorContext } from '../actor-context';
 import { requestContext } from '../../common/request-context';
 import { AuditChainService } from '../../common/audit-chain/audit-chain.service';
 import { buildPayload } from '../../governance-core/payload';
+import type { AuditAction } from '../../governance-core/audit-action';
 import { auditVerifyCacheKey } from '../../governance-core/cache-keys';
 import { GOVERNANCE_REPORTER } from './governance-reporter.service';
 import type { GovernanceReporter } from './governance-reporter.service';
@@ -25,7 +26,7 @@ export interface AuditEntry {
   /** D2-1c username 快照：写审计时快照用户名（独立治理库后查询无需左联 users） */
   username?: string;
   conversationId?: string;
-  action: 'chat' | 'tool_call' | 'navigate' | 'error' | 'login' | 'plan' | 'analyze' | 'knowledge' | 'delegate' | 'tool_confirmation' | 'flow_node' | 'content_blocked' | 'effect_revoke' | 'audit_review' | 'claim_release' | 'claim_settle';
+  action: AuditAction;
   detail?: string;
   model?: string;
   provider?: string;

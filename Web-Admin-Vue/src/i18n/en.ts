@@ -1757,6 +1757,8 @@ const en: ZhDict = {
     'No reviewer or review cadence is configured, so nothing assigns anyone to read these records; the presence of rows is not evidence that anyone read them.',
   'coverageGap_record-review-unreviewed-window':
     'Rows in this window have no review receipt on the audit chain, so whether anyone read them cannot be established; an unreviewed record is not a reviewed one.',
+  'coverageGap_record-review-not-applicable':
+    'Rows in this window belong to a record class the deployment declared not applicable to review, with an accountable owner and a stated reason; the exemption is a configuration decision, not evidence that anyone read those rows.',
   filterByUser: 'Filter by user',
   filterByAgent: 'Filter by agent',
   // U1: search by business object + period, and export the six answers

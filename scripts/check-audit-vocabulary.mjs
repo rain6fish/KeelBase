@@ -16,7 +16,7 @@
  * Four links, all needed before a row reads as a sentence:
  *   1. **Registry → metadata** — every registered tool has business metadata (else the label falls
  *      back to the raw tool name).
- *   2. **Action union → labels** — every `AuditEntry.action` value has a label (else `AI · effect_revoke`).
+ *   2. **Action vocabulary → labels** — every `AUDIT_ACTIONS` value has a label (else `AI · effect_revoke`).
  *   3. **Label key → both dictionaries** — every label the two above can emit resolves in zh and en
  *      (else the console shows the English fallback to a Chinese reader).
  *   4. **Coverage-gap id → both dictionaries** — same link for the coverage statement's gaps. The
@@ -35,7 +35,7 @@
  *
  * 四个环节，缺一条，记录就读不成一句话：
  *   1. **注册表 → 元数据** —— 每个注册工具都有业务元数据（否则标签回落成裸工具名）。
- *   2. **动作取值 → 标签** —— 每个 `AuditEntry.action` 取值都有标签（否则 `AI · effect_revoke`）。
+ *   2. **动作取值 → 标签** —— 每个 `AUDIT_ACTIONS` 取值都有标签（否则 `AI · effect_revoke`）。
  *   3. **标签 key → 两个字典** —— 上面两条能发出的 key 在 zh / en 都取得到（否则中文读者看到英文兜底）。
  *   4. **缺口 id → 两个字典** —— 覆盖声明那一条同理。为什么它是最安静的一环，见那一节的注释。
  *
@@ -97,11 +97,18 @@ for (const name of [...registered].sort()) {
   }
 }
 
-// ── 真源 3：动作联合类型 ────────────────────────────────────────────────────────
-const auditSrc = read('Server-NestJS/src/governance-shared/services/audit.service.ts');
-const actionUnion = auditSrc.match(/action:\s*((?:'[a-z_]+'\s*\|\s*)*'[a-z_]+')\s*;/);
-if (!actionUnion) die('audit.service.ts 里解析不到 `AuditEntry.action` 的联合类型 —— 闸本身失效');
-const actions = [...actionUnion[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+// ── 真源 3：动作取值（闭集） ────────────────────────────────────────────────────
+// F-70 moved the closed set out of the `AuditEntry.action` union (it was only a type, so the review
+// binding parser could not read it at runtime) into `governance-core/audit-action.ts`, which both the
+// writer and the parser import. The gate follows the single source.
+// F-70 把闭集从 `AuditEntry.action` 联合类型（只是类型，复核绑定解析器在运行时读不到）移到
+// `governance-core/audit-action.ts`，写入方与解析器都读它。这道闸跟着单一真源走。
+const actionSrc = read('Server-NestJS/src/governance-core/audit-action.ts');
+const actionStart = actionSrc.indexOf('export const AUDIT_ACTIONS');
+if (actionStart < 0) die('audit-action.ts 里找不到 `export const AUDIT_ACTIONS` —— 闸本身失效');
+const actionEnd = actionSrc.indexOf('] as const;', actionStart);
+if (actionEnd < 0) die('audit-action.ts 的 `AUDIT_ACTIONS` 数组没有以 `] as const;` 收尾 —— 闸本身失效');
+const actions = [...actionSrc.slice(actionStart, actionEnd).matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
 if (actions.length < 5) die(`只解析出 ${actions.length} 个动作取值（下限 5）—— 闸本身失效`);
 
 // ── 真源 4：ACTION_LABELS ──────────────────────────────────────────────────────
@@ -168,7 +175,7 @@ if (problems.length) {
   console.error('✗ 审计词汇闸未通过：\n');
   for (const p of problems) console.error(`  - ${p}`);
   console.error('\n  真源：工具名 ← `Server-NestJS/src/ai/tools/**/*.tool.ts`；元数据 ← `governance-shared/services/tool-metadata.ts`');
-  console.error('        动作取值 ← `governance-shared/services/audit.service.ts` 的 `AuditEntry.action`；标签 ← `governance-shared/services/ai-feature-map.ts`');
+  console.error('        动作取值 ← `governance-core/audit-action.ts` 的 `AUDIT_ACTIONS`；标签 ← `governance-shared/services/ai-feature-map.ts`');
   console.error('  另一个方向（元数据 → 三个字典）由 `npm run check:tool-labels` 守。');
   process.exit(1);
 }

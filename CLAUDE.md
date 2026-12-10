@@ -452,6 +452,7 @@ AUDIT_HMAC_KEY=       # 审计哈希链独立密钥，32 字节 hex（缺省回�
 AUDIT_HMAC_KEY_PREVIOUS=  # 轮换时的旧密钥（可选）：留旧值于此，verify 才验得了旧记录
 AUDIT_REVIEW_OWNER=   # AW-12 记录复核责任人（用户名）：配置后只有该账号能签复核回执；留空 ⇒ 覆盖声明报 record-review-unassigned
 AUDIT_REVIEW_CADENCE_DAYS=  # AW-12 复核频度（天）；与 AUDIT_REVIEW_OWNER 同时配置才算「已指派」
+AUDIT_REVIEW_BINDINGS=  # F-70 按记录类/风险级绑定的复核指派（JSON 数组）：[{"action":"tool_call","riskLevel":"R4","owner":"carol"}...]；notApplicable 须带 owner+reason；写坏启动即拒
 
 # 可观测性
 LOG_LEVEL=info                 # fatal | error | warn | info | debug | trace
@@ -799,8 +800,8 @@ npm run migration:run
 | GET | /api/v1/audit/coverage | Yes | 管理员或审计读者 | 审计覆盖声明：口径 + 已知缺口（AW-3，默认最近 30 天；结论由服务按事实算出） |
 | GET | /api/v1/audit/answers | Yes | 管理员或审计读者 | U1 六问导出：对象 + 区间 → 六列产品词（`{headers, rows, match}`；「0 内部名」由服务端词表保证；无匹配给一句白话；对象索引不可用的进程答 503）。R-10: a release row's Result cell states the newest reading's kind, so a carried-away CSV keeps the current-state / receipt distinction without parsing prose (read as data from the off-chain `releaseLookups` column). R-10：释放行的结果列写出最新读数的种类，带走的一份 CSV 无需解析散文即可区分当前状态 / 收据（读自链外 `releaseLookups` 列的数据）。 |
 | GET | /api/v1/audit/object-types | Yes | 管理员或审计读者 | U1 业务对象类型清单（对象检索选择器，与导出词表同源） |
-| GET | /api/v1/audit/reviews | Yes | 管理员或审计读者 | AW-12 记录复核状态：复核人/频度配置 + 回执清单 + 已复核/未复核链位（由链算出） |
-| POST | /api/v1/audit/reviews | Yes | 管理员或审计读者 | AW-12 签复核回执：写入审计链（`action=audit_review`，`detail` 带 fromId/throughId/cadenceDays）；配置 `AUDIT_REVIEW_OWNER` 时只有该账号可签；区间不得超过链尾 |
+| GET | /api/v1/audit/reviews | Yes | 管理员或审计读者 | AW-12/F-70 记录复核状态：全局/逐类复核配置 + 回执清单 + 已复核/未复核链位 + 豁免类清单（`notApplicableClasses`，带 owner/reason；不计入已复核/未复核） |
+| POST | /api/v1/audit/reviews | Yes | 管理员或审计读者 | AW-12 签复核回执：写入审计链（`action=audit_review`，`detail` 带 fromId/throughId/cadenceDays）；配置 `AUDIT_REVIEW_OWNER` 或逐类绑定时按**行**校验（区间含他人负责的行 ⇒ 403）；区间不得超过链尾 |
 | GET | /api/v1/audit/cost | Yes (ADMIN) | — | AI 成本看板：按用户×模型×意图聚合 tokens（AI-21） |
 | GET | /api/v1/audit/action-report | Yes (ADMIN) | — | AI Action Report 合规证据包（§10 P1）：执行/批准/拒绝/阻断/被治理拒绝 + 副作用计数 + 按日趋势 byDay + 审计哈希链 verify（含表内行数），可按 userId/since/limit。R-10b: `readingKinds` carries explicit aggregate buckets by reading kind (receipt / current_state / not_recorded); a reading whose kind was not recorded is listed separately, and a release with no reading enters none of them. The report still lists no individual reading — the kinds travel per decision in the evidence packages. R-10b：`readingKinds` 按读数种类给出显式聚合桶（receipt / current_state / not_recorded）；种类未记录的读数单独成桶，没有读数的释放不进任何桶。报表仍不列单次读数 —— 逐次决定的种类随证据包带走。 |
 | GET | /api/v1/audit/action-report/export | Yes (ADMIN) | — | D4 审计证据包导出：ActionReport + 合规段 + 全量链行 + 签名（`keelbase-audit-evidence/5`，可提交审计机构、离线机器验证）。R-10b: each release decision in `chain` carries its reading kind in the **signed** `releaseReadings` section. R-10b：`chain` 中每次释放决定在**入签**的 `releaseReadings` 段带出读数种类。 |

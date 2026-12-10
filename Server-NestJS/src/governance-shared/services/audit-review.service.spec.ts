@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuditReviewService, mergeRanges, uncoveredRanges } from './audit-review.service';
 import type { AuditService } from './audit.service';
@@ -20,26 +20,127 @@ import type { AuditService } from './audit.service';
 const configOf = (env: Record<string, string>): ConfigService =>
   ({ get: (key: string) => env[key] }) as unknown as ConfigService;
 
-function repoWithMaxId(maxId: number | null) {
+function repoWithMaxId(
+  maxId: number | null,
+  rows: Array<{ id: number; action: string; authorization?: string | null }> = [],
+) {
   const qb = {
     select: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
+    groupBy: jest.fn().mockReturnThis(),
     getRawOne: jest.fn().mockResolvedValue({ maxId }),
+    getRawMany: jest.fn().mockResolvedValue([]),
     getCount: jest.fn().mockResolvedValue(0),
   };
-  return { createQueryBuilder: jest.fn(() => qb) } as never;
+  return {
+    createQueryBuilder: jest.fn(() => qb),
+    find: jest.fn(async () => rows),
+    builder: qb,
+  } as never;
 }
 
-function build(env: Record<string, string>, maxId: number | null = 10) {
+function build(
+  env: Record<string, string>,
+  maxId: number | null = 10,
+  rows: Array<{ id: number; action: string; authorization?: string | null }> = [],
+) {
   const auditService = { log: jest.fn().mockResolvedValue({ id: 11, createdAt: new Date('2026-11-06T00:00:00Z') }) };
   const service = new AuditReviewService(
-    repoWithMaxId(maxId),
+    repoWithMaxId(maxId, rows),
     auditService as unknown as AuditService,
     configOf(env),
   );
   return { service, auditService };
+}
+
+const serviceWith = (repo: unknown, env: Record<string, string> = {}) =>
+  new AuditReviewService(repo as never, { log: jest.fn() } as unknown as AuditService, configOf(env));
+
+/** A receipt row as the chain stores it: the claim lives in `detail`, signed as one JSON object. */
+const receipt = (id: number, detail: string | null, username: string | null = 'alice') => ({
+  id,
+  detail,
+  userId: '1',
+  username,
+  createdAt: new Date('2026-11-01T00:00:00Z'),
+});
+const claimDetail = (fromId: number, throughId: number, cadenceDays: number | null = 7) =>
+  JSON.stringify({ cadenceDays, fromId, kind: 'audit_review', throughId });
+
+function statusRepo(opts: {
+  receipts: ReturnType<typeof receipt>[];
+  maxId: number | null;
+  totalRows: number;
+  /** Rows the sweep finds inside a given range — the `describeRanges` aggregate. */
+  rowsIn: (fromId: number, throughId: number) => number;
+  /** Rows inside a merged covered range — the `countInRanges` count. */
+  coveredIn: (fromId: number, throughId: number) => number;
+  /** F-70: the chain rows of a declared-exempt class, keyed by action. */
+  notApplicable?: Record<string, { rows: number; firstRowAt?: string; lastRowAt?: string }>;
+}) {
+  let rawCalls = 0;
+  let pendingRange: { fromId: number; throughId: number } | null = null;
+  let pendingNaAction: string | null = null;
+  const builder = {
+    select: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockImplementation(function (
+      this: unknown,
+      _sql: string,
+      params?: { action?: string },
+    ) {
+      if (params?.action) pendingNaAction = params.action;
+      return this;
+    }),
+    andWhere: jest.fn().mockImplementation(function (
+      this: unknown,
+      sql: string,
+      params: { from: number; through: number },
+    ) {
+      if (sql.includes('BETWEEN')) {
+        pendingRange = { fromId: params.from, throughId: params.through };
+        pendingNaAction = null;
+      }
+      return this;
+    }),
+    groupBy: jest.fn().mockReturnThis(),
+    getRawMany: jest.fn(async () => []),
+    getRawOne: jest.fn(async () => {
+      if (rawCalls++ === 0) return { maxId: opts.maxId };
+      if (pendingNaAction) {
+        const found = opts.notApplicable?.[pendingNaAction];
+        return {
+          rows: found?.rows ?? 0,
+          firstRowAt: found?.firstRowAt ?? null,
+          lastRowAt: found?.lastRowAt ?? null,
+        };
+      }
+      const range = pendingRange ?? { fromId: 1, throughId: 1 };
+      const rows = opts.rowsIn(range.fromId, range.throughId);
+      return rows === 0
+        ? { rows: 0, minId: null, maxId: null, firstRowAt: null }
+        : { rows, minId: range.fromId, maxId: range.throughId, firstRowAt: '2026-11-01T00:00:00Z' };
+    }),
+    getCount: jest.fn(async () => {
+      const range = pendingRange ?? { fromId: 1, throughId: 1 };
+      return opts.coveredIn(range.fromId, range.throughId);
+    }),
+  };
+  return {
+    // Honour `take` the way the database does (ASC order, so the oldest N), so a read that
+    // silently caps itself at an oldest-N window actually loses the newer rows here too.
+    // 像数据库那样兑现 `take`（ASC ⇒ 最旧 N 条），这样「悄悄只取最旧 N 条」的读法在这里也会真的
+    // 丢掉较新的行。
+    find: jest.fn(async (arg?: { take?: number }) =>
+      arg?.take ? opts.receipts.slice(0, arg.take) : opts.receipts,
+    ),
+    count: jest.fn(async (arg?: unknown) => (arg ? opts.receipts.length : opts.totalRows)),
+    createQueryBuilder: jest.fn(() => builder),
+    builder,
+    opts,
+  } as never;
 }
 
 describe('AW-12 review range algebra', () => {
@@ -71,13 +172,19 @@ describe('AW-12 review range algebra', () => {
 
 describe('AW-12 explicit assignment', () => {
   it('is assigned only when BOTH owner and cadence are set', () => {
-    expect(build({}).service.reviewConfig()).toEqual({ configured: false, owner: null, cadenceDays: null });
+    expect(build({}).service.reviewConfig()).toEqual({
+      configured: false,
+      owner: null,
+      cadenceDays: null,
+      bindings: [],
+    });
     expect(build({ AUDIT_REVIEW_OWNER: 'alice' }).service.reviewConfig().configured).toBe(false);
     expect(build({ AUDIT_REVIEW_CADENCE_DAYS: '7' }).service.reviewConfig().configured).toBe(false);
     expect(build({ AUDIT_REVIEW_OWNER: 'alice', AUDIT_REVIEW_CADENCE_DAYS: '7' }).service.reviewConfig()).toEqual({
       configured: true,
       owner: 'alice',
       cadenceDays: 7,
+      bindings: [],
     });
   });
 
@@ -87,13 +194,21 @@ describe('AW-12 explicit assignment', () => {
     // feature exists for; this pins the shape the validator produces.
     // 环境 schema 把该键声明为 `Joi.number()`，Nest 存的是**校验后**的值。只按字符串读会在数字上
     // 调 `.trim()` 并抛错 —— 正是「本功能存在的那一种配置」。此用例钉住校验器实际交出来的形状。
-    const validatorEnv = { get: (key: string) => (key === 'AUDIT_REVIEW_CADENCE_DAYS' ? 7 : 'alice') };
+    const validatorEnv = {
+      get: (key: string) =>
+        key === 'AUDIT_REVIEW_CADENCE_DAYS' ? 7 : key === 'AUDIT_REVIEW_OWNER' ? 'alice' : undefined,
+    };
     const service = new AuditReviewService(
       repoWithMaxId(10),
       { log: jest.fn() } as unknown as AuditService,
       validatorEnv as unknown as ConfigService,
     );
-    expect(service.reviewConfig()).toEqual({ configured: true, owner: 'alice', cadenceDays: 7 });
+    expect(service.reviewConfig()).toEqual({
+      configured: true,
+      owner: 'alice',
+      cadenceDays: 7,
+      bindings: [],
+    });
   });
 
   it('rejects a cadence that is not a positive integer', () => {
@@ -168,71 +283,6 @@ describe('AW-12 signing guards', () => {
  * `status()` 在假仓储上判的那一半：读回哪些回执、其中哪些读不出来，以及区间合并后还剩什么没复核。
  */
 describe('AW-12 review status', () => {
-  /** A receipt row as the chain stores it: the claim lives in `detail`, signed as one JSON object. */
-  const receipt = (id: number, detail: string | null, username: string | null = 'alice') => ({
-    id,
-    detail,
-    userId: '1',
-    username,
-    createdAt: new Date('2026-11-01T00:00:00Z'),
-  });
-  const claimDetail = (fromId: number, throughId: number, cadenceDays: number | null = 7) =>
-    JSON.stringify({ cadenceDays, fromId, kind: 'audit_review', throughId });
-
-  function statusRepo(opts: {
-    receipts: ReturnType<typeof receipt>[];
-    maxId: number | null;
-    totalRows: number;
-    /** Rows the sweep finds inside a given range — the `describeRanges` aggregate. */
-    rowsIn: (fromId: number, throughId: number) => number;
-    /** Rows inside a merged covered range — the `countInRanges` count. */
-    coveredIn: (fromId: number, throughId: number) => number;
-  }) {
-    let rawCalls = 0;
-    let pendingRange: { fromId: number; throughId: number } | null = null;
-    const builder = {
-      select: jest.fn().mockReturnThis(),
-      addSelect: jest.fn().mockReturnThis(),
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockImplementation(function (
-        this: unknown,
-        sql: string,
-        params: { from: number; through: number },
-      ) {
-        if (sql.includes('BETWEEN')) pendingRange = { fromId: params.from, throughId: params.through };
-        return this;
-      }),
-      getRawOne: jest.fn(async () => {
-        if (rawCalls++ === 0) return { maxId: opts.maxId };
-        const range = pendingRange ?? { fromId: 1, throughId: 1 };
-        const rows = opts.rowsIn(range.fromId, range.throughId);
-        return rows === 0
-          ? { rows: 0, minId: null, maxId: null, firstRowAt: null }
-          : { rows, minId: range.fromId, maxId: range.throughId, firstRowAt: '2026-11-01T00:00:00Z' };
-      }),
-      getCount: jest.fn(async () => {
-        const range = pendingRange ?? { fromId: 1, throughId: 1 };
-        return opts.coveredIn(range.fromId, range.throughId);
-      }),
-    };
-    return {
-      // Honour `take` the way the database does (ASC order, so the oldest N), so a read that
-      // silently caps itself at an oldest-N window actually loses the newer rows here too.
-      // 像数据库那样兑现 `take`（ASC ⇒ 最旧 N 条），这样「悄悄只取最旧 N 条」的读法在这里也会真的
-      // 丢掉较新的行。
-      find: jest.fn(async (arg?: { take?: number }) =>
-        arg?.take ? opts.receipts.slice(0, arg.take) : opts.receipts,
-      ),
-      count: jest.fn(async (arg?: unknown) => (arg ? opts.receipts.length : opts.totalRows)),
-      createQueryBuilder: jest.fn(() => builder),
-      builder,
-      opts,
-    } as never;
-  }
-
-  const serviceWith = (repo: unknown) =>
-    new AuditReviewService(repo as never, { log: jest.fn() } as unknown as AuditService, configOf({}));
-
   it('merges what receipts cover, reports the holes, and counts receipts out of the reviewable total', async () => {
     const repo = statusRepo({
       receipts: [receipt(2, claimDetail(1, 5)), receipt(7, claimDetail(9, 9))],
@@ -418,5 +468,285 @@ describe('AW-12 review status', () => {
     expect(status.receiptsTotal).toBe(0);
     expect(status.receiptsTruncated).toBe(false);
     expect(status.truncated).toBe(false);
+  });
+});
+
+/**
+ * F-70: assignment is per record class / per risk level, with a **reasoned** exemption that is kept
+ * apart from `unknown`. These cases pin the three things the ledger asked for: the binding decides
+ * who signs, an unconfigured deployment keeps the old global behaviour, and an exemption is neither a
+ * reading nor a miss.
+ *
+ * F-70：指派按记录类 / 风险级给，并有一条**带理由**的豁免，与 `unknown` 分开。这些用例钉住台账要的
+ * 三件事：绑定决定谁能签；未配置的部署保持旧的全局行为；豁免既不是一次阅读，也不是一次漏读。
+ */
+describe('F-70 per-class review bindings', () => {
+  const encode = (bindings: unknown[]) => JSON.stringify(bindings);
+
+  it('reads the binding list into the config — an absent list keeps the pre-F-70 shape', () => {
+    expect(build({}).service.reviewConfig().bindings).toEqual([]);
+    const env = {
+      AUDIT_REVIEW_BINDINGS: encode([{ action: 'chat', owner: 'bob', cadenceDays: 3 }]),
+    };
+    expect(build(env).service.reviewConfig().bindings).toEqual([
+      { action: 'chat', owner: 'bob', cadenceDays: 3 },
+    ]);
+    // A binding assigns a class without making the *global* pair configured: the two are separate
+    // facts, and the window-level question is answered by `isWindowAssigned`.
+    // 绑定指派了一个类，但不会让**全局**那一对变成「已配置」：两者是不同事实，窗口级的问题由
+    // `isWindowAssigned` 回答。
+    expect(build(env).service.reviewConfig().configured).toBe(false);
+  });
+
+  it('a class binding overrides the global owner for its rows — and only for its rows', async () => {
+    const env = {
+      AUDIT_REVIEW_OWNER: 'alice',
+      AUDIT_REVIEW_CADENCE_DAYS: '7',
+      AUDIT_REVIEW_BINDINGS: encode([{ action: 'chat', owner: 'bob' }]),
+    };
+    const chatOnly = build(env, 10, [
+      { id: 1, action: 'chat' },
+      { id: 2, action: 'chat' },
+    ]);
+    await expect(
+      chatOnly.service.record({ id: 2, username: 'bob' }, { fromId: 1, throughId: 2 }),
+    ).resolves.toMatchObject({ fromId: 1, throughId: 2, cadenceDays: 7 });
+
+    // bob's grant is the chat class only: the global owner still owns everything else.
+    // bob 的授予只覆盖 chat 类：其余行仍归全局 owner。
+    const mixed = build(env, 10, [
+      { id: 1, action: 'chat' },
+      { id: 2, action: 'tool_call' },
+    ]);
+    await expect(
+      mixed.service.record({ id: 2, username: 'bob' }, { fromId: 1, throughId: 2 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    // And the global owner cannot sign the class that was handed to bob.
+    // 反过来，全局 owner 也不能签已经交给 bob 的那个类。
+    const chatOnlyAgain = build(env, 10, [{ id: 1, action: 'chat' }]);
+    await expect(
+      chatOnlyAgain.service.record({ id: 1, username: 'alice' }, { fromId: 1, throughId: 1 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('a risk-level binding matches only rows whose authorization recorded that level; the rest fall through', () => {
+    const env = {
+      AUDIT_REVIEW_OWNER: 'alice',
+      AUDIT_REVIEW_CADENCE_DAYS: '7',
+      AUDIT_REVIEW_BINDINGS: encode([{ action: 'tool_call', riskLevel: 'R4', owner: 'carol' }]),
+    };
+    const { service } = build(env);
+    const r4 = JSON.stringify({ allowed: true, riskLevel: 'R4' });
+    const r1 = JSON.stringify({ allowed: true, riskLevel: 'R1' });
+
+    expect(service.assignmentFor({ action: 'tool_call', authorization: r4 }).owner).toBe('carol');
+    // A row that recorded another level is not silently promoted to R4.
+    // 记了别的风险级的行，不会被悄悄当成 R4。
+    expect(service.assignmentFor({ action: 'tool_call', authorization: r1 }).owner).toBe('alice');
+    // No recorded level ⇒ no guess: the global fallback decides.
+    // 没记风险级 ⇒ 不猜：由全局回退决定。
+    expect(service.assignmentFor({ action: 'tool_call' }).owner).toBe('alice');
+  });
+
+  it('the receipt records the tightest cadence among the rows it covers', async () => {
+    const env = {
+      AUDIT_REVIEW_CADENCE_DAYS: '7',
+      AUDIT_REVIEW_BINDINGS: encode([
+        { action: 'chat', cadenceDays: 3 },
+        { action: 'tool_call', cadenceDays: 9 },
+      ]),
+    };
+    const { service, auditService } = build(env, 10, [
+      { id: 1, action: 'chat' },
+      { id: 2, action: 'tool_call' },
+    ]);
+    await service.record({ id: 1, username: 'anyone' }, { fromId: 1, throughId: 2 });
+
+    const entry = auditService.log.mock.calls[0][0] as { detail: string };
+    expect(JSON.parse(entry.detail)).toEqual({ cadenceDays: 3, fromId: 1, kind: 'audit_review', throughId: 2 });
+  });
+
+  it('an exemption is listed with owner + reason and excluded from every reviewed/unreviewed figure', async () => {
+    const env = {
+      AUDIT_REVIEW_CADENCE_DAYS: '7',
+      AUDIT_REVIEW_BINDINGS: encode([
+        { action: 'navigate', notApplicable: true, owner: 'alice', reason: 'page navigation carries no business data' },
+      ]),
+    };
+    const repo = statusRepo({
+      receipts: [receipt(2, JSON.stringify({ cadenceDays: 7, fromId: 1, kind: 'audit_review', throughId: 1 }))],
+      maxId: 3,
+      totalRows: 3,
+      // Two of the three rows are exempt; nothing is counted inside the covered range either.
+      // 三行里有两行豁免；已覆盖区间里也不计任何行。
+      rowsIn: () => 0,
+      coveredIn: () => 0,
+      notApplicable: { navigate: { rows: 2, firstRowAt: '2026-11-01T00:00:00Z', lastRowAt: '2026-11-02T00:00:00Z' } },
+    });
+
+    const status = await serviceWith(repo, env).status();
+
+    expect(status.notApplicableClasses).toEqual([
+      {
+        action: 'navigate',
+        owner: 'alice',
+        reason: 'page navigation carries no business data',
+        rows: 2,
+        firstRowAt: '2026-11-01T00:00:00.000Z',
+        lastRowAt: '2026-11-02T00:00:00.000Z',
+      },
+    ]);
+    expect(status.notApplicableRows).toBe(2);
+    // Three positions, one of them the receipt itself, two exempt ⇒ nothing reviewable.
+    // 三个链位，其中一个是回执本身、两个豁免 ⇒ 没有可复核的记录。
+    expect(status.reviewableRows).toBe(0);
+    expect(status.reviewedRows).toBe(0);
+    expect(status.unreviewedRows).toBe(0);
+  });
+
+  it('isAssigned treats an exemption as assigned and otherwise needs both owner and cadence', () => {
+    const env = {
+      AUDIT_REVIEW_OWNER: 'alice',
+      AUDIT_REVIEW_CADENCE_DAYS: '7',
+      AUDIT_REVIEW_BINDINGS: encode([
+        { action: 'navigate', notApplicable: true, owner: 'alice', reason: 'no business data' },
+        { action: 'chat', owner: 'bob' },
+      ]),
+    };
+    const { service } = build(env);
+    expect(service.isAssigned({ action: 'chat' })).toBe(true);
+    expect(service.isAssigned({ action: 'navigate' })).toBe(true);
+    expect(service.isNotApplicable({ action: 'navigate' })).toBe(true);
+
+    // An owner without any cadence is not an assignment: reading has no beat.
+    // 只有 owner、任何频度都没有，不算指派：这次阅读没有节拍。
+    const noCadence = build({
+      AUDIT_REVIEW_OWNER: 'alice',
+      AUDIT_REVIEW_BINDINGS: encode([{ action: 'chat', owner: 'bob' }]),
+    }).service;
+    expect(noCadence.isAssigned({ action: 'chat' })).toBe(false);
+  });
+
+  it('counts exempt rows in a window on their own query, and asks nothing when no class is exempt', async () => {
+    const qb = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getCount: jest.fn(async () => 4),
+    };
+    const repo = {
+      createQueryBuilder: jest.fn(() => qb),
+      find: jest.fn(async () => []),
+      count: jest.fn(async () => 0),
+    };
+    const env = {
+      AUDIT_REVIEW_BINDINGS: encode([
+        { action: 'navigate', notApplicable: true, owner: 'alice', reason: 'no business data' },
+      ]),
+    };
+    const window = { since: new Date('2026-11-01T00:00:00Z'), until: new Date('2026-11-02T00:00:00Z') };
+
+    await expect(serviceWith(repo, env).notApplicableRowsInWindow(window)).resolves.toBe(4);
+    expect(qb.where).toHaveBeenCalledWith('log.action IN (:...naActions)', { naActions: ['navigate'] });
+
+    const untouched = { createQueryBuilder: jest.fn() };
+    await expect(serviceWith(untouched, {}).notApplicableRowsInWindow(window)).resolves.toBe(0);
+    expect(untouched.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
+  it('a receipt row inside the range does not block the owner of the records around it', async () => {
+    const env = {
+      AUDIT_REVIEW_OWNER: 'alice',
+      AUDIT_REVIEW_CADENCE_DAYS: '7',
+      AUDIT_REVIEW_BINDINGS: encode([{ action: 'chat', owner: 'bob' }]),
+    };
+    const { service } = build(env, 10, [
+      { id: 1, action: 'audit_review' },
+      { id: 2, action: 'chat' },
+    ]);
+
+    await expect(
+      service.record({ id: 2, username: 'bob' }, { fromId: 1, throughId: 2 }),
+    ).resolves.toMatchObject({ fromId: 1, throughId: 2, cadenceDays: 7 });
+  });
+
+  it('a malformed binding list fails closed instead of reading as «no bindings»', () => {
+    const env = {
+      AUDIT_REVIEW_BINDINGS: encode([
+        { action: 'navigate', notApplicable: true, owner: 'alice' },
+      ]),
+    };
+    expect(() => build(env).service.reviewConfig()).toThrow(InternalServerErrorException);
+  });
+
+  it('isWindowAssigned asks the classes actually present — bindings or exemptions may assign them', async () => {
+    const envNoGlobal = {
+      AUDIT_REVIEW_BINDINGS: encode([
+        { action: 'chat', owner: 'bob', cadenceDays: 3 },
+        { action: 'navigate', notApplicable: true, owner: 'alice', reason: 'no business data' },
+      ]),
+    };
+    const repo = {
+      createQueryBuilder: jest.fn(() => ({
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn(async () => [
+          { action: 'chat', rows: 2 },
+          { action: 'navigate', rows: 1 },
+        ]),
+      })),
+      find: jest.fn(async () => []),
+      count: jest.fn(async () => 0),
+    };
+
+    const window = { since: new Date('2026-11-01T00:00:00Z'), until: new Date('2026-11-02T00:00:00Z') };
+    await expect(serviceWith(repo, envNoGlobal).isWindowAssigned(window)).resolves.toBe(true);
+
+    // A class with no binding and no global pair is unassigned, and the fact says so.
+    // 一个既无绑定、也无全局配置的类就是未指派，事实如实作答。
+    const repoWithTool = {
+      ...repo,
+      createQueryBuilder: jest.fn(() => ({
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn(async () => [
+          { action: 'chat', rows: 2 },
+          { action: 'tool_call', rows: 1 },
+        ]),
+      })),
+    };
+    await expect(serviceWith(repoWithTool, envNoGlobal).isWindowAssigned(window)).resolves.toBe(false);
+
+    // A risk-scoped binding alone does not assign the class, but a class-level binding beside it does.
+    // 只有风险级绑定不足以指派这个类；旁边有一条类级绑定则可以。
+    const envMixed = {
+      AUDIT_REVIEW_BINDINGS: encode([
+        { action: 'tool_call', riskLevel: 'R4', owner: 'carol' },
+        { action: 'tool_call', owner: 'bob', cadenceDays: 7 },
+      ]),
+    };
+    const repoToolOnly = {
+      ...repo,
+      createQueryBuilder: jest.fn(() => ({
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn(async () => [{ action: 'tool_call', rows: 3 }]),
+      })),
+    };
+    await expect(serviceWith(repoToolOnly, envMixed).isWindowAssigned(window)).resolves.toBe(true);
+    // The global pair short-circuits: every row is assigned regardless of class.
+    // 全局那一对会短路：无论什么类，每一行都已指派。
+    await expect(
+      serviceWith(repoWithTool, { ...envNoGlobal, AUDIT_REVIEW_OWNER: 'alice', AUDIT_REVIEW_CADENCE_DAYS: '7' }).isWindowAssigned(window),
+    ).resolves.toBe(true);
   });
 });

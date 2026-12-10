@@ -88,6 +88,16 @@ export interface CoverageFacts {
    * 本包的窗口里有行没有被链上的复核回执覆盖 —— 无法确证有人读过，故这一期不是「已复核」的证据（AW-12）。
    */
   packageHasUnreviewedRows: boolean;
+  /**
+   * The package's window holds rows of a record class the deployment declared **not applicable** to
+   * review, with an accountable owner and a stated reason (AW-12 / F-70). These rows are neither
+   * reviewed nor unreviewed: an exemption is a configuration decision, and it is not evidence that
+   * anyone read them.
+   *
+   * 本包的窗口里有行属于部署声明为**无需复核**的记录类，且带责任人与写明理由（AW-12 / F-70）。这些行既不是
+   * 已复核、也不是未复核：豁免是一个配置决定，**不是**有人读过它们的证据。
+   */
+  packageHasNotApplicableRows: boolean;
 }
 
 export type CoverageFact = keyof CoverageFacts;
@@ -290,6 +300,21 @@ export const COVERAGE_GAPS: readonly CoverageGap[] = [
     statement:
       'Rows in this window have no review receipt on the audit chain, so whether anyone read them cannot be established; an unreviewed record is not a reviewed one.',
     origin: 'AW-12 / F-47',
+  },
+  {
+    id: 'record-review-not-applicable',
+    severity: 'medium',
+    affects: 'this_package',
+    // `partial`, not `unknown`: what is missing is nameable — these rows are outside the review
+    // obligation by a recorded decision with a stated reason. It is not evidence of a reading, and
+    // it must not be collapsed into «unreviewed» (which says nobody knows) or into green.
+    // `partial` 而不是 `unknown`：缺什么说得清 —— 这些行因一项**记录在案、写明理由**的决定而不在复核义务
+    // 之内。它不是读过的证据，也不能被并进「未复核」（那说的是没人知道）或绿色。
+    verdictImpact: 'partial',
+    appliesWhen: [{ fact: 'packageHasNotApplicableRows', equals: true }],
+    statement:
+      'Rows in this window belong to a record class the deployment declared not applicable to review, with an accountable owner and a stated reason; the exemption is a configuration decision, not evidence that anyone read those rows.',
+    origin: 'AW-12 / F-70',
   },
 ];
 
