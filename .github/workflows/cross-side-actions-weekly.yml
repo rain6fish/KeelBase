@@ -15,8 +15,14 @@
 # schedule records executed evidence, not only a static comparison. A missing spec or test class
 # fails the job with a message naming what is absent.
 #
+# The repository's root CLI suite (`npm run cli:test`) runs here too, so a scheduled run records every
+# `scripts/*.test.mjs` case, not only the four design-named specs.
+#
 # 它还会跑设计件点名的四个 TypeScript spec 与 Java `AuditActionTest`，于是计划运行记录的是执行证据，
 # 而不只是静态比较。缺少 spec 或测试类时，作业红并点名缺的是哪一个。
+#
+# 本仓根 CLI 套件（`npm run cli:test`）也在这里跑，于是计划运行记录的是 `scripts/*.test.mjs` 的全部
+# 用例，而不只是设计件点名的四个 spec。
 
 name: Weekly cross-side action gate
 
@@ -67,6 +73,8 @@ jobs:
       - run: node scripts/check-cross-side-actions.mjs --java java-repo
       - name: Run the gate's own regression tests
         run: node --test scripts/check-cross-side-actions.test.mjs
+      - name: Run the root CLI suite in the same job — 同作业跑根 CLI 全量套件
+        run: npm run cli:test
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

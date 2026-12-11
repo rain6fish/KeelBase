@@ -415,6 +415,21 @@ test('B2: the weekly workflow runs this suite in the same job — 每周工作�
   assert.doesNotMatch(workflow, /continue-on-error/);
 });
 
+test('B2: the weekly workflow runs the root CLI suite — 每周工作流跑根 CLI 全量套件', () => {
+  const workflowFile = path.join(path.dirname(SCRIPT), '..', '.github/workflows/cross-side-actions-weekly.yml');
+  const workflow = fs.readFileSync(workflowFile, 'utf8');
+  assert.match(
+    workflow,
+    /name: Run the root CLI suite in the same job[\s\S]*?\n\s*run: npm run cli:test\s*$/m,
+    'weekly workflow must run `npm run cli:test` in the same job — 每周工作流必须在同一作业里跑 `npm run cli:test`',
+  );
+  assert.doesNotMatch(
+    workflow,
+    /continue-on-error/,
+    'the CLI suite must not be allowed to fail silently — CLI 套件不得静默失败',
+  );
+});
+
 test('B2: the weekly workflow runs the four named TS specs and AuditActionTest — 每周工作流跑四个 TS spec 与 AuditActionTest', () => {
   const workflowFile = path.join(path.dirname(SCRIPT), '..', '.github/workflows/cross-side-actions-weekly.yml');
   const workflow = fs.readFileSync(workflowFile, 'utf8');
