@@ -75,31 +75,33 @@
     "algorithm": "keelbase-evidence-root/1",
     "anchors": [
       { "kind": "ai-audit",   "rowId": 38172, "hash": "<64hex>" },
-      { "kind": "side-effect","rowId": 9281,  "hash": "<64hex, bundle 自洽摘要>" },
-      { "kind": "op-audit",   "rowId": 512,   "hash": "<64hex>" }
+      { "kind": "op-audit",   "rowId": 512,   "hash": "<64hex>" },
+      { "kind": "side-effect","rowId": 9281,  "hash": "<64hex, bundle 自洽摘要>" }
     ],
     "digest": "<64hex = sha256(UTF-8(JSON.stringify(anchors)))>"
   },
-  "signature": "<HMAC-SHA256(key, signedBytes)>"    // fixed key order, not canonicalJSON; construction below
+  "signature": {                                    // fixed key order, not canonicalJSON; construction below / 固定键序，非 canonicalJSON；构造见下
+    "hmac": "<HMAC-SHA256(key, signedBytes)>"       // sm2 is added when SM2 signing is configured / 配置 SM2 时另加 sm2
+  }
 }
 ```
 
-- **复用既有算法原语**：`canonicalJSON`（顶层键排序、undefined 剔除、null 保留）用于链行 payload 与 `chainHash = HMAC-SHA256(key, \`${prevHash ?? 'genesis'}|${canonicalJSON(payload)}\`)`，与 `AuditChainService` / `verify-evidence.mjs` 一致（不新引入）。整包签名与 `root.digest` **不用** `canonicalJSON`，见下。
-- **向后兼容**：`verify-evidence.mjs` 对 `/1` `/2` 分支不变；新增 `/3` 分支（structure 必查 `action`+`root.anchors`；`--key` full 再验 §5.2–5.4）。整包签名使用固定键序的普通 JSON 序列化；`/3`、`/4` 的历史字节不变。
+- **复用既有算法原语**：`canonicalJSON`（顶层键排序、undefined 剔除、null 保留）用于链行 payload 与 `chainHash = HMAC-SHA256(key, \`${prevHash ?? 'genesis'}|${canonicalJSON(payload)}\`)`，与 `AuditChainService` / `verify-evidence.mjs` 一致（不新引入）。整包签名与 `root.digest` **不用** `canonicalJSON`，见下。计算 `root.digest` 前，导出器按 `(kind + ':' + rowId).localeCompare(...)` 对 anchors 排序，并按排序后的顺序序列化与入签；上面示例已按该规则排列（`ai-audit` < `op-audit` < `side-effect`）。
+- **向后兼容**：`verify-evidence.mjs` 对 `/1` `/2` 分支不变；新增 `/3` 分支（structure 必查 `action`+`root.anchors`；`--key` full 再验 §5.2–5.4）。整包签名使用固定键序的普通 JSON 序列化；`/3`、`/4`、`/6` 的历史字节不变；当前根是 `/7`。
 
-**Evidence-root signed bytes.** `root.digest = sha256(UTF-8(JSON.stringify(root.anchors)))` over the exported anchors array, in its exported order. `signature.hmac = HMAC-SHA256(key, signedBytes)` over a plain JSON serialization with this fixed key order: `action, authorization (null when absent), decision, effect, chains, root, [coverage for /4,/6,/7], [targetStatusReadings for /6,/7], [revokeState for /7], exportedAt, [summary if truthy], [replay if truthy]`. `summary` and `replay` are appended **after** `exportedAt`, and only when truthy in the exporting language (the current exporter writes `null` or a non-empty object). Do not sort or filter these keys: the order is part of the signed bytes and is frozen.
+**Evidence-root signed bytes.** `root.digest = sha256(UTF-8(JSON.stringify(root.anchors)))` over the exported anchors array after sorting it by `kind:rowId` ascending (`localeCompare`); the digest covers that sorted order. `signature.hmac = HMAC-SHA256(key, signedBytes)` over a plain JSON serialization with this fixed key order: `action, authorization (null when absent), decision, effect, chains, root, [coverage for /4,/6,/7], [targetStatusReadings for /6,/7], [revokeState for /7], exportedAt, [summary if truthy], [replay if truthy]`. `summary` and `replay` are appended **after** `exportedAt`, and only when truthy in the exporting language (the current exporter writes `null` or a non-empty object). Do not sort or filter these keys: the order is part of the signed bytes and is frozen.
 
-**证据根入签字节。** `root.digest = sha256(UTF-8(JSON.stringify(root.anchors)))`，对导出的 anchors 数组、按其导出顺序计算。`signature.hmac = HMAC-SHA256(key, signedBytes)`；入签对象为固定键序的普通 JSON 序列化：`action, authorization（缺失时为 null）, decision, effect, chains, root, [coverage，/4、/6、/7], [targetStatusReadings，/6、/7], [revokeState，/7], exportedAt, [summary，真值时], [replay，真值时]`。`summary` 与 `replay` **追加在 `exportedAt` 之后**，且仅在导出语言里为真值时出现（当前导出器写 `null` 或非空对象）。键**不排序、不过滤**：顺序就是入签字节的一部分，且已冻结。
+**证据根入签字节。** `root.digest = sha256(UTF-8(JSON.stringify(root.anchors)))`，对导出的 anchors 数组计算：导出前按 `kind:rowId` 升序（`localeCompare`）排序，摘要覆盖排序后的顺序。`signature.hmac = HMAC-SHA256(key, signedBytes)`；入签对象为固定键序的普通 JSON 序列化：`action, authorization（缺失时为 null）, decision, effect, chains, root, [coverage，/4、/6、/7], [targetStatusReadings，/6、/7], [revokeState，/7], exportedAt, [summary，真值时], [replay，真值时]`。`summary` 与 `replay` **追加在 `exportedAt` 之后**，且仅在导出语言里为真值时出现（当前导出器写 `null` 或非空对象）。键**不排序、不过滤**：顺序就是入签字节的一部分，且已冻结。
 
 ### 3.1 入签的读数种类段 `targetStatusReadings`（`/6` 起，必填）/ 3.1 Signed reading-kind section `targetStatusReadings` (from `/6`, required)
 
 `/6` packages carry `targetStatusReadings`: the target-status asks recorded for this action's write key, newest first, read from `ai_target_status_lookups` by `effect.compensationGroup ?? effect.idempotencyKey` — the same key the claim row uses, never a prose parse. Each entry is `{id, at, conclusion, reason, basis, lookedUpBy}`; `basis` is the read face's vocabulary (`current_state` / `receipt` / `unknown`). `null` means the lookup store was unavailable (cannot establish); `[]` means it was available and nothing was recorded. A release whose own ask left no row leaves no entry here, because the section lists **recorded** asks, not asks known to have happened.
 
-**This section is inside the signed bytes.** Flipping a kind breaks the signature; that is what makes the current-state / receipt distinction evidence-grade rather than advisory. Its source is still an off-chain table (`releaseLookups` is excluded from `buildPayload`; `ai_target_status_lookups` is separate); the signature attests the exported copy. The format namespace is shared with the action-report package: `/5` is that package, so the evidence root's next version is `/6`. `/3` and `/4` keep their historical signed bytes.
+**This section is inside the signed bytes.** Flipping a kind breaks the signature; that is what makes the current-state / receipt distinction evidence-grade rather than advisory. Its source is still an off-chain table (`releaseLookups` is excluded from `buildPayload`; `ai_target_status_lookups` is separate); the signature attests the exported copy. The format namespace is shared with the action-report package: the evidence root is now `/7`, while `/6` remains its previous version. `/3`, `/4` and `/6` keep their historical signed bytes.
 
 `/6` 包携带 `targetStatusReadings`：这次动作写键上已记录的目标状态询问，最近在前，按 `effect.compensationGroup ?? effect.idempotencyKey` 从 `ai_target_status_lookups` 读出 —— 与占位行用的是同一个键，绝不解析散文。每条为 `{id, at, conclusion, reason, basis, lookedUpBy}`；`basis` 取读面词表（`current_state` / `receipt` / `unknown`）。`null` 表示查询存储不可用（无法确证）；`[]` 表示存储可用且没有任何记录。这次释放自己的询问没留下读数行时，这里不留条目 —— 本段列的是**已记录**的询问，不是我们已知发生过的全部询问。
 
-**本段在入签字节里。** 改一个种类即破签；这正是让「当前状态 / 收据」的区分从仅供参考变成可举证的东西。它的来源仍是链外表（`releaseLookups` 不进 `buildPayload`；`ai_target_status_lookups` 是独立表）；签名背书的是导出包里的这份拷贝。格式号与 Action Report 证据包共用：`/5` 是那个包，故证据根的下一个版本是 `/6`。`/3` 与 `/4` 保持其历史入签字节不变。
+**本段在入签字节里。** 改一个种类即破签；这正是让「当前状态 / 收据」的区分从仅供参考变成可举证的东西。它的来源仍是链外表（`releaseLookups` 不进 `buildPayload`；`ai_target_status_lookups` 是独立表）；签名背书的是导出包里的这份拷贝。格式号与 Action Report 证据包共用：证据根现为 `/7`，`/6` 是其前一版。`/3`、`/4`、`/6` 保持其历史入签字节不变。
 
 ---
 
@@ -237,11 +239,11 @@ hashed row is by design. Any finding fails verification.
 
 ### 11.2 SM2 签名 / SM2 signature（锁定算法与格式）
 
-落在 §3 顶层 `signature` 的对象形态（现为字符串 HMAC；未来签名段升级为对象，HMAC 保留于 `signature.hmac`）：
+落在 §3 顶层 `signature` 的对象形态（当前为 `{hmac, sm2?}`；历史包可为裸字符串，HMAC 保留于 `signature.hmac`）：
 
 ```jsonc
 "signature": {
-  "hmac": "<HMAC-SHA256(key, canonical)>",            // 既有，保留（应用内对称验）
+  "hmac": "<HMAC-SHA256(key, signedBytes)>",          // 当前形态；历史包可为裸字符串（应用内对称验）
   "sm2": {                                             // 新增（对外非对称验；实现触发后填充）
     "alg": "SM2-with-SM3",                             // 固定：SM3 摘要 + SM2 签名（GB/T 32918.2-2016 / GM/T 0003.2-2012）
     "encoding": "raw",                                 // "raw"（r||s，各 32 字节 → 128 hex，默认）| "der"
@@ -249,12 +251,12 @@ hashed row is by design. Any finding fails verification.
     "publicKey": "<04||x||y 非压缩点 hex>",            // 验签公钥（uncompressed；compressed 亦可）
     "keyId": "<可选，KMS/证书指纹>",                    // 便于轮换与追溯
     "certChain": ["<可选，PEM/Base64 X.509>"],          // 有企业 CA 时附链
-    "value": "<SM2 签名值 hex>"                          // 对 canonical 的签名（见下）
+    "value": "<SM2 签名值 hex>"                          // 对 signedBytes 的签名（见下）
   }
 }
 ```
 
-- **签名对象（canonical）**：与 §3 现 HMAC canonical **完全一致**——`canonicalJSON(整包)` 且**剔除 `signature` 段自身**（防自签自引用）；即 `sm2.value = SM2_Sign(privKey, SM3(canonicalJSON(pkg \ {signature})))`。canonical 复用既有 `canonicalJSON`（顶层键排序 / undefined 剔除 / null 保留），**不新引入**。
+- **签名对象（固定键序入签字节）**：与 §3 的 HMAC 入签字节**完全一致**——按 §3 的固定键序构造对象后 `JSON.stringify`；该对象本身不含 `signature` 键，故无需剔除（防自签自引用）；即 `sm2.value = SM2_Sign(privKey, SM3(signedBytes))`。**不是** `canonicalJSON`，也不做键排序。
 - **摘要算法固定 SM3**（非 SHA-256）：`alg` 固定为 `SM2-with-SM3`，避免实现歧义/返工。
 - **验签落点**：`verify-evidence.mjs` 加 `--sm2-pubkey <pem|hex>` 分支（structure 分支不做 SM2 校验；无 `--sm2-pubkey` 时仅校验 `signature.sm2` 结构合规）。Node 无内置 SM2 → 验签用独立实现（如 `sm-crypto`）或委托外部（`gmssl`/国密网关）；**保持 verify 脚本无第三方依赖**：默认仅结构校验 + 打印可复制的验签命令，`--sm2-pubkey` 时若依赖不可用则明确报「需国密库」而非静默 PASS。
 - **密钥管理**：私钥不落代码库；建议 KMS/HSM 或环境注入，`keyId` 记录指纹；轮换时旧包仍可凭其 `publicKey`/`certChain` 验证。
@@ -268,16 +270,16 @@ hashed row is by design. Any finding fails verification.
 - **RFC3161 可选**：有合规 TSA 时附 `tsa.token`；无则退化为「自签时间锚 + 对外发布根锚摘要」（弱一档，仍可证「不早于某发布时间」）。
 
 ### 11.4 与现 §3 的关系 / Relationship
-- **向后兼容**：`signature` 由字符串升级为对象时，`verify-evidence.mjs` 对旧「字符串签名」/ `/1` `/2` `/3` 包保持可验（认字符串=HMAC）。
+- **向后兼容**：当前 `signature` 为对象 `{hmac, sm2?}`；`verify-evidence.mjs` 对旧「字符串签名」/ `/1` `/2` `/3` 包保持可验（认字符串=HMAC）。
 - **双签策略**：默认 **HMAC（应用内快验）+ SM2（对外独立验）并存**；不强制单签名替换。
-- **canonical 不因 SM2 改变**：签名对象仍是 `pkg \ {signature}` 的 canonicalJSON，SM2 只是对同一 canonical 的非对称签名（换算法不换对象）。
+- **入签字节不因 SM2 改变**：签名对象仍是 §3 的固定键序 `JSON.stringify` 字节，SM2 只是对同一字节的非对称签名（换算法不换对象）。
 
 ### 11.5 非目标 / Non-goals
 - ~~现在**不实现**（无密钥生成/签名/验签代码、无 TSA 接入、无 UI）；本小节仅**冻结算法与格式**。~~ **2026-09-18 已解冻并实现**（见 §11.8）；仍**不做**：TSA（RFC3161）实际接入——`tsa` 字段保留，接入需客户自有合规 TSA。
 - 不承诺「不可篡改」措辞（对齐不承诺清单 N-x：应用边界内 tamper-evident）；SM2/时间锚提升的是**第三方可验性**，非「物理不可改」。
 
 ### 11.6 验收（实现触发后）/ Acceptance（when implemented）
-- 单元：`signature.sm2` 结构校验；`--sm2-pubkey` 正/负样例（改一字节 canonical → 验签 FAIL）。
+- 单元：`signature.sm2` 结构校验；`--sm2-pubkey` 正/负样例（改一字节入签字节 → 验签 FAIL）。
 - 离线：`verify-evidence.mjs --sm2-pubkey <pub>` 对导出包 PASS；篡改锚/digest → FAIL；无 `--sm2-pubkey` 时仅结构校验且明确标注「未验签」。
 - 时间锚：`anchor.rootDigest` 与当日包 `root.digest` 聚合一致；RFC3161 token（若配）可独立验。
 
@@ -304,4 +306,4 @@ hashed row is by design. Any finding fails verification.
 
 **⑦ 红线复核（执行包 §6，逐条）**：措辞——不新增「不可抵赖 / 不可篡改」字样 ✅；信任域——本能力只产出并签名锚，发布/接收渠道由部署方选定，且产出时明示「自持锚不构成可举证材料」✅；不触发不实现——**本条经用户显式解冻**，决策已记入执行日志 ✅；缺库不静默——服务端抛错、verify 侧 FAIL，均不降级 ✅；契约先行——wire 先落（`schemas/v3/evidence-package` + `schemas/v1/evidence-anchor`）再改实现 ✅。
 
-**⑧ 落点与验收**：`src/common/crypto/sm2.ts`（openssl 委托 + DER↔raw + 缺库明报）· `src/governance-shared/services/audit.service.ts#_buildSignature`（双签产出）· `scripts/verify-evidence.mjs`（形态分派 + 两个新参数）· `src/ai/audit/evidence-anchor.ts` + `scripts/build-evidence-anchor.ts`（锚聚合与签名）。验收：单测 `sm2.spec.ts` / `sm2-unavailable.spec.ts` / `evidence-anchor.spec.ts`；e2e `test/evidence-root.e2e-spec.ts` ⑤⑥（真导出 → 第三方公钥离线独立验签 PASS / 改 canonical 一字节 FAIL → 锚联合校验）。
+**⑧ 落点与验收**：`src/common/crypto/sm2.ts`（openssl 委托 + DER↔raw + 缺库明报）· `src/governance-shared/services/audit-evidence.service.ts#_buildSignature`（双签产出）· `scripts/verify-evidence.mjs`（形态分派 + 两个新参数）· `src/ai/audit/evidence-anchor.ts` + `scripts/build-evidence-anchor.ts`（锚聚合与签名）。验收：单测 `sm2.spec.ts` / `sm2-unavailable.spec.ts` / `evidence-anchor.spec.ts`；e2e `test/evidence-root.e2e-spec.ts` ⑤⑥（真导出 → 第三方公钥离线独立验签 PASS / 改入签字节一字节 FAIL → 锚联合校验）。
