@@ -59,6 +59,28 @@ export const SERVER_PKG = 'Server-NestJS';
 export const RELEASE_ONLY = new Set(['check:tag-lineage']);
 
 /**
+ * Gates a human asks for by name and `check:all` never runs: they answer a question about a particular
+ * CI run, not about this tree, and they need an authenticated `gh` and a network round-trip. With no
+ * arguments each is a usage error, so putting one in the table could only ever print red.
+ *
+ * `check:ci-jobs` reads every job of a run (`gh run view`) or of every run a commit produced
+ * (`gh run list --commit`). It is a diagnostic, never a pre-push gate.
+ *
+ * 供人按名调、本门**从不**跑的门禁：它们回答的是「某次 CI 运行做了什么」，不是「这棵树干不干净」，
+ * 且需要已认证的 `gh` 与一次网络往返。不带参数时它们就是用法错误，放进表里只会打印红色。
+ *
+ * `check:ci-jobs` 读一次运行的全部 job（`gh run view`），或一个 commit 起的每个运行
+ * （`gh run list --commit`）。它是诊断工具，不是推送前的门禁。
+ */
+export const ON_DEMAND = new Set(['check:ci-jobs']);
+
+// What the table excludes: the two kinds above. Kept as one set so `check-all.mjs`, `coveredNames` and
+// the guard cannot disagree about what "not in the table" means.
+//
+// 本表排除的两类。合成一个集合，`check-all.mjs`、`coveredNames` 与守卫才不会对「不在表里」各说各话。
+export const GATE_EXCLUDED = new Set([...RELEASE_ONLY, ...ON_DEMAND]);
+
+/**
  * Verification entry points that are not `check:*` scripts but are cheap, deterministic and need nothing
  * but this checkout — so the gate runs them too. `spec:check` is handled with the `check:*` family because
  * it is a root script; this list is for the ones that live in another package.
@@ -78,13 +100,13 @@ export const EXTRA_STEPS = [
 ];
 
 /**
- * The root-package scripts `check:all` runs: every `check:*` except itself and the `RELEASE_ONLY` gates,
- * plus `spec:check`. `exclude` is injectable so the guard can prove the release-only branch.
+ * The root-package scripts `check:all` runs: every `check:*` except itself and the `GATE_EXCLUDED` gates,
+ * plus `spec:check`. `exclude` is injectable so the guard can prove the exclusion branch.
  *
- * 根包中 `check:all` 会跑的脚本：除自身与 `RELEASE_ONLY` 里的门禁之外的每个 `check:*`，外加 `spec:check`。
- * `exclude` 可注入，便于守卫测试证明「排除 release-only」这一支。
+ * 根包中 `check:all` 会跑的脚本：除自身与 `GATE_EXCLUDED` 里的门禁之外的每个 `check:*`，外加 `spec:check`。
+ * `exclude` 可注入，便于守卫测试证明「排除」这一支。
  */
-export function coveredNames(rootPkg, { exclude = RELEASE_ONLY } = {}) {
+export function coveredNames(rootPkg, { exclude = GATE_EXCLUDED } = {}) {
   return Object.keys(rootPkg.scripts)
     .filter((n) => n.startsWith('check:') && n !== 'check:all' && !exclude.has(n))
     .concat(['spec:check'])
@@ -156,6 +178,14 @@ export const NOT_COVERED = [
     reason: {
       zh: '发布 tag 的谱系检查（tag 指向的提交在 main 上、且那条提交的 CI 是绿的）。不在此门：它只在 `v*` tag 推送时有意义 —— 由 `.github/workflows/tag-lineage.yml` 在 tag 推送时跑；在一笔普通提交上它只能回答「不是 tag」，把这种回答打印成绿色正是这张表绝不能做的事。',
       en: 'The release-tag lineage check (the tagged commit is on main and its CI run is green). Not here: it only means anything on a `v*` tag push, where `.github/workflows/tag-lineage.yml` runs it; on an ordinary commit it could only answer "not a tag", and printing that as green is the one thing this table must not do.',
+    },
+  },
+  {
+    commands: ['npm run check:ci-jobs -- <run-id>', 'npm run check:ci-jobs -- --commit <sha>'],
+    npmScripts: [{ pkg: ROOT_PKG, name: 'check:ci-jobs' }],
+    reason: {
+      zh: '判 GitHub Actions 的读数：枚举一次运行的全部 job，或 `--commit` 下一个提交起的**每个**运行（3 个运行 / 42 个作业也要逐个判，不能只看网页表格的前 12 格）。不在此门：它需要已认证的 `gh` 与网络，回答的是「这次 CI 做了什么」而不是「这棵树干不干净」，而且不带 run id / commit 时就是用法错误（退出 2），进表只会永远红。它按名手调。',
+      en: 'Reads GitHub Actions: it enumerates every job of one run, or every run a commit started under `--commit` (3 runs / 42 jobs must each be judged, not just the first twelve cells of the web table). Not here: it needs an authenticated `gh` and a network, answers "what did this CI do" rather than "is this tree clean", and with no run id or commit it is a usage error (exit 2), so it would only ever print red. It is run by name, on demand.',
     },
   },
   {

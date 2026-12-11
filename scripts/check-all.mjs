@@ -38,25 +38,20 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coveredNames, EXTRA_STEPS, NOT_COVERED, RELEASE_ONLY } from './gate-coverage.mjs';
+import { coveredNames, EXTRA_STEPS, NOT_COVERED, GATE_EXCLUDED } from './gate-coverage.mjs';
 import { contractSubmoduleProblem, SUBMODULE_FIX } from './require-contract-submodule.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-// Gates that need a tag and a CI run that only exist on a tag push. `check:tag-lineage` is run by
-// `.github/workflows/tag-lineage.yml` on every `v*` push; in this table, on an ordinary commit, it could
-// only answer "not a tag", and printing that as green is the one thing this instrument must not do.
-// 需要 tag 与只存在于 tag 推送上的 CI 运行的门禁。`check:tag-lineage` 由
-// `.github/workflows/tag-lineage.yml` 在每次 `v*` 推送时跑；在一笔普通提交上把它放进本表，它只能回答
-// 「不是 tag」，而把这种回答打印成绿色，正是本仪器绝不能做的事。
-//
-// The set is exported by `gate-coverage.mjs` so the filter, the printed "not covered" section and the
-// guard test all use one definition.
-// 这个集合由 `gate-coverage.mjs` 导出，于是本过滤、「未覆盖」打印与守卫测试用的是同一份定义。
-const releaseContext = RELEASE_ONLY;
-
-const names = coveredNames(pkg, { exclude: releaseContext });
+// Gates this table deliberately leaves out: tag-only gates (`check:tag-lineage`) and on-demand tools
+// that need a network and an authenticated `gh` (`check:ci-jobs`). The set is exported by
+// `gate-coverage.mjs` so the filter, the printed "not covered" section and the guard all use one
+// definition.
+// 本表有意跳过的门禁：只在 tag 推送上有意义的门禁（`check:tag-lineage`），以及需要网络与已认证 `gh`
+// 的按名工具（`check:ci-jobs`）。该集合由 `gate-coverage.mjs` 导出，于是本过滤、「未覆盖」打印与守卫
+// 用的是同一份定义。
+const names = coveredNames(pkg, { exclude: GATE_EXCLUDED });
 const steps = names.concat(EXTRA_STEPS.map((s) => s.label));
 
 const width = Math.max(...steps.map((n) => n.length));
