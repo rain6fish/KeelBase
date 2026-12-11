@@ -80,8 +80,10 @@
     ],
     "digest": "<64hex = sha256(UTF-8(JSON.stringify(anchors)))>"
   },
-  "signature": {                                    // fixed key order, not canonicalJSON; construction below / 固定键序，非 canonicalJSON；构造见下
-    "hmac": "<HMAC-SHA256(key, signedBytes)>"       // sm2 is added when SM2 signing is configured / 配置 SM2 时另加 sm2
+  "signature": {                                    // fixed key order, not canonicalJSON; construction below
+                                                    // 固定键序，非 canonicalJSON；构造见下
+    "hmac": "<HMAC-SHA256(key, signedBytes)>"       // sm2 is added when SM2 signing is configured
+                                                    // 配置 SM2 时另加 sm2
   }
 }
 ```
@@ -244,7 +246,7 @@ hashed row is by design. Any finding fails verification.
 ```jsonc
 "signature": {
   "hmac": "<HMAC-SHA256(key, signedBytes)>",          // 当前形态；历史包可为裸字符串（应用内对称验）
-  "sm2": {                                             // 新增（对外非对称验；实现触发后填充）
+  "sm2": {                                             // 可选（对外非对称验；配置 SM2_PRIVATE_KEY 时写入）
     "alg": "SM2-with-SM3",                             // 固定：SM3 摘要 + SM2 签名（GB/T 32918.2-2016 / GM/T 0003.2-2012）
     "encoding": "raw",                                 // "raw"（r||s，各 32 字节 → 128 hex，默认）| "der"
     "userId": "1234567812345678",                      // SM2 区分标识 Z 的默认值（国标默认；可配置）
