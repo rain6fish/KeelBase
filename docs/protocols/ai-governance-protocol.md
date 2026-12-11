@@ -91,7 +91,11 @@ hash           = HMAC-SHA256( key, `${prevHash ?? 'genesis'}|${canonicalJSON(pay
 
 **定位**：审计哈希链（§2）的**应用层导出**——把链数据 + 合规摘要打包成可提交审计机构的证据，**离线机器可验证**（不依赖 KeelBase）。参考实现：`GET /audit/action-report/export` + `Server-NestJS/scripts/verify-evidence.mjs`。
 
-**格式版本 / Format**：`keelbase-audit-evidence/1`（基础：summary + hashChain + effectDiffs + chain + signature）；`keelbase-audit-evidence/2`（A-6 合规段 `compliance`，签名覆盖）；`keelbase-audit-evidence/3`（§internal.17 ① 证据根 AUDIT-ID——单动作跨链证据包：授权快照含 policy.revision + Decision Evidence + 同会话 AI 审计链行 + operation_audit 链行 + 副作用行 + root 跨链根锚 + v3 canonical 整包 HMAC，经 `GET /ai/governance/evidence-root/:resultType/:resultId` 导出）；`keelbase-audit-evidence/4`（= /3 的键 + **必填** `coverage` 覆盖声明，且 coverage 进整包签名 canonical——覆盖声明不能事后改写而不破签）；`keelbase-audit-evidence/5`（= /2 的键 + **必填且入签**的 `releaseReadings` 读数种类段，经 `GET /audit/action-report/export` 导出）；`keelbase-audit-evidence/6`（= /4 的键 + **必填且入签**的 `targetStatusReadings` 读数种类段，同一 evidence-root 端点现导出 /6）。格式号与证据根**共用**：`/3` `/4` 已属证据根，故包是 `/5`、证据根是 `/6`。`verify-evidence.mjs` 接受 v1–v6（证据根为 `--key` 全量子链重算 + 副作用摘要 + 签名；包的 `/5` 全量重算含 `releaseReadings`）向后兼容。
+**格式版本 / Format**：`keelbase-audit-evidence/1`（基础：summary + hashChain + effectDiffs + chain + signature）；`keelbase-audit-evidence/2`（A-6 合规段 `compliance`，签名覆盖）；`keelbase-audit-evidence/3`（§internal.17 ① 证据根 AUDIT-ID——单动作跨链证据包：授权快照含 policy.revision + Decision Evidence + 同会话 AI 审计链行 + operation_audit 链行 + 副作用行 + root 跨链根锚 + v3 固定键序整包 HMAC，经 `GET /ai/governance/evidence-root/:resultType/:resultId` 导出）；`keelbase-audit-evidence/4`（= /3 的键 + **必填** `coverage` 覆盖声明，且 coverage 进整包签名——覆盖声明不能事后改写而不破签）；`keelbase-audit-evidence/5`（= /2 的键 + **必填且入签**的 `releaseReadings` 读数种类段，经 `GET /audit/action-report/export` 导出）；`keelbase-audit-evidence/6`（= /4 的键 + **必填且入签**的 `targetStatusReadings` 读数种类段——/6 现为证据根的历史版本）；`keelbase-audit-evidence/7`（= /6 的键 + **必填且入签**的 `revokeState` 撤销态段）；`keelbase-audit-evidence/8`（= /5 的包形状，`releaseReadings` 条目另带入签的 `warrant` / `applicability` / `resolvedAt`）。格式号与证据根**共用**：当前 Action Report 证据包导出 `/8`（`GET /audit/action-report/export`），证据根导出 `/7`（`GET /ai/governance/evidence-root/:resultType/:resultId`）；`/5` 与 `/6` 是它们各自的前一版，属历史。`verify-evidence.mjs` 接受 v1–v8（证据根为 `--key` 全量子链重算 + 副作用摘要 + 签名；包的 `/5` `/8` 全量重算含 `releaseReadings`）向后兼容。
+
+**Authoritative format list.** The authoritative list is the schema set under `specs/protocol/schemas/` together with `wire-schema-registry.json`; this paragraph describes the historical progression and is not a closed enum.
+
+**权威格式清单。** 权威清单是 `specs/protocol/schemas/` 下的 schema 集与 `wire-schema-registry.json`；本段描述历史演进，不是封闭枚举。
 
 **结构 / Schema**：
 
@@ -102,9 +106,9 @@ hash           = HMAC-SHA256( key, `${prevHash ?? 'genesis'}|${canonicalJSON(pay
 | `generator` | string | 生成工具标识（`keelbase-audit-export`） |
 | `report` | object | ActionReport（summary / hashChain / byAction / byDay / samples / effectDiffs） |
 | `compliance` | array(opt) | v2：samples 每条的业务摘要 + 责任链 + 授权依据（合规叙事） |
-| `coverage` | object | v4：覆盖声明（必填；进签名 canonical）——这份证据包覆盖了什么、已知缺口 |
+| `coverage` | object | v4：覆盖声明（必填；进入签字节）——这份证据包覆盖了什么、已知缺口 |
 | `chain` | array | **全量链行**（见下）——离线重算的原始数据 |
-| `signature` | string\|null | 证据包签名（见下）；未配密钥时为 null |
+| `signature` | string \| {hmac, sm2?} \| null | 证据包签名（见下）；当前导出为对象 `{hmac}`，配置 SM2 时为 `{hmac, sm2?}`；历史包允许裸字符串；未配密钥时为 null |
 
 **chain 行 / Chain Row**：
 
@@ -116,11 +120,13 @@ hash           = HMAC-SHA256( key, `${prevHash ?? 'genesis'}|${canonicalJSON(pay
 | `hash` | string | 本条 hash（64 hex，§2.2 算法） |
 | `payload` | object | 链 payload（canonical 输入，§2.3）——离线重算用，必须与写入侧一致 |
 
-**签名 / Signature**：`HMAC-SHA256( key, canonicalJSON({ summary, hashChain, effectDiffs, compliance, chain, exportedAt }) )`，`key = AUDIT_HMAC_KEY || ENCRYPTION_KEY`。签名覆盖 canonical 列出的段（`/5` 另含 `releaseReadings`；`/3` `/4` `/6` 是证据根的键集，见 §5）——这些段导出后任何改动 → 验签失败。
+**Signature / Signed bytes.** `signature.hmac = HMAC-SHA256(key, signedBytes)`, where `signedBytes` is the UTF-8 encoding of a plain JSON serialization with a fixed key order — not the §2.3 canonical form. For `/1`, `/2`, `/5` and `/8` the object is built in exactly this order: `summary, hashChain, effectDiffs, [compliance unless /1], chain, [releaseReadings if /5 or /8], exportedAt`; `summary`, `hashChain` and `effectDiffs` are read from `report.*`, and the `signature` segment is excluded. Do not sort or filter these keys: the order is part of the signed bytes and is frozen. `/8` uses the same construction as `/5` and differs only inside its `releaseReadings` entries. `key = AUDIT_HMAC_KEY || ENCRYPTION_KEY`. Evidence roots `/3` `/4` `/6` `/7` use a different key set; see `docs/evidence-root.spec.md` §3.
 
-**入签的读数种类段 / Signed reading-kind sections**：`/5` packages carry `releaseReadings` (one entry per release decision in `chain`, with the copied readings behind it), and `/6` evidence roots carry `targetStatusReadings` (the recorded target-status asks for the action's write key). Both sections are **inside the signed canonical**, so flipping a kind breaks the signature. Their sources remain off-chain (`releaseLookups` is excluded from `buildPayload`; `ai_target_status_lookups` is a separate table); what the signature attests is the exported copy. The format namespace is shared with the evidence root, where `/3` and `/4` were already taken, so the package is `/5` and the evidence root `/6`.
+**签名 / 入签字节。** `signature.hmac = HMAC-SHA256(key, signedBytes)`；`signedBytes` 是**固定键序的普通 JSON 序列化**的 UTF-8 字节 —— 不是 §2.3 的规范形式。`/1`、`/2`、`/5`、`/8` 按以下顺序构造对象：`summary, hashChain, effectDiffs, [compliance，/1 除外], chain, [releaseReadings，仅 /5 或 /8], exportedAt`；其中 `summary`、`hashChain`、`effectDiffs` 取自 `report.*`，`signature` 段自身不参与。键**不排序、不过滤**：顺序就是入签字节的一部分，且已冻结。`/8` 与 `/5` 构造相同，只在 `releaseReadings` 条目内部不同。`key = AUDIT_HMAC_KEY || ENCRYPTION_KEY`。证据根 `/3` `/4` `/6` `/7` 用另一套键集，见 `docs/evidence-root.spec.md` §3。
 
-**入签的读数种类段**：`/5` 包带 `releaseReadings`（`chain` 中每条释放决定一条，附上它背后的拷贝读数），`/6` 证据根带 `targetStatusReadings`（该动作写键上已记录的目标状态询问）。两段都在**签名 canonical 里**，故改一个种类即破签。来源仍是链外的（`releaseLookups` 不进 `buildPayload`；`ai_target_status_lookups` 是独立表）；签名背书的是导出包里的这份拷贝。格式号与证据根共用，而 `/3` `/4` 已被占用，故包是 `/5`、证据根是 `/6`。
+**入签的读数种类段 / Signed reading-kind sections**：`/5` packages carry `releaseReadings` (one entry per release decision in `chain`, with the copied readings behind it), and `/6` evidence roots carry `targetStatusReadings` (the recorded target-status asks for the action's write key). Both sections are **inside the signed bytes**, so flipping a kind breaks the signature. Their sources remain off-chain (`releaseLookups` is excluded from `buildPayload`; `ai_target_status_lookups` is a separate table); what the signature attests is the exported copy. The format namespace is shared with the evidence root: the package moved on to `/8` and the evidence root to `/7`; `/5` and `/6` remain their earlier versions.
+
+**入签的读数种类段**：`/5` 包带 `releaseReadings`（`chain` 中每条释放决定一条，附上它背后的拷贝读数），`/6` 证据根带 `targetStatusReadings`（该动作写键上已记录的目标状态询问）。两段都在**入签字节里**，故改一个种类即破签。来源仍是链外的（`releaseLookups` 不进 `buildPayload`；`ai_target_status_lookups` 是独立表）；签名背书的是导出包里的这份拷贝。格式号与证据根共用：包现为 `/8`、证据根现为 `/7`；`/5` 与 `/6` 是各自的前一版。
 
 **离线验证 / Offline Verification**（独立实现，只依赖 §2 算法）：
 - **无密钥**：结构验证——`seq` 连续 / `hash` 64 hex / `prevHash` 连续 / 首行 genesis。能检测**删行、换序、断链**。

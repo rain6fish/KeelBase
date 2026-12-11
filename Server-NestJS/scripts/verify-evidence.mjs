@@ -468,7 +468,7 @@ else {
   if (anchors.length === 0) { structural = false; bad('根锚非空', '无 anchors'); }
   if (anchors.some((a) => !/^[0-9a-f]{64}$/.test(a.hash ?? ''))) { structural = false; bad('每个锚 hash 为 64 hex', '含非法锚 hash'); }
   const digestOk = ev.root?.digest === createHash('sha256').update(JSON.stringify(anchors)).digest('hex');
-  digestOk ? ok('root.digest 自洽（sha256(canonical anchors) 可复现）', `anchors=${anchors.length}`) : bad('root.digest 自洽', 'digest 不匹配（anchors 被改动）');
+  digestOk ? ok('root.digest 自洽（sha256(JSON.stringify(anchors)) 可复现）', `anchors=${anchors.length}`) : bad('root.digest 自洽', 'digest 不匹配（anchors 被改动）');
   if (structural && digestOk) ok('证据根结构：锚非空 + hash 64hex + digest 自洽', '可检测换锚/改锚内容');
   else if (structural) ok('证据根结构：锚非空 + hash 64hex', '');
 
@@ -508,7 +508,8 @@ else {
     if (mismatch < 0) ok(`子链内容重算（--key）：${allRows.length} 行 payload 全部匹配`, 'aiAudit + operationAudit');
     else { brokenAt = mismatch; bad('子链内容重算（--key）', `行 ${mismatch} 重算不匹配（内容被篡改或密钥不符）`); }
 
-    // side-effect 锚：effect 投影 canonical 摘要复现
+    // side-effect anchor: sha256(JSON.stringify(effect)), not canonicalJSON
+    // 副作用锚：sha256(JSON.stringify(effect))，不是 canonicalJSON
     const sideAnchor = anchors.find((a) => a.kind === 'side-effect');
     if (sideAnchor) {
       sideAnchorOk = createHash('sha256').update(JSON.stringify(ev.effect)).digest('hex') === sideAnchor.hash;
@@ -520,8 +521,13 @@ else {
     chainValid = structural && digestOk && recomputed === allRows.length && sideAnchorOk;
   }
 
-  // 整包签名（v3 canonical：action/authorization/decision/effect/chains/root/exportedAt + summary/replay——存在才含，向后兼容已导出无新段的 v3；
-  //   v4 在 root 与 exportedAt 之间插 coverage —— 与 audit-evidence.service.ts 的键序**逐字一致**，否则验签不过）
+  // Evidence-root signed bytes: plain JSON.stringify with a fixed key order (not canonicalJSON):
+  // action/authorization/decision/effect/chains/root, then coverage/targetStatusReadings/revokeState by
+  // format, then exportedAt, then summary/replay when truthy. The order must match
+  // audit-evidence.service.ts byte for byte.
+  // 证据根入签字节：固定键序的普通 JSON.stringify（不是 canonicalJSON）——
+  // action/authorization/decision/effect/chains/root，按格式插入 coverage/targetStatusReadings/revokeState，
+  // 再 exportedAt，最后真值时的 summary/replay。键序须与 audit-evidence.service.ts 逐字一致。
   // 移出 --key 分支：SM2 分支只凭第三方公钥即可独立验签（§11.2），不应被「未提供共享密钥」挡掉。
   const rootCanonical = JSON.stringify({
     action: ev.action,
