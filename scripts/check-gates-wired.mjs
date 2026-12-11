@@ -37,15 +37,16 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Deliberately not run by CI. Each entry says why — no entry, no exemption.
-// Empty since 2026-10-15, and deliberately so: `check:java-vectors` was the only entry, and the
-// `java-vector-drift` job in `.github/workflows/ci.yml` now checks KeelBase4J out onto the runner and
-// runs it. The exemption said CI could not have the sibling checkout; giving the job that checkout is
-// the answer to that, not a permanent exception. The next entry written here still needs a reason.
+// `check:ci-jobs` is a read-only reader of a CI run: it needs a run id or a commit and an authenticated
+// `gh`, and its useful moment is right after a push, when the run exists. Wiring it into CI would make
+// the workflow judge a run that has not finished yet. It stays a by-name tool.
+//
 // 有意不在 CI 里跑的。每条写明**为什么** —— 不写理由就不豁免。
-// 自 2026-10-15 起为空，这是有意的：原先只有 `check:java-vectors` 一条，而 `.github/workflows/ci.yml`
-// 的 `java-vector-drift` job 现在会把 KeelBase4J 检出到 runner 上跑它。那条豁免说「CI 拿不到同级检出」
-// —— 给这个 job 那个检出，才是对它的回答，而不是一条永久例外。下一条写进来的仍要**写理由**。
-const EXEMPT = new Map([]);
+// `check:ci-jobs` 是 CI 运行的只读读数工具：它要一个 run id 或 commit，以及已认证的 `gh`，而它有用的
+// 时刻正是推送之后、运行已经存在的时候。接进 CI 会让工作流去判一个还没跑完的自身运行。它保持按名手调。
+const EXEMPT = new Map([
+  ['check:ci-jobs', 'reads a past CI run via gh; it cannot judge the run that is invoking it'],
+]);
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 // The runners only — NOT package.json, which declares every gate and would therefore make this vacuous.

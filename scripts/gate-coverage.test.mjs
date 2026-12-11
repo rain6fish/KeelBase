@@ -41,7 +41,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { coverageFindings, coveredNames, NOT_COVERED, RELEASE_ONLY, ROOT } from './gate-coverage.mjs';
+import { coverageFindings, coveredNames, NOT_COVERED, GATE_EXCLUDED, ROOT } from './gate-coverage.mjs';
 
 const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const serverPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'Server-NestJS', 'package.json'), 'utf8'));
@@ -111,10 +111,10 @@ test('every declaration carries a reason in both languages', () => {
   }
 });
 
-test('the covered set starts from every check:* script except the release-only gates, which are declared not covered', () => {
+test('the covered set starts from every check:* script except the excluded gates, which are declared not covered', () => {
   const covered = coveredNames(rootPkg);
   const gates = Object.keys(rootPkg.scripts).filter(
-    (n) => n.startsWith('check:') && n !== 'check:all' && !RELEASE_ONLY.has(n),
+    (n) => n.startsWith('check:') && n !== 'check:all' && !GATE_EXCLUDED.has(n),
   );
   for (const gate of gates) assert.ok(covered.includes(gate), `check:all 不再跑 ${gate}`);
   assert.ok(covered.includes('spec:check'));
@@ -122,7 +122,7 @@ test('the covered set starts from every check:* script except the release-only g
   const declared = new Set(
     NOT_COVERED.flatMap((e) => (e.npmScripts ?? []).map((s) => `${s.pkg}:${s.name}`)),
   );
-  for (const gate of RELEASE_ONLY) {
+  for (const gate of GATE_EXCLUDED) {
     assert.ok(!covered.includes(gate), `${gate} 被算成了已覆盖 / counted as covered`);
     assert.ok(declared.has(`:${gate}`), `${gate} 未写进 NOT_COVERED / missing from NOT_COVERED`);
   }
