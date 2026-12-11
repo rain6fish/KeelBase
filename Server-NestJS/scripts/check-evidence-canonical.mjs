@@ -52,9 +52,11 @@
  *
  * 用法：node scripts/check-evidence-canonical.mjs   （exit 0 = 三处一致）
  */
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { evidencePackageCanonical } from './lib/evidence-package-canonical.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -260,6 +262,42 @@ if (auditPackageKeys.length > 0 && sameOrder(packageCanonicalKeys, auditPackageK
   bad('证据包 /1|/2|/5 canonical 键序发散：导出侧与 scripts/lib/evidence-package-canonical.mjs 未同键同序');
   console.error(`  导出侧: [${auditPackageKeys.join(', ')}]`);
   console.error(`  脚本侧: [${packageCanonicalKeys.join(', ')}]`);
+  failed = true;
+}
+
+// Cross-source replay: the contract's evidence-signature vector against the runtime's package
+// canonical. This is the one construction both sides expose as a function; the root construction is
+// inline in the service, so it is pinned by the key-order checks above plus the contract runner.
+// A mismatch means the runtime and the contract disagree on the signed bytes.
+// 跨来源重放：契约的 evidence-signature 向量对运行时的整包 canonical。这是两侧唯一都以函数暴露的
+// 构造；根构造内联在 service 里，由上面的键序检查与契约 runner 钉住。不一致即两侧入签字节不一致。
+const vectorPath = resolve(ROOT, 'specs/protocol/evidence-signature-v1-vector.json');
+let vectorFailed = false;
+let vectorChecked = 0;
+try {
+  const vector = JSON.parse(readFileSync(vectorPath, 'utf8'));
+  const packageKey = vector.keyMaterial?.packageKey;
+  for (const c of vector.cases ?? []) {
+    if (c.kind !== 'package') continue;
+    const bytes = evidencePackageCanonical(c.input);
+    const hmac = createHmac('sha256', packageKey).update(bytes).digest('hex');
+    if (bytes !== c.canonicalBytes || hmac !== c.hmac) {
+      bad(`契约向量 ${c.id} 与运行时整包 canonical 不一致`);
+      vectorFailed = true;
+    } else {
+      vectorChecked++;
+    }
+  }
+} catch (err) {
+  bad(`无法读取契约向量（${vectorPath}）：${err.message}`);
+  vectorFailed = true;
+}
+if (vectorFailed) {
+  failed = true;
+} else if (vectorChecked > 0) {
+  ok(`契约向量整包重放：${vectorChecked} 条与运行时一致`);
+} else {
+  bad('契约向量没有 package 用例，重放未执行');
   failed = true;
 }
 
