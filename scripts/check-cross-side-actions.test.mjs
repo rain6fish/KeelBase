@@ -4,7 +4,7 @@
  * Regression tests for check-cross-side-actions.mjs (node:test, zero dependencies).
  *
  * The gate exists to be made red. Each case mutates one declaration or one source fact in a
- * throwaway tree and requires the gate to name what changed: dropping a word from the TS union,
+ * throwaway tree and requires the gate to name what changed: dropping a word from the TS action set,
  * moving a write point, a Java file that starts writing the absent action, a deleted boundary
  * sentence, a renamed cited test, and a stale declaration. Two cases prove the fail-closed side:
  * a scan that finds no write point, and a contract enum under the floor, must exit 2 rather than 0.
@@ -99,10 +99,10 @@ function makeFixture() {
   const root = path.join(base, 'main');
   const java = path.join(base, 'java');
 
-  const union = WORDS.map((word) => `'${word}'`).join(' | ');
+  const actions = WORDS.map((word) => `  '${word}',`).join('\n');
   write(
-    path.join(root, 'Server-NestJS/src/governance-shared/services/audit.service.ts'),
-    `export interface AuditEntry {\n  action: ${union};\n}\n`,
+    path.join(root, 'Server-NestJS/src/governance-core/audit-action.ts'),
+    `export const AUDIT_ACTIONS = [\n${actions}\n] as const;\n`,
   );
   write(
     path.join(root, 'Server-NestJS/src/governance-shared/services/write.ts'),
@@ -182,10 +182,10 @@ test('a clean fixture passes and prints the summary — 干净夹具通过并打
   assert.match(result.stdout, /contract 16 · ts-vocab 16 · java-vocab 16 · scope 2 · produced ts=2 java=1 · declarations 2/);
 });
 
-test('G1: dropping a word from the TS union is red — TS 联合类型掉一个词 ⇒ 红', () => {
+test('G1: dropping a word from the TS action set is red — TS 动作闭集掉一个词 ⇒ 红', () => {
   const fixture = makeFixture();
-  const file = path.join(fixture.root, 'Server-NestJS/src/governance-shared/services/audit.service.ts');
-  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(" | 'claim_settle'", ''), 'utf8');
+  const file = path.join(fixture.root, 'Server-NestJS/src/governance-core/audit-action.ts');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("  'claim_settle',\n", ''), 'utf8');
   const result = run(fixture);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /G1 contract has `claim_settle` but ts lacks it/);

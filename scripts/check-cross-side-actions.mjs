@@ -13,7 +13,7 @@
  *
  * It compares declarations and vocabularies, never payload bytes: the two runtimes deliberately
  * differ in payload shape, so a byte comparison would redden on intentional differences. The inputs
- * are the contract's action enum (the vendored v5 schema), the TS action union, the Java VOCABULARY,
+ * are the contract's action enum (the vendored v5 schema), the TS closed action set, the Java VOCABULARY,
  * the literal action at each production write point on both sides, and one registry
  * (`specs/protocol/action-production.json`) that says which side produces which action and why the
  * other side does not.
@@ -107,7 +107,7 @@ const ROOT = resolve(arg('--root', DEFAULT_ROOT));
 const JAVA_REPO = resolve(ROOT, arg('--java', process.env.KEELBASE_JAVA_REPO ?? '../KeelBase4J'));
 
 const TS_SRC_DIR = join(ROOT, 'Server-NestJS/src');
-const TS_AUDIT = join(ROOT, 'Server-NestJS/src/governance-shared/services/audit.service.ts');
+const TS_ACTIONS = join(ROOT, 'Server-NestJS/src/governance-core/audit-action.ts');
 const CONTRACT = join(ROOT, 'Server-NestJS/specs/protocol/schemas/v5/audit-payload.schema.json');
 const REGISTRY = join(ROOT, 'specs/protocol/action-production.json');
 const REL = (file) => file.split(sep).join('/');
@@ -318,13 +318,20 @@ if (contract.length < FLOOR) die(`contract enum has ${contract.length} words (fl
 // 某一侧的词表允许差几个词，好让 G1 点名漂移；低于这个余量说明抽取本身坏了，闸必须退出 2，而不是报一张更小的表。
 const VOCAB_FLOOR = Math.max(1, contract.length - VOCAB_FLOOR_MARGIN);
 
-// ── Input 2: the TypeScript action union ───────────────────────────────────────────────────────
-const tsSource = readText(TS_AUDIT, 'audit.service.ts');
-const unionMatch = tsSource.match(/action:\s*((?:'[a-z_]+'\s*\|\s*)*'[a-z_]+')\s*;/);
-if (!unionMatch) die('audit.service.ts has no `AuditEntry.action` union — 找不到 AuditEntry.action 的联合类型');
-const tsVocab = [...unionMatch[1].matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
-const tsUnionLine = lineAt(tsSource, unionMatch.index);
-if (tsVocab.length < VOCAB_FLOOR) die(`TS action union has ${tsVocab.length} words (floor ${VOCAB_FLOOR}) — TS 动作联合类型只有 ${tsVocab.length} 个词（下限 ${VOCAB_FLOOR}）`);
+// ── Input 2: the TypeScript closed action set ──────────────────────────────────────────────────
+// F-70 moved the closed set out of the `AuditEntry.action` type union (a type the review-binding
+// parser cannot read at runtime) into `governance-core/audit-action.ts`, which both the writer and
+// the parser import. Read the single source here too.
+// F-70 把闭集从 `AuditEntry.action` 联合类型（复核绑定解析器在运行时读不到的类型）移到
+// `governance-core/audit-action.ts`，写入方与解析器都读它。这里也读同一真源。
+const actionSource = readText(TS_ACTIONS, 'audit-action.ts');
+const actionStart = actionSource.indexOf('export const AUDIT_ACTIONS');
+if (actionStart < 0) die('audit-action.ts has no `export const AUDIT_ACTIONS` — 找不到 AUDIT_ACTIONS');
+const actionEnd = actionSource.indexOf('] as const;', actionStart);
+if (actionEnd < 0) die('audit-action.ts `AUDIT_ACTIONS` is not closed by `] as const;` — AUDIT_ACTIONS 未以 ] as const; 收尾');
+const tsVocab = [...actionSource.slice(actionStart, actionEnd).matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+const tsUnionLine = lineAt(actionSource, actionStart);
+if (tsVocab.length < VOCAB_FLOOR) die(`TS action set has ${tsVocab.length} words (floor ${VOCAB_FLOOR}) — TS 动作闭集只有 ${tsVocab.length} 个词（下限 ${VOCAB_FLOOR}）`);
 
 // ── Input 3: the Java closed vocabulary ───────────────────────────────────────────────────────
 let javaAuditFiles = [];
@@ -428,7 +435,7 @@ const contractRef = (word) => {
   const index = text.indexOf(`"${word}"`);
   return `Server-NestJS/specs/protocol/schemas/v5/audit-payload.schema.json:${index < 0 ? 1 : lineAt(text, index)}`;
 };
-const tsRef = () => `Server-NestJS/src/governance-shared/services/audit.service.ts:${tsUnionLine}`;
+const tsRef = () => `Server-NestJS/src/governance-core/audit-action.ts:${tsUnionLine}`;
 const javaRef = (word) => {
   const entry = javaVocab.find((item) => item.word === word);
   return `java:${REL(javaAuditFiles[0]).replace(/^.*\/src\/main\//, 'src/main/')}:${entry ? entry.line : javaVocabLine}`;
