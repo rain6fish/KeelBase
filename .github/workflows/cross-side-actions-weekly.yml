@@ -23,6 +23,16 @@
 #
 # 本仓根 CLI 套件（`npm run cli:test`）也在这里跑，于是计划运行记录的是 `scripts/*.test.mjs` 的全部
 # 用例，而不只是设计件点名的四个 spec。
+#
+# The compatibility matrix is verified here too: the TypeScript `main` row against the contract
+# submodule's own tag, and the Java rows against the sibling checkout's release tags. Those rows were
+# previously checked only when this repository moved, so a pin bump made on the Java side alone could
+# leave the table stale until the next push here (2026-12-11: 4J moved to contract v1.28.0 while this
+# table still named v1.26.0).
+#
+# 兼容矩阵也在这里核验：TypeScript 的 `main` 行对契约 submodule 自身的 tag，Java 行对同级仓的发布 tag。
+# 这两行此前只在本仓有动静时才检查，于是只在 Java 侧发生的一次抬 pin 能让表一直陈旧到本仓下次推送
+# （2026-12-11：4J 抬到契约 v1.28.0，而这张表仍写 v1.26.0）。
 
 name: Weekly cross-side action gate
 
@@ -52,6 +62,12 @@ jobs:
           repository: rain6fish/KeelBase4J
           ref: main
           path: java-repo
+          # The Java matrix rows are read from this checkout's release tags (and the tags' own pins),
+          # so tags and history are required — a default shallow checkout has none and the matrix gate
+          # would exit 2 (unreadable inputs) instead of comparing. Same reason as contract-matrix.yml.
+          # Java 矩阵行读自这个检出的发布 tag（以及 tag 自身的 pin），故需要 tag 与历史 —— 默认的浅检出
+          # 没有这些，矩阵门禁会以退出码 2（输入读不出）结束，而不是做比较。与 contract-matrix.yml 同理。
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -70,6 +86,14 @@ jobs:
             fi
           done
           exit "$missing"
+      # These read the matrix rows from the two checkouts on disk — no Java or Maven toolchain needed —
+      # so they sit right after the artifact check and before either toolchain is set up.
+      # 这两步从磁盘上的两个检出读矩阵行 —— 不需要 Java 或 Maven 工具链 —— 故紧接构件检查、放在任何
+      # 工具链装配之前。
+      - name: The TypeScript main row matches its contract pin
+        run: node scripts/check-contract-matrix.mjs
+      - name: The Java rows match the 4J release pins
+        run: node scripts/sync-4j-matrix.mjs --check --4j java-repo
       - run: node scripts/check-cross-side-actions.mjs --java java-repo
       - name: Run the gate's own regression tests
         run: node --test scripts/check-cross-side-actions.test.mjs

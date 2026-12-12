@@ -10,8 +10,8 @@
  * a scan that finds no write point, and a contract enum under the floor, must exit 2 rather than 0.
  * G7 cases pin each declared record field against both sides' write points (an extra `outcome` or
  * `releaseLookups`, a missing `source`, a wrong value) and prove a non-literal value exits 2. The B2
- * cases pin the weekly workflow to this suite and to the four TS specs plus `AuditActionTest`, so the
- * schedule runs more than the static comparison.
+ * cases pin the weekly workflow to this suite, to the four TS specs plus `AuditActionTest`, and to the
+ * two contract-matrix checks, so the schedule runs more than the static comparison.
  *
  * Run: node --test scripts/check-cross-side-actions.test.mjs
  *
@@ -21,7 +21,8 @@
  * TS 联合类型掉一个词、写入点挪走、Java 文件开始写缺席的动作、边界句子被删、被引测试改名、声明过期。另有
  * 两例证明 fail-closed：扫描零写入点、契约枚举低于下限，都必须退出 2 而不是 0。G7 用例把声明里的每个记录
  * 字段对两侧写入点取证（多写 `outcome` 或 `releaseLookups`、少写 `source`、取值不符），并证明非常量取值退出
- * 2。B2 用例把每周工作流钉到本套测试，并钉到四个 TS spec 与 `AuditActionTest`，使定时运行不止跑静态比较。
+ * 2。B2 用例把每周工作流钉到本套测试、钉到四个 TS spec 与 `AuditActionTest`，并钉到两处契约矩阵检查，使
+ * 定时运行不止跑静态比较。
  *
  * 运行：node --test scripts/check-cross-side-actions.test.mjs
  */
@@ -445,4 +446,43 @@ test('B2: the weekly workflow runs the four named TS specs and AuditActionTest �
   assert.match(workflow, /mvn -B -ntp -pl keelbase4j-protocol -Dtest=AuditActionTest test/);
   assert.match(workflow, /missing required artifact/);
   assert.doesNotMatch(workflow, /continue-on-error/);
+});
+
+test('B2: the weekly workflow runs both contract-matrix checks — 每周工作流跑两处契约矩阵检查', () => {
+  const workflowFile = path.join(path.dirname(SCRIPT), '..', '.github/workflows/cross-side-actions-weekly.yml');
+  const workflow = fs.readFileSync(workflowFile, 'utf8');
+  assert.match(
+    workflow,
+    /name: The TypeScript main row matches its contract pin\s*\n\s*run: node scripts\/check-contract-matrix\.mjs\s*$/m,
+    'weekly workflow must check the TS main row against the contract pin — 每周工作流必须按契约 pin 校验 TS 的 main 行',
+  );
+  assert.match(
+    workflow,
+    /name: The Java rows match the 4J release pins\s*\n\s*run: node scripts\/sync-4j-matrix\.mjs --check --4j java-repo\s*$/m,
+    'weekly workflow must check the Java rows against the sibling checkout — 每周工作流必须按同级仓检出校验 Java 行',
+  );
+  // The sibling checkout is shallow unless told otherwise, and a shallow one carries no release tags:
+  // `--check` exits 2 on that rather than comparing. Tags and history are what make the step usable.
+  // 同级仓检出默认是浅的，而浅检出不带发布 tag：`--check` 会以退出码 2 结束而不是做比较。tag 与历史
+  // 正是这一步可用的前提。
+  assert.match(
+    workflow,
+    /repository: rain6fish\/KeelBase4J[\s\S]*?fetch-depth: 0/,
+    'the sibling checkout must carry tags and history — 同级仓检出必须带 tag 与历史',
+  );
+  // Both rows are read off the checkouts on disk, so the checks belong after the artifact check and
+  // before any Java/Maven setup — nothing about them depends on the toolchain.
+  // 两处行都读自磁盘上的检出，故检查应排在构件检查之后、任何 Java/Maven 装配之前 —— 它们不依赖工具链。
+  const artifact = workflow.indexOf('missing required artifact');
+  const tsCheck = workflow.indexOf('node scripts/check-contract-matrix.mjs');
+  const javaCheck = workflow.indexOf('node scripts/sync-4j-matrix.mjs --check');
+  const javaSetup = workflow.indexOf('actions/setup-java');
+  assert.ok(artifact >= 0 && tsCheck > artifact, 'matrix checks must come after the artifact check — 矩阵检查必须在构件检查之后');
+  assert.ok(javaCheck > artifact, 'matrix checks must come after the artifact check — 矩阵检查必须在构件检查之后');
+  assert.ok(tsCheck < javaSetup && javaCheck < javaSetup, 'matrix checks must not depend on the Java toolchain — 矩阵检查不得依赖 Java 工具链');
+  assert.doesNotMatch(
+    workflow,
+    /continue-on-error/,
+    'the matrix checks must not fail silently — 矩阵检查不得静默失败',
+  );
 });
