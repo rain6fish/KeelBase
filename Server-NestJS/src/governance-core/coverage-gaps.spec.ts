@@ -13,16 +13,17 @@ import {
  * would be rendered to a third party who has no i18n), and only a `high` gap is allowed to say
  * "we cannot even tell what is missing".
  *
- * The last case is the one worth reading twice: **today no package can come back `complete` unless
- * it carries an external anchor** — that is intended, not a bug. The chain cannot prove absence of a
- * tail deletion; the anchor is what closes it. If someone later "fixes" that by dropping the gap,
- * this case goes red on purpose.
+ * The last two cases are the ones worth reading twice: **today no package can come back `complete`** —
+ * `chain-tail-deletion` needs an external anchor the deployment has no endpoint for, and
+ * `tool-output-not-in-audit-row` holds for every package by construction. Both are intended, not bugs.
+ * If someone later "fixes" them by dropping a gap, those cases go red on purpose.
  *
  * 这些用例钉的是「结论是**算出来的**」，以及登记表不会悄悄失去牙齿：id 稳定且唯一；出门的文本保持英文
  * （一份中文 `statement` 会被交给**没有 i18n 的第三方**）；只有 `high` 缺口才允许说「连漏了什么都说不出」。
  *
- * 最后一条值得读两遍：**今天除非带着外部锚，没有一份包能判 `complete`** —— 这是**有意的**，不是 bug。
- * 链证明不了尾部删除，关掉它的是外部锚。若将来有人靠删掉那条缺口来「修」它，这条用例会**故意变红**。
+ * 最后两条值得读两遍：**今天没有一份包能判 `complete`** —— `chain-tail-deletion` 要靠外部锚，而本部署
+ * 没有外部锚的端点；`tool-output-not-in-audit-row` 则按构造对每一份包都成立。两者都是**有意的**，不是 bug。
+ * 若将来有人靠删掉缺口来「修」它，这些用例会**故意变红**。
  */
 const CLEAN: CoverageFacts = {
   runtime: 'ts',
@@ -109,8 +110,12 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
     expect(java).toContain('host-ai-path-not-governed');
   });
 
-  it('结论：一条缺口都没有 ⇒ complete', () => {
-    expect(deriveVerdict(CLEAN)).toBe('complete');
+  it('**恒适用的工具出参缺口让任何包都到不了 complete —— 这是有意的**', () => {
+    // F-45: the chain proves the call and its arguments, never what came back. The gap is
+    // unconditional, so `complete` is unreachable through the registry by design.
+    // F-45：链只证明调用与入参，从不证明出参。这条缺口无条件成立，故经登记表判出的结论按设计
+    // 永远到不了 `complete`。
+    expect(deriveVerdict(CLEAN)).toBe('partial');
   });
 
   it('结论：只有 partial 类缺口 ⇒ partial', () => {
@@ -125,7 +130,10 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
     // A tail deletion is undetectable: the chain cannot close this gap, only an external anchor can.
     // 尾部删除检不出：链本身关不掉这个缺口，只有外部锚能。见 hs11-audit-chain.spec。
     expect(deriveVerdict(facts({ packageHasExternalAnchor: false }))).toBe('unknown');
-    expect(deriveVerdict(CLEAN)).toBe('complete');
+    // With the anchor present the unknown gap is gone, but the standing tool-output gap still keeps
+    // the verdict off `complete`.
+    // 带上外部锚后 unknown 类缺口消失，但恒适用的工具出参缺口仍让它到不了 `complete`。
+    expect(deriveVerdict(CLEAN)).toBe('partial');
   });
 
   it('AW-17：有目标问不到 ⇒ 声明 target-status-unavailable，且结论是 partial（不是 unknown）', () => {
@@ -173,5 +181,32 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
       (g) => g.id,
     );
     expect(ids).not.toContain('record-review-unassigned');
+  });
+
+  it('F-45：工具出参不在审计行 —— 链外脱敏留存有其默认口径与过期墓碑，且不得读作「出参已留存」', () => {
+    const gap = COVERAGE_GAPS.find((g) => g.id === 'tool-output-not-in-audit-row');
+    expect(gap).toBeDefined();
+    expect(gap).toMatchObject({
+      severity: 'medium',
+      affects: 'this_package',
+      verdictImpact: 'partial',
+      appliesWhen: [],
+    });
+    // Unconditional: every package's audit row is silent about what the tool returned, whatever the
+    // retention settings say.
+    // 无条件成立：无论留存怎么配置，每一份包的审计行都对工具返回了什么保持沉默。
+    expect(applicableGaps(CLEAN).map((g) => g.id)).toContain('tool-output-not-in-audit-row');
+
+    const statement = gap!.statement;
+    expect(statement).toMatch(/not part of the hash-chained audit record/i);
+    expect(statement).toMatch(/off-chain/i);
+    expect(statement).toMatch(/truncated/i);
+    expect(statement).toMatch(/30 days/i);
+    expect(statement).toMatch(/256 KB/);
+    expect(statement).toMatch(/tombstone/i);
+    // The one thing it must never say: that the output itself was retained on the chain.
+    // 唯一不许说的是：出参本身被留存进了链上。
+    expect(statement).toMatch(/cannot be read as having retained/i);
+    expect(statement).not.toMatch(/outputs? (is|are) retained/i);
   });
 });
