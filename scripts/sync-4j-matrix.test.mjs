@@ -5,7 +5,9 @@
  *
  * The generator reads the contract pin from each 4J release tag. These cases copy the real READMEs
  * into a temporary root and build a throwaway 4J checkout with two tags, so the formatting and the
- * row ownership are exercised without touching this repository.
+ * row ownership are exercised without touching this repository. The fixture's open-line pin is read
+ * from the real README, so a pin bump needs no edit here; whether that pin matches the live 4J head
+ * is the separate `--check --4j` step's job.
  *
  * Covered:
  *   0  the real READMEs match the fake 4J pins                 → exit 0
@@ -18,7 +20,8 @@
  * `scripts/sync-4j-matrix.mjs` 的反向证明（node:test，零依赖）。
  *
  * 生成器从每个 4J 发布 tag 读契约 pin。下列用例把真实 README 复制到临时根，并造一个带两个 tag 的
- * 临时 4J 检出，于是格式与「哪些行归生成器所有」都被跑到，又不碰本仓。
+ * 临时 4J 检出，于是格式与「哪些行归生成器所有」都被跑到，又不碰本仓。fixture 的未发布行 pin 读自
+ * 真实 README，故抬 pin 不必改这里；这个 pin 是否与 4J 当时的头部一致，归 `--check --4j` 那步管。
  *
  * 覆盖：
  *   0  真实 README 与假 4J 的 pin 一致                         → 退出 0
@@ -77,6 +80,14 @@ const writePin = (pin) => {
   writeFileSync(join(fourj, '.github', 'workflows', 'ci.yml'), workflow(pin), 'utf8')
 }
 
+const OPEN_ROW = /^\| \[`KeelBase4J`\]\([^)]*\)[^|]*\| `main`[^|]*\| \*\*(v\d+\.\d+\.\d+)\*\*/m
+
+const readOpenPin = () => {
+  const m = readFileSync(join(REPO, 'README.md'), 'utf8').match(OPEN_ROW)
+  assert.ok(m, 'README.md names no pin on the 4J `main` row')
+  return m[1]
+}
+
 const commit = (message) => {
   git(['-C', fourj, 'add', '--', '.github/workflows/ci.yml'])
   git(['-C', fourj, 'commit', '-q', '-m', message])
@@ -100,8 +111,8 @@ before(() => {
   writePin('v1.24.0')
   commit('v0.1.22 pin')
   git(['-C', fourj, 'tag', 'v0.1.22'])
-  writePin('v1.26.0')
-  commit('open the next line on v1.26.0')
+  writePin(readOpenPin())
+  commit('open the next line on the README pin')
 })
 
 after(() => {
