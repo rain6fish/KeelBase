@@ -1063,6 +1063,18 @@ export class AuditEvidenceService {
     // AW-17：部署事实，取自 `forScope` 用的同一个方法 —— 关于同一个部署的两份声明，不能对「目标能不能问」
     // 给出两个答案。
     const externalWriteTargetWithoutStatusQuery = await this.coverage.hasWriteTargetWithoutStatusQuery();
+    // F-70: for one action, the review facts are that row's facts. An exempt class is assigned (no
+    // reading is owed) and is neither reviewed nor unreviewed, so it must not add the unknown gap.
+    //
+    // F-70：单条动作的复核事实就是**那一行**的事实。豁免类算「已指派」（不欠一次阅读），且既非已复核也
+    // 非未复核，故不得挂上 unknown 那条缺口。
+    const rowNotApplicable = trigger
+      ? (this.auditReview?.isNotApplicable(trigger) ?? false)
+      : false;
+    const recordReviewConfigured = trigger
+      ? (this.auditReview?.isAssigned(trigger) ?? false)
+      : (this.auditReview?.reviewConfig().configured ?? false);
+    const rowCovered = trigger && this.auditReview ? await this.auditReview.isRowCovered(trigger.id) : false;
     const coverage: CoverageStatement = this.coverage.forFacts({
       kind: 'action',
       since: trigger?.createdAt ?? effect.createdAt ?? new Date(exportedAt),
@@ -1106,10 +1118,9 @@ export class AuditEvidenceService {
         // receipt? Absent the review service the honest answer is «cannot establish», never «reviewed».
         // AW-12：单条动作的包问的就是**那一行** —— 有没有回执覆盖它？复核服务缺席时诚实的答案是
         // 「无法确证」，绝不是「已复核」。
-        recordReviewConfigured: this.auditReview?.reviewConfig().configured ?? false,
-        packageHasUnreviewedRows: trigger
-          ? !(this.auditReview ? await this.auditReview.isRowCovered(trigger.id) : false)
-          : false,
+        recordReviewConfigured,
+        packageHasUnreviewedRows: trigger ? !rowCovered && !rowNotApplicable : false,
+        packageHasNotApplicableRows: rowNotApplicable,
       },
     });
 
