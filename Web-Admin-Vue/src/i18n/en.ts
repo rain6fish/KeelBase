@@ -1759,6 +1759,8 @@ const en: ZhDict = {
     'Rows in this window have no review receipt on the audit chain, so whether anyone read them cannot be established; an unreviewed record is not a reviewed one.',
   'coverageGap_record-review-not-applicable':
     'Rows in this window belong to a record class the deployment declared not applicable to review, with an accountable owner and a stated reason; the exemption is a configuration decision, not evidence that anyone read those rows.',
+  'coverageGap_tool-output-not-in-audit-row':
+    'Tool outputs are not part of the hash-chained audit record: a row records the tool and its arguments, not what the tool returned; where retention is enabled, the body is kept off-chain by audit row id after masking and sanitization, and by default only calls whose result was truncated for the model are retained. Bodies expire after 30 days with a 256 KB per-body cap, after which only a tombstone of hashes, sizes and state remains, so this package cannot be read as having retained what the tool returned.',
   filterByUser: 'Filter by user',
   filterByAgent: 'Filter by agent',
   // U1: search by business object + period, and export the six answers
