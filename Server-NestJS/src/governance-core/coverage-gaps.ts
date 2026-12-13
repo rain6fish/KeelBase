@@ -316,6 +316,21 @@ export const COVERAGE_GAPS: readonly CoverageGap[] = [
       'Rows in this window belong to a record class the deployment declared not applicable to review, with an accountable owner and a stated reason; the exemption is a configuration decision, not evidence that anyone read those rows.',
     origin: 'AW-12 / F-70',
   },
+  {
+    id: 'tool-output-not-in-audit-row',
+    severity: 'medium',
+    affects: 'this_package',
+    verdictImpact: 'partial',
+    // Always applies: no deployment records a tool's output in the hash-chained audit row. The
+    // off-chain retention may be configured, widened or switched off, but that never moves the
+    // body onto the chain.
+    // 恒适用：没有任何部署把工具出参写进哈希链审计行。链外留存可以开关、可以放宽范围，但都不会
+    // 把正文搬上链。
+    appliesWhen: [],
+    statement:
+      'Tool outputs are not part of the hash-chained audit record: a row records the tool and its arguments, not what the tool returned; where retention is enabled, the body is kept off-chain by audit row id after masking and sanitization, and by default only calls whose result was truncated for the model are retained. Bodies expire after 30 days with a 256 KB per-body cap, after which only a tombstone of hashes, sizes and state remains, so this package cannot be read as having retained what the tool returned.',
+    origin: 'F-45 / C1（2026-12-12 裁 B，台账 L1249-1250）',
+  },
 ];
 
 function conditionHolds(condition: CoverageCondition, facts: CoverageFacts): boolean {
