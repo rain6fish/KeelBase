@@ -322,6 +322,11 @@ first release rather than assembled when someone asks.
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.17`, superseded | **v1.20.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.16`, superseded | **v1.17.0** — vendored snapshot, taken from the contract repository |
 
+A note on the older rows: the tags `v1.1.0`, `v1.3.0`, `v1.3.1` and `v1.4.0` name the contract
+repository's releases of those versions, not TypeScript release tags — those four TypeScript releases
+were never tagged. Their release commits are `e0ef1ae1` (1.1.0), `60242af0` (1.3.0), `4c84f837` (1.3.1)
+and `8c69be8b` (1.4.0); each commit's submodule pin carries the contract version its row names.
+
 The `contract-matrix` gate verifies the TypeScript `main` row against the submodule pin. The three
 newest 4J rows above are generated from the 4J release tags' own pins and checked by the same
 workflow; older rows are kept as written. A release that lands without its row is red before a
