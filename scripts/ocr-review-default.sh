@@ -22,9 +22,13 @@
 #
 # Exit codes / 退出码:
 #   0 success / 成功
-#   1 environment problem (git repo, tag, ocr on PATH) / 环境问题
-#   2 invalid arguments / 参数错误
-#   OCR exit codes are propagated / OCR 的退出码原样透传
+#   1 environment problem, or the review as a whole failed / 环境问题，或整体审查失败
+#   2 invalid arguments, or some files failed under the default profile
+#     / 参数错误，或默认档下有文件审查失败
+#   The default path delegates to scripts/ocr-release-review.mjs (`npm run review:ocr`), so its
+#   low-effort profile, excludes, usage/cost report and exit codes apply unchanged.
+#   默认路径转调 scripts/ocr-release-review.mjs（`npm run review:ocr`），低耗档、排除规则、
+#   用量/成本报告与退出码一并沿用。
 
 set -euo pipefail
 
@@ -208,11 +212,11 @@ if [ "$FULL" -eq 0 ] && [ "$COUNT" -eq 0 ]; then
   exit 0
 fi
 
-if ! command -v ocr >/dev/null 2>&1; then
-  printf 'ERROR: `ocr` is not on PATH; refusing to pretend the review ran.\n' >&2
-  printf '错误：PATH 中找不到 `ocr`，不会假装审查已执行。\n' >&2
-  printf 'Install OpenCodeReview (`npm install -g @alibaba-group/open-code-review`) or put it on PATH, then re-run.\n' >&2
-  printf '安装 OpenCodeReview（`npm install -g @alibaba-group/open-code-review`）或把它加入 PATH 后重跑。\n' >&2
+if ! command -v ocr >/dev/null 2>&1 && [ -z "${OCR_BIN:-}" ]; then
+  printf 'ERROR: `ocr` is not on PATH and OCR_BIN is unset; refusing to pretend the review ran.\n' >&2
+  printf '错误：PATH 中找不到 `ocr` 且未设 OCR_BIN，不会假装审查已执行。\n' >&2
+  printf 'Install OpenCodeReview (`npm install -g @alibaba-group/open-code-review`) or set OCR_BIN, then re-run.\n' >&2
+  printf '安装 OpenCodeReview（`npm install -g @alibaba-group/open-code-review`）或设置 OCR_BIN 后重跑。\n' >&2
   exit 1
 fi
 
@@ -222,6 +226,6 @@ if [ "$FULL" -eq 1 ]; then
   exec ocr scan
 fi
 
-printf '\nRunning: ocr review --from %s --to %s\n' "$FROM" "$TO"
-printf '执行：ocr review --from %s --to %s\n' "$FROM" "$TO"
-exec ocr review --from "$FROM" --to "$TO"
+printf '\nRunning: review:ocr (effort low, default excludes) --from %s --to %s\n' "$FROM" "$TO"
+printf '执行：review:ocr（低耗档，默认排除）--from %s --to %s\n' "$FROM" "$TO"
+exec node scripts/ocr-release-review.mjs --from "$FROM" --to "$TO"

@@ -17,7 +17,7 @@
      - `--max-tools` 不要调：模板默认已是 50，小于默认不生效；
      - **基线**（2026-10-18，`v1.1.0..HEAD`，默认 `medium`）：407 文件 / 70 组 / 4,560 次调用 / 267.4M 输入 + 3.62M 输出 / 45m26s / ≈29.9 元。本档目标 **90–120M 输入 / 10–13 元**。
    - **全量**：`ocr scan`（全文件审查）**须单独说明**（谁要 · 为什么 · 预计成本）—— 2026-10-18 实测：一次全量扫 5 个仓 = **4438 次请求 / 42.54 元一小时**，而大多数文件自上次发版以来没动过（`P1-15`）。确需全量时用 `--path` 限定本次动过的目录，并带 `--max-tokens-budget`；`scan` 没有 `--effort`，省 token 靠 `--no-plan` / `--no-dedup` / `--no-summary` 与范围控制。
-   - **脚本入口（强制默认档）**：`./scripts/ocr-review-default.sh`——自动取上一发布 tag 与当前分支、打印区间与改动文件清单后调用 `ocr review`；`--print-range` 只看范围、不调 OCR；全量必须 `--full --reason "<谁要 / 为什么 / 预计成本>"`，否则退出码 2。
+   - **脚本入口（强制默认档）**：`./scripts/ocr-review-default.sh`——自动取上一发布 tag 与当前分支、打印区间与改动文件清单后**转调 `npm run review:ocr`**（单轮低耗档、默认排除、跑完打印用量与成本）；`--print-range` 只看范围、不调 OCR；全量必须 `--full --reason "<谁要 / 为什么 / 预计成本>"`，否则退出码 2。
    - 或 Claude Code 会话内 `/open-code-review:delegate-review`（OCR 选文件/规则 + 宿主审查，免 key）
    - **Windows 本机：Smart App Control 拦截时改用 Docker 跑**（2026-11-16 `v1.4.2` 发布前置实测）——原生 `ocr` 报 `Error: spawn UNKNOWN`，是 npm 启动器拉起的 `opencodereview.exe` **未签名**、被 Windows 智能应用控制（强制模式）拦下；升级包无用（`1.13.10` 的二进制同样未签名）。
      - **怎么判断是这个问题**：对全局 npm 包内的 `@alibaba-group/ocr-win32-x64/bin/opencodereview.exe` 跑 `Get-AuthenticodeSignature`，`Status` 为 `NotSigned`；事件查看器的「代码完整性」日志对本次启动记录 **3077 / 3033**（进程「不满足企业签名级别要求」）。两条都对上才是它，别把其它启动失败一并归到这里。
@@ -183,6 +183,7 @@ node scripts/check-release-texts.mjs --tag vX.Y.Z --notes ../handoff/release-not
 Release Precheck（<日期>）：
 - 四层 code review：阿里 X 条 + Claude 自带 Y 条 + code-review skill Z 条 + Code Economy K 条 → 修复 W 条阻塞项
 - OCR 成本：X 组 / Y 文件 / Z token / ¥N（session <id>，effort low）
+- OCR 抽查：<本次改动文件路径> → done（审过）/ failed（未审）
 - 全量测试：后端单测/e2e/前端/Flutter/生成器 全过（覆盖率 backend xx% / flutter xx%）
 - 覆盖率：较上版 +x.x% / 达标
 - 文档同步：版本线文档（versioning.md / SECURITY.md）已同步（仅开新线 / 改线状态时）· 状态类文档已复核（仅其状态日期 ≥ 1 个季度时；未到期记「无需」）
