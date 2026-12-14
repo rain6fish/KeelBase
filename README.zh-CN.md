@@ -298,8 +298,6 @@ Docker）· 想让存量 Java 系统具备 AI 能力：
 | **KeelBase**（TypeScript） | `v1.5.1` | **v1.24.0**——以 submodule 绑定 |
 | **KeelBase**（TypeScript） | `v1.5.0` | **v1.23.0**——以 submodule 绑定 |
 | **KeelBase**（TypeScript） | `v1.4.2` | **v1.22.0**——以 submodule 绑定 |
-| **KeelBase**（TypeScript） | `v1.4.1` | **v1.22.0**——以 submodule 绑定 |
-| **KeelBase**（TypeScript） | `v1.4.0` | **v1.22.0**——以 submodule 绑定 |
 | **KeelBase**（TypeScript） | `v1.3.1` | **v1.21.0**——以 submodule 绑定 |
 | **KeelBase**（TypeScript） | `v1.3.0` | **v1.16.0**——以 submodule 绑定 |
 | **KeelBase**（TypeScript） | `v1.2.0` | **v1.12.0**——以 submodule 绑定 |
@@ -312,11 +310,6 @@ Docker）· 想让存量 Java 系统具备 AI 能力：
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.20`，已被取代 | **v1.22.0**——vendor 快照，取自契约仓 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.17`，已被取代 | **v1.20.0**——vendor 快照，取自契约仓 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.16`，已被取代 | **v1.17.0**——vendor 快照，取自契约仓 |
-
-关于较旧行的说明：`v1.1.0`、`v1.3.0`、`v1.3.1`、`v1.4.0` 这四个 tag 指的是契约仓的对应发布，不是
-TypeScript 的发布 tag —— 这四个 TypeScript 版本从未打过 tag。它们的发布提交分别是 `e0ef1ae1`（1.1.0）、
-`60242af0`（1.3.0）、`4c84f837`（1.3.1）、`8c69be8b`（1.4.0）；每笔提交的 submodule pin
-承载着其所在行写的契约版本。
 
 `contract-matrix` 闸把 TypeScript 的 `main` 行对齐 submodule pin。上面最新的三条 4J 行由 4J 发布
 tag 自身的 pin 生成，并由同一条 workflow 校验；更旧的行原样保留。发了版却没跟上矩阵行，会在读者
