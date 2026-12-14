@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Audit read face — reading timing contract (draft v0)
+# Audit read face — reading timing contract (draft v0) / 审计读面 —— 读数时序契约（草案 v0）
 
 > Status: **draft for BL-10**, 2026-12-14. Not a frozen contract. It describes the audit chain page's
 > six-question read face in `KeelBase-Vue-Pro` and any console composing the same sources. It records
