@@ -181,6 +181,26 @@ describe('MyConfirmationService（GA 待我确认中心）', () => {
       );
     });
 
+    it('A1：裁决请求体夹带的 arguments 不得替换已签发的参数（执行读库里的 row.args）', async () => {
+      repo.findOne.mockResolvedValue(row({ args: '{"title":"approved-only"}' }));
+      store.decideOutOfBand.mockResolvedValue({ ok: true, status: 'approved' });
+
+      // 实战里 DTO 白名单会剥掉未知字段；这里直接把一份冲突参数塞给服务，证明它读的是 row.args。
+      await (
+        service.decide as unknown as (
+          t: string,
+          u: string,
+          d: 'approve',
+          bodyArgs?: Record<string, unknown>,
+        ) => Promise<unknown>
+      )('tok-1', '42', 'approve', { title: 'substituted' });
+
+      expect(r4.executeApprovedTool).toHaveBeenCalledWith(
+        expect.objectContaining({ token: 'tok-1', args: '{"title":"approved-only"}' }),
+        'R3 approved out-of-band via Action Center',
+      );
+    });
+
     it('CONF-6：迟到批准执行后，向原对话写回可观察的系统注记（终态 + effectId）', async () => {
       repo.findOne.mockResolvedValue(row({ conversationId: 'conv-1' }));
       store.decideOutOfBand.mockResolvedValue({ ok: true, status: 'approved' });
