@@ -4,7 +4,7 @@
  * Reverse-proof for scripts/sync-4j-matrix.mjs (node:test, zero dependencies).
  *
  * The generator reads the contract pin from each 4J release tag. These cases copy the real READMEs
- * into a temporary root and build a throwaway 4J checkout with two tags, so the formatting and the
+ * into a temporary root and build a throwaway 4J checkout with three tags, so the formatting and the
  * row ownership are exercised without touching this repository. The fixture's open-line pin is read
  * from the real README, so a pin bump needs no edit here; whether that pin matches the live 4J head
  * is the separate `--check --4j` step's job.
@@ -19,7 +19,7 @@
  * —— 中文 ——
  * `scripts/sync-4j-matrix.mjs` 的反向证明（node:test，零依赖）。
  *
- * 生成器从每个 4J 发布 tag 读契约 pin。下列用例把真实 README 复制到临时根，并造一个带两个 tag 的
+ * 生成器从每个 4J 发布 tag 读契约 pin。下列用例把真实 README 复制到临时根，并造一个带三个 tag 的
  * 临时 4J 检出，于是格式与「哪些行归生成器所有」都被跑到，又不碰本仓。fixture 的未发布行 pin 读自
  * 真实 README，故抬 pin 不必改这里；这个 pin 是否与 4J 当时的头部一致，归 `--check --4j` 那步管。
  *
@@ -113,6 +113,7 @@ before(() => {
   git(['-C', fourj, 'tag', 'v0.1.22'])
   writePin(readOpenPin())
   commit('open the next line on the README pin')
+  git(['-C', fourj, 'tag', 'v0.1.23'])
 })
 
 after(() => {
@@ -122,14 +123,14 @@ after(() => {
 test('the real READMEs match the 4J pins — 真实 README 与 4J pin 一致', () => {
   const r = runGate('--check')
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
-  assert.match(r.stdout, /OK — README\.md: v0\.1\.22 \/ main \/ v0\.1\.21/)
+  assert.match(r.stdout, /OK — README\.md: v0\.1\.23 \/ main \/ v0\.1\.22/)
 })
 
 test('a wrong pin in one row is red and is printed — 某行写错 pin 时判红并打印', () => {
   const file = join(root, 'README.md')
   const text = readFileSync(file, 'utf8').replace(
-    '| `v0.1.22` | **v1.24.0** — vendored snapshot',
-    '| `v0.1.22` | **v9.9.9** — vendored snapshot',
+    '| `v0.1.22`, superseded | **v1.24.0** — vendored snapshot',
+    '| `v0.1.22`, superseded | **v9.9.9** — vendored snapshot',
   )
   writeFileSync(file, text, 'utf8')
   const r = runGate('--check')
