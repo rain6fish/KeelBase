@@ -1184,12 +1184,12 @@ npm run typecheck     # vue-tsc 类型检查
 
 ### 13.1 Web-Admin-React（预览版 / Preview）
 
-**定位：预览版（Preview）**——前端 UI 与 Vue 版（Web-Admin-Vue）保持一致，用于评估 React 技术方案；**Vue 版仍是主版本**，后续是否更新 React 版由用户单独决定（决定前不做部署/CI 接线）。
+**定位：预览版（Preview）**——前端 UI 与 Vue 版（Web-Admin-Vue）保持一致，用于评估 React 技术方案；**Vue 版仍是主版本**，后续是否更新 React 版由用户单独决定。**2026-12-15 已裁（`决定索引.md` `D90`）：维持预览 + 写明条件**——不追平功能、不接部署、复审 2027-06-30、具名真实国际需求才转正；CI 自 2026-08-26 起跑 typecheck/lint/test/build（`be16fc55`，`.github/workflows/ci.yml:1074`）。
 
 - **技术栈（2026-08-15）**：React 19 + TypeScript（strict）+ Vite 6 + **MUI**（Material UI，视觉对标 Vue 管理台（Element Plus））+ react-router（hash 模式）+ Zustand + axios + i18next。
 - **复用面**：API 客户端（统一解包 + 401 自动刷新）、localStorage keys（`admin_access_token/refresh_token/locale/theme`）、i18n 文案均与 Vue 版一致，两控制台共享同一后端会话。
 - **模块范围**：与 Vue 版逐页对齐（控制台页 + 工作台 + 登录/403）。
-- **构建接线**：**本地 dev 独立**——`cd Web-Admin-React && npm run dev`（端口 10087，base `/admin-react/`，proxy `/api` → 3000）；未接入 CI/Docker/nginx。
+- **构建接线**：**本地 dev 独立**——`cd Web-Admin-React && npm run dev`（端口 10087，base `/admin-react/`，proxy `/api` → 3000）；**CI 已接入**（`.github/workflows/ci.yml:1074` 的 `web-admin-react` job，2026-08-26 `be16fc55`：`npm ci` → typecheck → eslint → test → build，非发布闸）；未接入 Docker/nginx/deploy（转正前保持关闭，`D90`）。
 - **命令**：`npm run typecheck` / `npm run lint` / `npm test` / `npm run build`
 
 ---
