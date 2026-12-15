@@ -117,6 +117,46 @@ describe('AllExceptionsFilter', () => {
     expect(body.message).toBe('field required; too long');
   });
 
+  it('PayloadTooLargeError（body-parser）→ 413，不落 500', async () => {
+    const sendAlert = jest.fn().mockResolvedValue(undefined);
+    const filter = new AllExceptionsFilter({ sendAlert } as any);
+    const err = Object.assign(new Error('request entity too large'), {
+      status: 413,
+      statusCode: 413,
+      type: 'entity.too.large',
+      limit: 1048576,
+      length: 1100000,
+    });
+
+    const { response, host } = makeHost('zh-CN');
+    filter.catch(err, host);
+
+    expect(response.status).toHaveBeenCalledWith(HttpStatus.PAYLOAD_TOO_LARGE);
+    const body = response.json.mock.calls[0][0];
+    expect(body.code).toBe(HttpStatus.PAYLOAD_TOO_LARGE);
+    expect(body.message).toBe('请求体过大');
+    expect(body.data).toBeNull();
+    expect(body.errorCode).toBeUndefined();
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sendAlert).not.toHaveBeenCalled();
+  });
+
+  it('PayloadTooLargeError 英文请求 → 413 英文 message', () => {
+    const filter = new AllExceptionsFilter();
+    const err = Object.assign(new Error('request entity too large'), {
+      status: 413,
+      type: 'entity.too.large',
+    });
+
+    const { response, host } = makeHost('en-US');
+    filter.catch(err, host);
+
+    const body = response.json.mock.calls[0][0];
+    expect(body.code).toBe(HttpStatus.PAYLOAD_TOO_LARGE);
+    expect(body.message).toBe('Request entity too large');
+  });
+
   it('CR-5 通用 Error 不向客户端泄漏内部错误，原文只进日志/告警', async () => {
     const sendAlert = jest.fn().mockResolvedValue(undefined);
     const filter = new AllExceptionsFilter({ sendAlert } as any);
