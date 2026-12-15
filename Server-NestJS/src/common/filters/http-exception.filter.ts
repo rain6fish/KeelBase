@@ -17,6 +17,15 @@ import { BusinessException } from '../errors/business.exception';
 import { pickLanguageFromHeader } from '../errors/denial-guidance';
 import { AlertWebhookService } from '../../alert-webhook/alert-webhook.service';
 
+/** body-parser/raw-body 的请求体拒绝错误：不是 HttpException，但带 413 状态（type=entity.too.large）。 */
+function isPayloadTooLarge(
+  exception: unknown,
+): exception is Error & { status?: number; statusCode?: number; type?: string } {
+  if (typeof exception !== 'object' || exception === null) return false;
+  const e = exception as { status?: unknown; statusCode?: unknown; type?: unknown };
+  return e.type === 'entity.too.large' || e.status === 413 || e.statusCode === 413;
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -77,6 +86,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
       code = httpStatus;
       logDetail = message;
+    } else if (isPayloadTooLarge(exception)) {
+      // body-parser / raw-body 的拒绝错误不是 HttpException，但带 413；
+      // 不识别会让客户端错误被报成 500（并触发 5xx 告警）。
+      httpStatus = HttpStatus.PAYLOAD_TOO_LARGE;
+      code = httpStatus;
+      message = lang === 'zh' ? '请求体过大' : 'Request entity too large';
+      logDetail = exception.message;
     } else if (exception instanceof Error) {
       // CR-5：通用 Error 不向客户端泄漏内部错误（SQL/路径/连接串），原文只进日志/告警
       logDetail = exception.message;
