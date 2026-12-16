@@ -187,7 +187,9 @@ export class AiController {
     });
 
     // Agent Identity（评审二 §5）：access token 会话标识贯穿审计（流创建 + 消费均在 ALS 上下文内）
-    await actorContext.run({ sessionId: user.sessionId, username: user.username, source: 'web' }, async () => {
+    // BL-54-g2 option A: tag the stream endpoint `web_sse`; the non-streaming REST turn keeps `web`.
+    // BL-54-g2 方案 A：流式端点写 `web_sse`，非流式 REST 轮次保持 `web`。
+    await actorContext.run({ sessionId: user.sessionId, username: user.username, source: 'web_sse' }, async () => {
       try {
         for await (const chunk of stream) {
           if (aborted) break;

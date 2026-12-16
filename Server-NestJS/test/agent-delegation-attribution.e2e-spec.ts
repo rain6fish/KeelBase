@@ -437,7 +437,9 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
 
       // 本刀之前这里断言的是「没有 delegate / tool_call 行」——那时意图路由只在非流式端点，
       // 流式路径整段不分类。路由收进 Runtime 后，它应当是**和第①条一样的形状**。
-      const toolRows = expectDelegation(await delegationRows(u.id), 'web');
+      // BL-54-g2 option A: after the split, SSE rows carry `web_sse` while REST keeps `web`.
+      // BL-54-g2 方案 A 之后，SSE 行的 source 是 `web_sse`（REST 仍是 `web`）。
+      const toolRows = expectDelegation(await delegationRows(u.id), 'web_sse');
       expect(toolRows[0].username).toBe(u.username);
       expect(toolRows[0].sessionId).toBeTruthy();
     });
@@ -581,7 +583,7 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
           expect(body).toContain('event: done');
         }
 
-        await expectTwoUsersIsolated('SSE', a, b, 'web');
+        await expectTwoUsersIsolated('SSE', a, b, 'web_sse');
       });
     });
   });
