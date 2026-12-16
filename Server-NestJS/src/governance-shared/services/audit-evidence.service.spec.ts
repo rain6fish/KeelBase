@@ -1210,6 +1210,15 @@ describe('AuditEvidenceService.getInterpretation（P0-20 单事件解释面）',
       /** Override the anchor row's action and detail (e.g. a `claim_release` decision row). */
       action?: string;
       detail?: string;
+      /**
+       * The `outcome` word the row really carries. Set after `row()` derives one, because a sweep
+       * expiry's `detail` ends with its own parenthetical and the derivation cannot recover it.
+       *
+       * 行真正携带的 `outcome` 词。在 `row()` 推导之后再覆盖：清扫写下的到期行 `detail` 以自有括注
+       * 结尾，推导无法还原它。
+       */
+      outcome?: string | null;
+      isError?: boolean;
     } = {},
   ) {
     const auditRow = row({
@@ -1218,13 +1227,14 @@ describe('AuditEvidenceService.getInterpretation（P0-20 单事件解释面）',
       username: 'alex',
       action: opts.action ?? 'tool_call',
       detail: opts.detail ?? 'create_task({"title":"跟进"})',
-      isError: false,
+      isError: opts.isError ?? false,
       authorization: null,
       conversationId: opts.conversationId === undefined ? 'c1' : opts.conversationId,
       businessEvent: null,
       evidence: null,
       createdAt: new Date('2026-10-16T00:00:00Z'),
     });
+    if (opts.outcome !== undefined) auditRow.outcome = opts.outcome;
     const logRepo = {
       findOne: jest.fn().mockResolvedValue(auditRow),
       find: jest.fn().mockResolvedValue([auditRow, ...(opts.convRows ?? [])]),
@@ -1282,6 +1292,29 @@ describe('AuditEvidenceService.getInterpretation（P0-20 单事件解释面）',
       detail: 'release refused (stale_view): screens said open',
     });
     expect((await refused.service.getInterpretation(7)).state).toBe('rejected');
+  });
+
+  it('到期行读作未执行，真失败仍读作失败（与导出结果格同一结局）', async () => {
+    // F-156: the sweep's row carries `timeout` beside `isError: true`. The interpretation surface
+    // must answer `not_executed` — the ending the row itself records — and must not send it to the
+    // generic failure state. A row that really ran and broke keeps `failed`.
+    // F-156：清扫写下的行在 `isError: true` 旁边带着 `timeout`。解释面必须答 `not_executed` ——
+    // 这正是该行自己记下的结局 —— 而不得把它送进通用失败态。真正跑过、坏了的行仍答 `failed`。
+    const expired = build({
+      action: 'tool_confirmation',
+      outcome: 'timeout',
+      isError: true,
+      detail: 'create_event → timeout (offline window closed with no decision)',
+    });
+    expect((await expired.service.getInterpretation(7)).state).toBe('not_executed');
+
+    const failed = build({
+      action: 'tool_call',
+      outcome: 'failed',
+      isError: true,
+      detail: 'create_event({"title":"x"}) → failed',
+    });
+    expect((await failed.service.getInterpretation(7)).state).toBe('failed');
   });
 
   it('无会话的审计行 ⇒ conversation 为空数组，且不去读「空谓词」的整表', async () => {
