@@ -224,6 +224,36 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
       return { token: u.accessToken, id: Number((me.body.data as { id: number }).id), username };
     }
 
+    /**
+     * BL-54-g1: each isolation case needs two admins with exactly one turn each. Reusing the
+     * `adminToken` above does not work — it already ran a turn in the entrance case, so rows
+     * fetched by the same userId carry that earlier turn's handle and
+     * `rows.every(parentActionId === handle)` goes red (observed).
+     *
+     * BL-54-g1：隔离用例要两个**各自只有一轮**的 admin。复用上面那条 `adminToken` 不行 ——
+     * 它已经被管理端入口用例跑过一轮，同一 userId 取回的行会把那一轮的句柄也带进来，
+     * `rows.every(parentActionId === handle)` 会假红（实测如此）。
+     */
+    async function freshAdmin(): Promise<{ token: string; id: number; username: string }> {
+      seq += 1;
+      const username = `delegate_multi_admin_iso_${seq}`;
+      const password = 'DelegateAdminIso1';
+      const reg = await registerUser(app, {
+        username,
+        email: `delegateadminiso${seq}@test.com`,
+        password,
+        nickname: username,
+      });
+      const me = await request(app.getHttpServer())
+        .get('/api/v1/auth/me')
+        .set(authHeader(reg.accessToken))
+        .expect(200);
+      const id = Number((me.body.data as { id: number }).id);
+      await ds.getRepository('users').update(id, { role: 'admin' });
+      const token = (await loginAs(app, username, password)).accessToken;
+      return { token, id, username };
+    }
+
     /** 轮询到「工具行 + 对话级行都在」（对话级行是 fire-and-forget，理由同用例②）。 */
     async function delegationRows(userId: number): Promise<AiAuditLog[]> {
       const repo = ds.getRepository(AiAuditLog);
@@ -247,6 +277,59 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
       expect(handle).toBeTruthy();
       expect(rows.every((r) => r.parentActionId === handle)).toBe(true);
       return toolRows;
+    }
+
+    /**
+     * BL-54-g1: run two users through one entrance and assert each side's rows stay with their
+     * own principal and the two turns get different handles.
+     *
+     * Rows are fetched by userId, so "no mixing" must be checked on the identity columns: if a
+     * row of A is written with B's userId / username, or two turns share one `parentActionId`
+     * handle, this goes red. Fetching by userId alone proves nothing about isolation.
+     *
+     * BL-54-g1：同一入口连跑两个用户，断言两边的行各归各主、句柄不同。
+     *
+     * 行本身是按 userId 取回的，所以「不串」要落在身份列上：若某处把 A 的行写成 B 的
+     * userId / username，或把两轮合并到同一个 `parentActionId` 句柄下，这里才会红 ——
+     * 只按 userId 取行、不核对列归属，是证不出隔离的。
+     */
+    async function expectTwoUsersIsolated(
+      entry: string,
+      a: { id: number; username: string },
+      b: { id: number; username: string },
+      source: string,
+    ) {
+      const [rowsA, rowsB] = await Promise.all([delegationRows(a.id), delegationRows(b.id)]);
+      const toolsA = expectDelegation(rowsA, source);
+      const toolsB = expectDelegation(rowsB, source);
+
+      // Identity columns stay apart: A's rows carry only A, B's rows carry only B.
+      // 身份列不串：A 取回的行只带 A，B 取回的行只带 B
+      expect(rowsA.every((r) => r.userId === String(a.id))).toBe(true);
+      expect(rowsB.every((r) => r.userId === String(b.id))).toBe(true);
+      expect(rowsA.every((r) => r.username === a.username)).toBe(true);
+      expect(rowsB.every((r) => r.username === b.username)).toBe(true);
+
+      // Handles differ: the two users' turns must not read as one delegation.
+      // 句柄不同：两个用户的两轮不能被读成同一次委托
+      const handleA = toolsA[0].parentActionId;
+      const handleB = toolsB[0].parentActionId;
+      expect(handleA).not.toBe(handleB);
+      expect(rowsA.every((r) => r.parentActionId !== handleB)).toBe(true);
+      expect(rowsB.every((r) => r.parentActionId !== handleA)).toBe(true);
+
+      console.log(
+        `OBSERVE-隔离(${entry})：`,
+        JSON.stringify({
+          用户A: a.username,
+          用户B: b.username,
+          句柄A: handleA,
+          句柄B: handleB,
+          行数A: rowsA.length,
+          行数B: rowsB.length,
+        }),
+      );
+      return { rowsA, rowsB, toolsA, toolsB };
     }
 
     beforeAll(async () => {
@@ -367,6 +450,92 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
       expect(
         rows.filter((r) => ['chat', 'delegate', 'plan', 'analyze', 'knowledge'].includes(r.action)),
       ).toHaveLength(0);
+    });
+
+    /**
+     * BL-54-g1: the five cases above use one user per entrance, which proves the entrance can
+     * write attribution fields but not that two users' rows stay apart. This block runs two
+     * users through the same entrance and adds the isolation check.
+     *
+     * BL-54-g1：上面五条每入口只用一个用户，只能证明「这个入口写得出归责字段」，
+     * 证不出「两个用户的行不会串」。本块在同一入口连跑两个用户，补上隔离判据。
+     */
+    describe('多用户隔离：同一入口两个用户的行互不串、句柄不同', () => {
+      it('① REST：两个用户各跑一轮委托', async () => {
+        const a = await freshUser();
+        const b = await freshUser();
+        for (const u of [a, b]) {
+          await request(app.getHttpServer())
+            .post('/api/v1/ai/chat')
+            .set(authHeader(u.token))
+            .send({ message: DELEGATE_MSG })
+            .expect(200);
+        }
+
+        await expectTwoUsersIsolated('REST', a, b, 'web');
+      });
+
+      it('② 管理端：两个 admin 各跑一轮委托', async () => {
+        const a = await freshAdmin();
+        const b = await freshAdmin();
+        for (const token of [a.token, b.token]) {
+          await request(app.getHttpServer())
+            .post('/api/v1/admin/ai/chat')
+            .set(authHeader(token))
+            .send({ message: DELEGATE_MSG })
+            .expect(200);
+        }
+
+        await expectTwoUsersIsolated('admin', a, b, 'admin');
+      });
+
+      it('③ headless：两个 key / 两个属主各跑一轮委托', async () => {
+        // Same as above: do not reuse the entrance case's key/owner — its earlier rows would
+        // land in this fetch.
+        // 同上：不能复用入口用例那个 key/属主，它的上一轮行会混进本次取回集
+        const a = await freshUser();
+        const b = await freshUser();
+        const keyA = (
+          await app.get(HeadlessKeysService).create({
+            name: 'delegate-iso-a',
+            ownerUserId: a.id,
+            quotaPerDay: 100,
+          })
+        ).apiKey;
+        const keyB = (
+          await app.get(HeadlessKeysService).create({
+            name: 'delegate-iso-b',
+            ownerUserId: b.id,
+            quotaPerDay: 100,
+          })
+        ).apiKey;
+
+        for (const key of [keyA, keyB]) {
+          await request(app.getHttpServer())
+            .post('/api/v1/headless/chat')
+            .set('x-api-key', key)
+            .send({ message: DELEGATE_MSG })
+            .expect(200);
+        }
+
+        const { toolsA, toolsB } = await expectTwoUsersIsolated('headless', a, b, 'headless');
+
+        // Agent attribution stays apart too: each side's callerAgentId can only be its own key name.
+        // agent 归责也不串：每一边的 callerAgentId 只能是自己的 key 名
+        expect(toolsA.every((r) => r.callerAgentId === 'delegate-iso-a')).toBe(true);
+        expect(toolsB.every((r) => r.callerAgentId === 'delegate-iso-b')).toBe(true);
+      });
+
+      it('④ SSE：两个用户各跑一轮流式委托', async () => {
+        const a = await freshUser();
+        const b = await freshUser();
+        for (const u of [a, b]) {
+          const body = await postSse(app, '/api/v1/ai/chat/stream', u.token, { message: DELEGATE_MSG });
+          expect(body).toContain('event: done');
+        }
+
+        await expectTwoUsersIsolated('SSE', a, b, 'web');
+      });
     });
   });
 });
