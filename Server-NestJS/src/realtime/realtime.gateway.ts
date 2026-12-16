@@ -14,6 +14,7 @@ import { WebSocket } from 'ws';
 import type { IncomingMessage } from 'http';
 import { AiService } from '../ai/ai.service';
 import { toolExecutionScope } from '../ai/tools/tool-cancellation';
+import { actorContext } from '../governance-shared/actor-context';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { RealtimeService } from './realtime.service';
@@ -185,7 +186,10 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     };
     this.activeStream.set(client, stream);
 
-    void (toolExecutionScope.run({ signal: controller.signal }, async () => {
+    void actorContext.run(
+      { sessionId: user.sessionId, username: user.username, source: 'web_ws' },
+      () =>
+        toolExecutionScope.run({ signal: controller.signal }, async () => {
       try {
         const aiService = this.moduleRef.get(AiService, { strict: false });
         const gen = aiService.chatStream(String(user.sub), {
@@ -209,6 +213,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
         this.activeStream.delete(client);
         finishResolve();
       }
-    }));
+        }),
+    );
   }
 }

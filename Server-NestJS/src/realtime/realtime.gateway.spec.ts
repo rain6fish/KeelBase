@@ -5,6 +5,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ModuleRef } from '@nestjs/core';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { toolExecutionScope } from '../ai/tools/tool-cancellation';
+import { actorContext } from '../governance-shared/actor-context';
 import { RealtimeGateway } from './realtime.gateway';
 import { RealtimeService } from './realtime.service';
 
@@ -182,6 +183,28 @@ describe('RealtimeGateway', () => {
   });
 
   describe('ai:chat', () => {
+    it('runs the WS turn inside the actor context with source web_ws', async () => {
+      jwt.verifyAsync.mockResolvedValue(payload);
+      const ws = mockSocket();
+      await gateway.handleConnection(ws, { url: '/ws?token=good' } as never);
+      ws.sent.length = 0;
+
+      let seenSource: string | undefined;
+      let seenUsername: string | undefined;
+      async function* gen() {
+        seenSource = actorContext.getStore()?.source;
+        seenUsername = actorContext.getStore()?.username;
+        yield { type: 'done' };
+      }
+      aiService.chatStream.mockReturnValue(gen());
+
+      await gateway.handleAiChatEvent(ws, { message: 'hello' });
+      await wait(20);
+
+      expect(seenSource).toBe('web_ws');
+      expect(seenUsername).toBe('alex');
+    });
+
     it('streams mapped frames and ends with ai:done', async () => {
       jwt.verifyAsync.mockResolvedValue(payload);
       const ws = mockSocket();
