@@ -585,6 +585,39 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
 
         await expectTwoUsersIsolated('SSE', a, b, 'web_sse');
       });
+
+      it('⑤ WS：两个用户各跑一轮流式委托', async () => {
+        const a = await freshUser();
+        const b = await freshUser();
+        const jtiOf = (token: string) =>
+          (app.get(JwtService).decode(token) as JwtPayload & { jti?: string }).jti;
+        const jtiA = jtiOf(a.token);
+        const jtiB = jtiOf(b.token);
+        // The two turns must come from different access-token sessions, not just different users.
+        // 两轮必须来自不同的 access token 会话，而不只是不同用户。
+        expect(jtiA).toBeTruthy();
+        expect(jtiB).toBeTruthy();
+        expect(jtiA).not.toBe(jtiB);
+
+        if (!app.getHttpServer().listening) await app.listen(0);
+        const port = (app.getHttpServer().address() as { port: number }).port;
+        for (const u of [a, b]) {
+          const { ws, frames } = await connectWs(port, u.token);
+          ws.send(JSON.stringify({ event: 'ai:chat', data: { message: DELEGATE_MSG } }));
+          const deadline = Date.now() + 5000;
+          while (Date.now() < deadline && !frames.some((f) => f.event === 'ai:done')) {
+            await new Promise((r) => setTimeout(r, 20));
+          }
+          expect(frames.some((f) => f.event === 'ai:done')).toBe(true);
+          ws.close();
+        }
+
+        const { toolsA, toolsB } = await expectTwoUsersIsolated('WS', a, b, 'web_ws');
+        // Session attribution also stays apart: each side carries its own token's jti.
+        // 会话归因同样不串：每一侧只带自己 token 的 jti。
+        expect(toolsA.every((r) => r.sessionId === jtiA)).toBe(true);
+        expect(toolsB.every((r) => r.sessionId === jtiB)).toBe(true);
+      });
     });
   });
 });
