@@ -15,10 +15,17 @@
  * 省 token 档：单轮、单组 120k 上下文上限、总预算硬顶，并排除另外三层已覆盖的低价值文件；
  * 跑完打印真实用量。
  *
+ * `--repo` names the checkout under review, so other repositories can call this one copy. The ocr
+ * process runs with that directory as its cwd (the Docker shim mounts the cwd's repository) and the
+ * artifacts land under it. `--path` narrows the review to one subdirectory of that checkout.
+ * `--repo` 指定被审的检出，其它仓因此可以共用这一份脚本：ocr 进程以该目录为 cwd（Docker shim 挂载
+ * cwd 所在的仓库），产物也落在该仓。`--path` 把审查收窄到该检出下的某个子目录。
+ *
  * Usage / 用法:
  *   node scripts/ocr-release-review.mjs --from v1.1.0 --to HEAD
  *   node scripts/ocr-release-review.mjs --from v1.1.0 --to HEAD --dry-run
  *   node scripts/ocr-release-review.mjs --from v1.1.0 --to HEAD --resume <session-id>
+ *   node scripts/ocr-release-review.mjs --repo D:/Rain6fish/KeelBase-Private --path KeelBase4TS/ --from v0.9.0
  *
  * Exit codes / 退出码: 0 complete, 2 partial (some files failed), 1 failed or unusable.
  */
@@ -83,8 +90,9 @@ Options:
   --exclude <patterns>  extra comma-separated gitignore patterns
   --no-default-excludes keep the built-in low-value excludes off
   --resume <session>    resume a previous OCR session
-  --repo <dir>          repository root; also the working root and artifact location (default: this checkout)
-  --output <file>       JSON result path (default: artifacts/ocr/ocr-review-<timestamp>.json)
+  --repo <dir>          repository root to review (default: this checkout)
+  --path <dir>          limit the review to one subdirectory of --repo (its siblings are excluded)
+  --output <file>       JSON result path (default: <repo>/artifacts/ocr/ocr-review-<timestamp>.json)
   --dry-run, --preview  only print the file selection; no LLM call
   -h, --help            show this help
 
@@ -108,6 +116,7 @@ export function parseArgs(argv) {
     noDefaultExcludes: false,
     resume: null,
     repo: ROOT,
+    subPath: null,
     output: null,
     dryRun: false,
     help: false,
@@ -141,6 +150,7 @@ export function parseArgs(argv) {
         break;
       case '--resume': opts.resume = value; break;
       case '--repo': opts.repo = value; break;
+      case '--path': opts.subPath = normalizeSubPath(value); break;
       case '--output': opts.output = value; break;
       default: throw new Error(`unknown argument: ${raw}`);
     }
@@ -173,6 +183,41 @@ export function buildExcludes(opts) {
   const all = opts.noDefaultExcludes ? [] : [...DEFAULT_EXCLUDES];
   for (const pattern of opts.exclude) if (!all.includes(pattern)) all.push(pattern);
   return all;
+}
+
+export function normalizeSubPath(raw) {
+  const segments = String(raw).split(/[\\/]+/).filter((s) => s && s !== '.');
+  if (!segments.length) throw new Error(`--path must name a subdirectory, got ${raw}`);
+  if (segments.includes('..')) throw new Error(`--path must stay inside --repo, got ${raw}`);
+  return segments;
+}
+
+export function artifactsDir(repo) {
+  return path.join(repo, 'artifacts', 'ocr');
+}
+
+// `ocr review` has no path-scoping flag, so a subdirectory is selected by excluding its siblings
+// at every level along the way. Same pattern shape as DEFAULT_EXCLUDES (`dir/**`).
+// `ocr review` 没有限定路径的参数，因此用「逐层排除同级」把范围收到子目录；模式形状与默认排除一致。
+export function pathExcludes(repo, segments) {
+  if (!segments || !segments.length) return [];
+  const patterns = [];
+  let dir = repo;
+  for (const segment of segments) {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return patterns;
+    }
+    for (const entry of entries) {
+      if (entry.name === segment) continue;
+      const rel = path.relative(repo, path.join(dir, entry.name)).split(path.sep).join('/');
+      patterns.push(entry.isDirectory() ? `${rel}/**` : rel);
+    }
+    dir = path.join(dir, segment);
+  }
+  return patterns;
 }
 
 export function parsePreview(text) {
@@ -237,9 +282,9 @@ function resolveOcr() {
   };
 }
 
-function runOcr(ocr, args, { capture = false, repo = ROOT } = {}) {
+function runOcr(ocr, args, { capture = false, cwd = ROOT } = {}) {
   return spawnSync(ocr.cmd, [...ocr.prefix, ...args], {
-    cwd: repo,
+    cwd,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     shell: ocr.shell,
@@ -361,12 +406,13 @@ function statusOf(summary) {
 }
 
 function writeSummary(summary, opts, sessionFile, output, cost) {
-  const dir = path.join(opts.repo, 'artifacts', 'ocr');
+  const dir = artifactsDir(opts.repo);
   fs.mkdirSync(dir, { recursive: true });
   const sessionId = path.basename(sessionFile, '.jsonl');
   const record = {
     sessionId,
     repo: opts.repo,
+    path: opts.subPath ? opts.subPath.join('/') : null,
     range: summary.range,
     model: summary.model,
     effort: opts.effort,
@@ -399,12 +445,19 @@ async function main() {
     return;
   }
 
+  if (!fs.existsSync(opts.repo) || !fs.statSync(opts.repo).isDirectory()) {
+    throw new Error(`--repo is not a directory: ${opts.repo}`);
+  }
+  if (opts.subPath && !fs.existsSync(path.join(opts.repo, ...opts.subPath))) {
+    throw new Error(`--path does not exist in --repo: ${opts.subPath.join('/')}`);
+  }
+
   const ocr = resolveOcr();
-  const excludes = buildExcludes(opts);
+  const excludes = [...buildExcludes(opts), ...pathExcludes(opts.repo, opts.subPath)];
   const previewArgs = ['review', '--repo', opts.repo, ...rangeArgs(opts), '--preview'];
   if (excludes.length) previewArgs.push('--exclude', excludes.join(','));
 
-  const preview = runOcr(ocr, previewArgs, { capture: true, repo: opts.repo });
+  const preview = runOcr(ocr, previewArgs, { capture: true, cwd: opts.repo });
   if (preview.status !== 0) {
     process.stderr.write(preview.stderr || '');
     throw new Error(`ocr preview exited ${preview.status}`);
@@ -422,7 +475,7 @@ async function main() {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const output = path.resolve(
-    opts.output || path.join(opts.repo, 'artifacts', 'ocr', `ocr-review-${stamp}.json`),
+    opts.output || path.join(artifactsDir(opts.repo), `ocr-review-${stamp}.json`),
   );
   fs.mkdirSync(path.dirname(output), { recursive: true });
 
@@ -443,7 +496,7 @@ async function main() {
     + `budget=${formatTokens(opts.budget)}, output=${output}\n`,
   );
   const startedAt = Date.now();
-  const review = runOcr(ocr, args, { repo: opts.repo });
+  const review = runOcr(ocr, args, { cwd: opts.repo });
   if (review.error) throw new Error(`cannot run ocr: ${review.error.message}`);
 
   const sessionFile = findSessionFile(opts.repo, startedAt);
