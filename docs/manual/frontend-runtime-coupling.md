@@ -2,6 +2,7 @@
 
 > 2026-09-03。**目的**：FE-1（前端 Runtime-Neutrality）落地前的**只读基线**——盘点三前端 + 生成器前端模板对后端 Runtime（现 TS/NestJS）的耦合面，找「同一前端接不同 Runtime（如 Java）必断」的点。边界参照 = wire Contract v1 + `/app/capabilities` + `/app/provenance`。本次只盘不改；改动方向见 §6。
 > 范围：Web-Admin-Vue/src（204 文件）/ Front-Flutter/lib（168）/ `scripts/generator/templates-frontend.mjs`。
+> **注（2026-12-16）**：Front-Taro（Taro 前端）已于 2026-11-16（提交 `8d91b53e`）从仓库移除。本文是 2026-09-03 / 09-10 的历史盘点，下文「三端」中的 Taro 一律读作**当时的第三端**、已非现存端；现存前端为 Web-Admin-Vue 与 Front-Flutter。
 
 ## 0. 结论摘要
 
@@ -57,7 +58,9 @@
 
 **耦合传导**：模板的 neutral 程度取决于前端 core（`ApiClient`/`ApiResponse` 信封/code 语义）是否 neutral——而 Front-Flutter core 已有 §2 的 code 语义分叉/错误体假设问题。**结论 LOW-MEDIUM**：模板自身无 HIGH，但生成代码继承 Front-Flutter core 的耦合；FE-1 对生成器验收（Java 目标模板守 Demand-Gate）主要靠 core 中立化 + Protocol 契约冻结。
 
-## 5. 跨端共性问题（横向合并）
+## 5. 跨端共性问题（横向合并，2026-09-03 三端口径）
+
+> 下表 Taro 列 / 提及均为历史现状（Taro 已于 2026-11-16 移除）。
 
 | # | 共性耦合 | 三端现状 |
 |---|---------|---------|
@@ -70,6 +73,8 @@
 | 5.7 | **token key / 存储** | 各端 key 中性（secure/localStorage），非 TS 耦合（LOW） |
 
 ## 6. FE-1 落地方向建议（本次只盘，不改）
+
+> 2026-09-03 三端口径；Taro 已于 2026-11-16 移除，其相关条目按历史读。
 
 按「切 Runtime 必断」优先序：
 
@@ -88,6 +93,7 @@
 ## 8. FE-1b 落地记录（2026-09-10，切片一：Web-Admin-Vue 信封/错误/刷新收敛）
 
 > §7 的「覆盖矩阵」与首个收敛切片同步落地。契约源 = `Server-NestJS/specs/protocol/schemas/v1/{api-response,error-body}.schema.json`。
+> 本节为 2026-09-10 落地记录（历史）；其中 Taro 端已于 2026-11-16 移除，相关列与明细仅作存档。
 
 ### 8.1 切片一（Web-Admin-Vue）
 
@@ -134,7 +140,7 @@
 - **Flutter** provider switch 名全符；**Taro** WS 事件名全符。
 - **不改理由**（Code Economy §15.4）：抽「共享类型化 model」是组织优化，非正确性修复；wire 已冻结 → 无「切 Runtime 事件形状变」的现实风险 → 不做投机抽象。
 
-### 8.5 FE-1b-3 明细（Taro，2026-09-10）
+### 8.5 FE-1b-3 明细（Taro，2026-09-10；该端已于 2026-11-16 移除）
 
 - **去契约外字段**：`ApiError.errors?: Record<string,string[]>` 及其两处 throw 传参（`request` 错误分支 + `upload` 错误分支）移除——`error-body` schema 无 `errors`（validator 错误已 `'; '` join 进 `message`），且全仓无消费者。
 - **启用死契约**：`isSuccess(code)`（已为 2xx，与契约一致）此前零引用；现用于 `request`/`upload` 的失败判定（`HTTP >= 400 || (typeof body?.code === 'number' && !isSuccess(body.code))`），使信封 `code` 成为契约化成功判据（不再只信 HTTP 状态）。

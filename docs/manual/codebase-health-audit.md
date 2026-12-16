@@ -1,12 +1,13 @@
 # KeelBase 代码库健康体检报告（Codebase Health Audit）
 
 > 首次全库体检：2026-09-03。范围约 1232 源文件 / 13.6 万行（Server-NestJS 748 文件 7 万行 + Web-Admin-Vue 2.4 万 + Front-Flutter 2.3 万 + Front-Taro 4.4 千 + scripts 9.7 千）。
+> **注（2026-12-16）**：Front-Taro（上列 4.4 千行那部分）已于 2026-11-16（提交 `8d91b53e`）移除；上文为 09-03 体检时的历史读数，现无 Taro 端。
 > 体检方式：三路并行只读扫描（后端结构 / 后端质量 / 前端+脚本）+ 每项人工二次确认（删除前证据化）。
 > 本文件是唯一权威的屎山/待重构清单与推进记录；每次执行清理后在此追加记录。
 
 ## 1. 总体结论
 
-仓库**整体非常干净**：TODO/FIXME/HACK≈0、无死路由/孤立页、i18n 执行良好（Vue/Flutter/Taro 均走 i18n）、迁移干净、覆盖率 85%+（后端 statements≥85 门槛）。说明四层 code review + release gate 的增量把关有效。
+仓库**整体非常干净**：TODO/FIXME/HACK≈0、无死路由/孤立页、i18n 执行良好（Vue/Flutter 均走 i18n；Taro 当时亦走 i18n，该端已于 2026-11-16 移除）、迁移干净、覆盖率 85%+（后端 statements≥85 门槛）。说明四层 code review + release gate 的增量把关有效。
 
 真正的屎山集中在**结构性**维度（god service、语义重复的治理模块、循环依赖）与少量**本地堆积**（gitignored 的实验残留）。全部为**历史迭代自然积累**，无系统性烂账。
 
