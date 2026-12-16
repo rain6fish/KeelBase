@@ -14,6 +14,16 @@ import { ReadinessService } from './readiness.service';
  * 限流：与 health 同档（60/min）——本端点是本族里**唯一触库**的（check() 跑 DB 探测 + 治理策略读 +
  * 设置读），不能像纯静态的 version/capabilities/provenance 那样 @SkipThrottle，否则匿名单点可放大 DB 负载
  * （§4.4 对 /health 的同一理由）。
+ *
+ * The governance dimension's `detail` carries the policy revision prefix (first 12 hex chars of the
+ * content fingerprint). That is an intentional public disclosure: it tells operators which policy
+ * revision is live, so the readiness view lines up with the governance console; it derives from policy
+ * content, not from keys or credentials, and is not sensitive — do not strip it under the "public
+ * endpoints expose no sensitive values" rule (ruling of 2026-12-16 keeps it public).
+ *
+ * 治理维度的 `detail` 带治理策略 revision 前缀（内容指纹前 12 位 hex）——这是**有意的公开口径**：
+ * 让运维指认当前生效的是哪一版策略（可与治理台对号）；它取自策略内容而非密钥/凭据，不构成敏感信息。
+ * 不要按「公开端点不暴露敏感值」把它删掉（2026-12-16 裁定保留这一公开读数）。
  */
 @ApiTags('首次运行就绪')
 @Throttle({ default: { ttl: 60000, limit: 60 } })
