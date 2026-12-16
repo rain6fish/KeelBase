@@ -14,6 +14,7 @@ import { WebSocket } from 'ws';
 import type { IncomingMessage } from 'http';
 import { AiService } from '../ai/ai.service';
 import { toolExecutionScope } from '../ai/tools/tool-cancellation';
+import { actorContext } from '../governance-shared/actor-context';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import type { JwtPayload } from '../auth/interfaces/jwt-payload.interface';
 import { RealtimeService } from './realtime.service';
@@ -58,10 +59,14 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     try {
       const token = this.extractToken(request?.url);
       if (!token) throw new Error('missing token');
-      const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
+      const payload = await this.jwtService.verifyAsync<JwtPayload & { jti?: string }>(token);
       if (!payload.sub || !payload.username) throw new Error('invalid payload');
 
-      this.userBySocket.set(client, payload);
+      // BL-54-g4: WS handshakes verify the raw token, so the jti → sessionId mapping that the HTTP
+      // JwtStrategy performs has to happen here too; otherwise the actor context has no session.
+      // BL-54-g4：WS 握手只验原始 token，HTTP 侧 JwtStrategy 做的 jti → sessionId 映射必须在此同样补上，
+      // 否则 actor 上下文没有会话。
+      this.userBySocket.set(client, { ...payload, sessionId: payload.sessionId ?? payload.jti });
       (client as { isAlive?: boolean }).isAlive = true;
       this.realtime.register(payload.sub, client);
       client.on('pong', () => {
@@ -185,30 +190,40 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     };
     this.activeStream.set(client, stream);
 
-    void (toolExecutionScope.run({ signal: controller.signal }, async () => {
-      try {
-        const aiService = this.moduleRef.get(AiService, { strict: false });
-        const gen = aiService.chatStream(String(user.sub), {
-          message: req.message ?? '',
-          provider: req.provider,
-          model: req.model,
-          conversationId: req.conversationId,
-          images: req.images,
-        });
-        for await (const chunk of gen) {
-          if (stream.aborted) break;
-          const type = AI_CHUNK_TO_WS[chunk.type];
-          // done 不在此转发：终止事件由 finally 统一发送（避免连发两个 ai:done）
-          if (chunk.type === 'done') break;
-          if (type) this.send(client, type, chunk);
-        }
-      } catch (err) {
-        this.send(client, 'ai:error', { error: (err as Error)?.message ?? 'stream error' });
-      } finally {
-        if (!stream.aborted) this.send(client, 'ai:done', {});
-        this.activeStream.delete(client);
-        finishResolve();
-      }
-    }));
+    void (toolExecutionScope.run({ signal: controller.signal }, () =>
+      // AU-6 / BL-54-g4: the WS entrance used to run with no actor context, so its audit rows had
+      // no session/username/source. Establish it around the whole turn, with a source that names
+      // this entrance (`web_ws`).
+      // AU-6 / BL-54-g4：WS 入口此前不建立 actor 上下文，审计行因此没有会话/用户名/来源。
+      // 现在把整轮包进上下文，并用 `web_ws` 标明这是 WS 入口。
+      actorContext.run(
+        { sessionId: user.sessionId, username: user.username, source: 'web_ws' },
+        async () => {
+          try {
+            const aiService = this.moduleRef.get(AiService, { strict: false });
+            const gen = aiService.chatStream(String(user.sub), {
+              message: req.message ?? '',
+              provider: req.provider,
+              model: req.model,
+              conversationId: req.conversationId,
+              images: req.images,
+            });
+            for await (const chunk of gen) {
+              if (stream.aborted) break;
+              const type = AI_CHUNK_TO_WS[chunk.type];
+              // done 不在此转发：终止事件由 finally 统一发送（避免连发两个 ai:done）
+              if (chunk.type === 'done') break;
+              if (type) this.send(client, type, chunk);
+            }
+          } catch (err) {
+            this.send(client, 'ai:error', { error: (err as Error)?.message ?? 'stream error' });
+          } finally {
+            if (!stream.aborted) this.send(client, 'ai:done', {});
+            this.activeStream.delete(client);
+            finishResolve();
+          }
+        },
+      ),
+    ));
   }
 }
