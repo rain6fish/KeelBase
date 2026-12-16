@@ -33,6 +33,17 @@
 >
 > **2026-11-30 按周计划 C4 修订。** 例外台账每行给出负责人与到期，写下带上限的增长规则，并把 V2 的
 > 残留盲点写成已知盲点（§2.6、§2.7、§9）。仍是只出设计；不需要契约字段，故未触及 C4 的停止条件。
+>
+> **Revised 2026-12-16 for weekly-plan R3.** The ledger now names its real file — a repository-local
+> `specs/protocol/exception-ledger.json`, next to the machine-read `specs/protocol/action-production.json`,
+> not the contract submodule — and says what records it today. Owner, expiry and the growth caps were
+> already on every row after C4; this revision verifies them and adds the missing real-location pointer.
+> Design only: no ledger file, no gate.
+>
+> **2026-12-16 按周计划 R3 修订。** 台账现在点名真实文件 —— 本仓的
+> `specs/protocol/exception-ledger.json`，与已被脚本读取的 `specs/protocol/action-production.json`
+> 同目录，而非契约 submodule —— 并写明今天由什么充当记录。负责人、到期与增长上限在 C4 已逐行落好；
+> 本次核对这三项，并补上此前缺的真实位置指针。仍是只出设计：不建台账文件、不做闸。
 
 ---
 
@@ -410,9 +421,22 @@ the one red that deliberately names the run, and it stops per-item judgment rath
 
 ### 2.6 Allowed differences, the exception ledger, and must-be-red
 
-An allowed difference is never granted in prose; it exists only as an entry in a checked-in **exception
-ledger** (`specs/protocol/exception-ledger.json` once it is implemented — not in this cycle). Each
-entry carries:
+An allowed difference is never granted in prose; it exists only as an entry in one checked-in
+**exception ledger**. The ledger's own location is not left to prose either:
+
+- **The file** is `specs/protocol/exception-ledger.json` in this repository — the sibling of the real,
+  machine-read `specs/protocol/action-production.json` that `scripts/check-cross-side-actions.mjs`
+  already consumes (the `java-vector-drift` job runs it at `.github/workflows/ci.yml:729`). It is a
+  repository file, **not** the contract submodule at `Server-NestJS/specs/protocol`, which CI forbids
+  editing (`.github/workflows/ci.yml:611-650`). The differential gate will read it the way the
+  cross-side gate reads its registry; 4J is checked out on the same runner (the `java-vector-drift`
+  pattern, §2.2), so the ledger is a file of the repository that runs the gate.
+- **Today (design only) no ledger file exists.** The allowed differences are recorded by the six-class
+  table below and by the private design's initial rows (`KeelBase4TS/Q8-差分验证设计_2026-11-28.md`
+  §4.5, already cross-referenced in §9); the first run that creates the file carries them over
+  unchanged.
+
+Each entry carries:
 
 - `id`, `reason`, and the exact `(corpus file, case|entry, side)` it covers;
 - `requested_by`, `owner` — the named role that opens and keeps the entry — and `approved_by`,
@@ -596,8 +620,19 @@ B2 看不见的是「助手记录的是向量的期望值、而不是计算值�
 
 ### 2.6 允许的差异、例外台账与必须红
 
-允许的差异从不靠散文授予；它只以**例外台账**里的一条条目存在（实现后为 `specs/protocol/exception-ledger.json`，
-本周期不做）。每条条目带：
+允许的差异从不靠散文授予；它只以**一份**已签入的**例外台账**里的一条条目存在。台账本身的位置同样不靠散文交代：
+
+- **文件**是本仓的 `specs/protocol/exception-ledger.json` —— 与真实存在、已被脚本读取的
+  `specs/protocol/action-production.json` 同目录；后者今天已由 `scripts/check-cross-side-actions.mjs`
+  消费（`java-vector-drift` 作业在 `.github/workflows/ci.yml:729` 跑它）。它是**本仓文件**，
+  **不是**契约 submodule `Server-NestJS/specs/protocol`（CI 明确禁止编辑它，
+  `.github/workflows/ci.yml:611-650`）。差分闸读它的方式将与跨侧闸读自己那张登记表相同；4J 由同一
+  runner 检出（`java-vector-drift` 的做法，§2.2），故台账是「跑闸的那个仓」的文件。
+- **今天（只出设计）台账文件还不存在。** 允许差异由下方六类表与私库设计的初始条目
+  （`KeelBase4TS/Q8-差分验证设计_2026-11-28.md` §4.5，§9 已交叉引用）充当记录；首次建文件的运行把
+  它们原样搬进去。
+
+每条条目带：
 
 - `id`、`reason`，以及它覆盖的确切 `(语料文件, 用例|条目, 侧)`；
 - `requested_by`、`owner`（开条目并守着它的具名角色），以及 `approved_by`、`approved_on` —— 批准人必须是
@@ -955,6 +990,9 @@ English: the following are for the private-repository ledger; nothing here edits
   (`a25b7d38`), merged into `main` locally as `d5279ed3` (`--no-ff`), not pushed. It dates
   allowed-difference rows 2–4 (hard stop 2027-01-31) and names the owner and approver as the
   per-release reviewers in §2.6.
+- R3 addendum (2026-12-16): branch `claude/clever-cray-6abc02` (an isolated worktree), one local
+  commit, not pushed, not merged. It changes this document only: §2.6 names the real ledger file and
+  today's record, the header and §9 record the revision. No ledger file is created.
 - Reviews: `handoff/q8-review-1129.md` (§7) and `handoff/q8-review-1130.md` (§8, also against
   `3d7ba8c5`); every item and its disposition is in those two sections.
 - Found and *not* fixed (needs its own item): the `failure-semantics` v1/v2 split; no TS assertion
@@ -977,6 +1015,8 @@ English: the following are for the private-repository ledger; nothing here edits
 - C4 补丁：分支 `claude/q8-c4-ledger-close-1130`（独立 worktree），一笔本地提交（`a25b7d38`），已以
   `--no-ff` 本地并入 main（合并提交 `d5279ed3`），未推送。给 §2.6 的允许差异第 2–4 行加上硬到期
   2027-01-31，并点明每发布复核由负责人重新推导、批准人再确认。
+- R3 补丁（2026-12-16）：分支 `claude/clever-cray-6abc02`（独立 worktree），一笔本地提交，未推送、未合
+  main。只改本文件：§2.6 点名真实台账文件与今天的记录，抬头与 §9 记下本次修订；不创建台账文件。
 - 评审：`handoff/q8-review-1129.md`（§7）与 `handoff/q8-review-1130.md`（§8，同样针对 `3d7ba8c5`）；
   每一条及其处置见这两节。
 - 已发现、**未修**（需独立条目）：`failure-semantics` v1/v2 分裂；TS 对 `risk-level-v1` 无断言。4J 场景 pin
@@ -1177,3 +1217,38 @@ defaults, to be confirmed when the ledger is created.
 本次修订不做的事：不实现任何东西（不建台账、不做闸、不写认领文件）、不改契约与 schema、不关闭 V2 残留、
 不收口 `failure-semantics` 分裂、也不定真实的批准日期 —— §2.6 里的 2027-01-31 硬到期与角色名是设计建议的
 默认值，建台账时再确认。
+
+### R3 addendum (2026-12-16) / R3 补丁（2026-12-16）
+
+English:
+
+The weekly-plan R3 row (`2026-12-13-下周开发计划.md:154`) asks for three things — an owner, an expiry
+and a growth cap — and that the ledger point at its real file. The first three were already on every
+row after C4; this revision verifies them rather than restating them, and adds the missing
+real-location pointer.
+
+| R3 requirement | Where it stands |
+|---|---|
+| Owner per row | §2.6 table: owner and a distinct approver for all six allowed-difference classes (C4) |
+| Expiry per row | §2.6 fields and table: `lapses_when`, `review_by` and the 2027-01-31 hard stop (C4) |
+| Growth cap | §2.6 rule 2: 3 standing + 7 case-level entries; at most 6 corpus items excused with at most 2 packs; at most 2 new case-level entries per release; at most two renewals; net growth over two releases forces an architecture review (C4) |
+| Real ledger file | §2.6 ledger location: `specs/protocol/exception-ledger.json`, sibling of the machine-read `specs/protocol/action-production.json`; not the contract submodule |
+
+What this revision does not do: it creates no ledger file, adds no gate, and changes no code, contract
+or schema. The 2027-01-31 hard stop and the role names remain the design's proposed defaults, to be
+confirmed when the file is created.
+
+中文：
+
+周计划 R3 行（`2026-12-13-下周开发计划.md:154`）要三件事 —— 负责人、到期、增长上限 —— 并要求台账指向
+它的真实文件。前三项在 C4 之后已逐行落好；本次是核对而不是重写，并补上此前缺的真实位置指针。
+
+| R3 要求 | 落点 |
+|---|---|
+| 每行有负责人 | §2.6 表：六类允许差异各列负责人与另一名批准人（C4） |
+| 每行有到期 | §2.6 字段与表：`lapses_when`、`review_by` 与 2027-01-31 硬到期（C4） |
+| 增长上限 | §2.6 规则 2：常设 3 条 + 用例级 7 条；被豁免的语料项至多 6 个（其中包至多 2 个）；每个发布至多新增 2 条用例级；至多续期两次；连续两周期净增长须架构评审（C4） |
+| 真实台账文件 | §2.6 台账位置：`specs/protocol/exception-ledger.json`，与已被脚本读取的 `specs/protocol/action-production.json` 同目录；不是契约 submodule |
+
+本次修订不做的事：不创建台账文件、不做闸、不改代码、契约与 schema。2027-01-31 硬到期与角色名仍是设计
+建议的默认值，建文件时再确认。
