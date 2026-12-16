@@ -5,11 +5,11 @@
  * Guards for the release OCR wrapper: the numbers it reports must match the session log.
  *
  * The wrapper is only useful if its cost line is trustworthy. These tests pin the preview parser,
- * the price arithmetic against the 2026-10-18 release session, the default exclude set, and the
- * session-log aggregation.
+ * the price arithmetic against the 2026-10-18 release session, the default exclude set, the
+ * session-log aggregation, and the `--repo` / `--path` targeting.
  *
  * 守住发布 OCR wrapper 的账：它报出来的数必须对得上会话日志。测试固定预览解析、按
- * 2026-10-18 发布会话校准的价格计算、默认排除集，以及会话日志聚合。
+ * 2026-10-18 发布会话校准的价格计算、默认排除集、会话日志聚合，以及 `--repo` / `--path` 的定向。
  */
 
 import test from 'node:test';
@@ -17,12 +17,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
+  artifactsDir,
   buildExcludes,
   computeCost,
   parseArgs,
   parsePreview,
   parseSession,
+  pathExcludes,
 } from './ocr-release-review.mjs';
 
 test('parsePreview reads the changed and selected counts', () => {
@@ -66,6 +69,48 @@ test('parseArgs defaults to the cheap release profile', () => {
 
 test('parseArgs requires a range, commit or workspace', () => {
   assert.throws(() => parseArgs([]), /one of --from, --commit or --workspace is required/);
+});
+
+test('parseArgs defaults --repo to the wrapper checkout', () => {
+  const opts = parseArgs(['--from', 'v1.1.0']);
+  assert.equal(opts.repo, path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
+});
+
+test('parseArgs resolves --repo to an absolute path', () => {
+  assert.equal(parseArgs(['--from', 'v1.1.0', '--repo', '.']).repo, process.cwd());
+});
+
+test('parseArgs normalises --path to repo-relative segments', () => {
+  assert.deepEqual(parseArgs(['--from', 'v1.1.0', '--path', 'KeelBase4TS/']).subPath, ['KeelBase4TS']);
+  assert.deepEqual(parseArgs(['--from', 'v1.1.0', '--path', 'a\\b/c']).subPath, ['a', 'b', 'c']);
+  assert.throws(() => parseArgs(['--from', 'v1.1.0', '--path', '../out']), /must stay inside --repo/);
+});
+
+test('artifactsDir lands under the reviewed repository', () => {
+  assert.equal(artifactsDir('/some/repo'), path.join('/some/repo', 'artifacts', 'ocr'));
+});
+
+test('pathExcludes keeps the named subdirectory and drops its siblings', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-path-'));
+  fs.mkdirSync(path.join(repo, 'keep', 'nested'), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'other'));
+  fs.writeFileSync(path.join(repo, 'README.md'), '#\n');
+
+  assert.deepEqual(pathExcludes(repo, ['keep']).sort(), ['README.md', 'other/**']);
+  assert.deepEqual(pathExcludes(repo, null), []);
+
+  fs.rmSync(repo, { recursive: true, force: true });
+});
+
+test('pathExcludes walks into a nested path level by level', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ocr-path-'));
+  fs.mkdirSync(path.join(repo, 'keep', 'inner'), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'keep', 'skip'));
+  fs.writeFileSync(path.join(repo, 'top.txt'), 'x\n');
+
+  assert.deepEqual(pathExcludes(repo, ['keep', 'inner']).sort(), ['keep/skip/**', 'top.txt']);
+
+  fs.rmSync(repo, { recursive: true, force: true });
 });
 
 test('parseArgs rejects a commit mixed with a range', () => {
