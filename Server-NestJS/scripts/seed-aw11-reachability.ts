@@ -199,9 +199,12 @@ async function main(): Promise<void> {
     );
   }
 
-  const claims = await claimRepo.count();
-  const effects = await effectRepo.count();
-  const confirmations = await confirmationRepo.count();
+  // Report this fixture's own rows, not table-wide totals: a reused database may carry unrelated
+  // rows, and the printed counts should describe the fixture the assertion walks.
+  // 只报夹具自己的行，而不是全表总数：复用库里可能有无关数据，打印的计数应描述被断言的这份夹具。
+  const claims = await claimRepo.count({ where: { userId: FIXTURE_USER } });
+  const effects = await effectRepo.count({ where: { userId: FIXTURE_USER } });
+  const confirmations = await confirmationRepo.count({ where: { operatorId: FIXTURE_USER } });
   console.log(
     [
       'seeded / 已播种',
