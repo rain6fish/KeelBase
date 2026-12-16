@@ -51,7 +51,7 @@ Core **+** 治理运行时语义 **+** 全部 wire 形状冻结——即「第�
 | F2 | 失败语义 | 现行 `failure-semantics-v2-vector.json` 一致（失败态 → 对应 wire 形状）；`v1` 冻结留档、**不退役**（加性规则） |
 | F3 | 确认生命周期 | 现行 `confirmation-lifecycle-v2-vector.json`：状态集 / 决策集 / 迁移 / 守卫 / 默认 TTL 一致（`v1` 冻结留档） |
 | F4 | wire 形状冻结 | **全部** `wire-schema-registry.json` 对象：实现产出的每一种 wire 载荷，其**键集/枚举**与其 schema 一致；每份样例过 schema |
-| F5 | 前端契约面 | 暴露 `/app/capabilities` + `/app/provenance`（形状见 `schemas/v1/capabilities` / `app-provenance`），供 Runtime-Neutral 前端按能力（非 runtime 身份）消费 |
+| F5 | 前端契约面 | 暴露 `/app/capabilities` + `/app/provenance`（形状见 `wire-schema-registry.json` 的 `capabilities` / `app-provenance` 条目，**版本以 registry 的 `version` 为准**，本文件不钉具体版本），供 Runtime-Neutral 前端按能力（非 runtime 身份）消费 |
 
 > **Java Phase-1 最低合规 = Full**（Core + F1–F5）。这也是「统一前端可接第二 Runtime」的前置：F5 保证前端不因换 Runtime 而改。
 
