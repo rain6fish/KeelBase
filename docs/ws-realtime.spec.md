@@ -80,6 +80,10 @@ Provide a **standard WebSocket two-way persistent channel** (native `ws`, RFC 64
 4. `for await (const chunk of aiService.chatStream(String(user.sub), req))` → 按 3.2 映射发送；循环检查每 socket `aborted`（`ai:abort`/`handleDisconnect` 置位）`break`。
 5. try/catch → `ai:error`；finally 未 abort → `ai:done`。
 
+**Audit attribution (BL-54-g4)**: the whole turn runs inside `actorContext.run({ sessionId: JWT jti, username, source: 'web_ws' })`, and the handshake maps `jti` to `sessionId`. WS chat audit rows therefore carry the session, the username and the entrance source `web_ws` instead of leaving them empty.
+
+**审计归因（BL-54-g4）**：整轮在 `actorContext.run({ sessionId: JWT 的 jti, username, source: 'web_ws' })` 内执行，握手阶段把 `jti` 映射为 `sessionId`。因此 WS 对话写出的审计行带会话、用户名与入口来源 `web_ws`，不再为空。
+
 **确认流**：`chatStream` 在 generator 内 `yield confirmation_request` 后阻塞等待 `confirmationStore.resolve()`；客户端收到 `ai:confirmation_request` 帧 → 展示确认卡 → 调 REST `POST /api/v1/ai/confirmations/:token`（approve/reject）→ generator 自动继续。**无后端 generator 改动。**
 
 ## 6. 安全与限制 / 6. Security & Limits

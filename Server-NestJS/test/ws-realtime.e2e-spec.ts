@@ -10,9 +10,14 @@ import { AiService } from '../src/ai/ai.service';
 import { FeatureFlagsModule } from '../src/feature-flags/feature-flags.module';
 import { RealtimeModule } from '../src/realtime/realtime.module';
 import { RealtimeService } from '../src/realtime/realtime.service';
+import { actorContext, ActorContext } from '../src/governance-shared/actor-context';
 // Side effect: writes Server-NestJS/.env.test on a fresh clone, before the `@Module` below is evaluated.
 // 有副作用：全新 clone 上先把 Server-NestJS/.env.test 写出来，赶在下面 `@Module` 求值之前。
 import './test-env';
+
+/** BL-54-g4: the stub AiService records the actor context in force when its generator runs. */
+/** BL-54-g4：桩 AiService 在生成器执行时记下当时的 actor 上下文，供测试断言。 */
+let seenActor: unknown;
 
 /**
  * 最小 WS 测试模块：自给 JwtModule + stub AiService，不加载 AiModule/OrgModule 等全依赖图。
@@ -39,6 +44,7 @@ import './test-env';
       provide: AiService,
       useValue: {
         chatStream: async function* () {
+          seenActor = actorContext.getStore();
           yield { type: 'text', content: 'hi from ws' };
           yield { type: 'done', conversationId: 'c1' };
         },
@@ -75,8 +81,10 @@ describe('WebSocket Realtime (e2e)', () => {
     await app.close();
   });
 
-  function sign(userId = 42): string {
-    return jwt.sign({ sub: userId, username: 'wsuser', role: 'user' });
+  function sign(userId = 42, jti = 'jti-ws-1'): string {
+    // Mirror the real token: access tokens carry `jti`, and the gateway maps it to `sessionId`.
+    // 与真实 token 一致：access token 带 `jti`，网关负责映射为 `sessionId`。
+    return jwt.sign({ sub: userId, username: 'wsuser', role: 'user', jti });
   }
 
   function connectWs(tk: string): Promise<{ ws: WebSocket; messages: string[] }> {
@@ -118,12 +126,21 @@ describe('WebSocket Realtime (e2e)', () => {
   });
 
   it('streams ai:* frames for ai:chat and ends with ai:done', async () => {
+    seenActor = undefined;
     const { ws, messages } = await connectWs(sign());
     ws.send(JSON.stringify({ event: 'ai:chat', data: { message: 'hi' } }));
     await waitFor(() => messages.some((m) => m.startsWith('{"event":"ai:')));
     const types = messages.map((m) => JSON.parse(m).event);
     expect(types).toContain('ai:text');
     expect(types).toContain('ai:done');
+    // BL-54-g4: the turn must run inside an actor context naming this entrance, so the audit rows
+    // it writes carry session/username/source.
+    // BL-54-g4：这一轮必须在指明本入口的 actor 上下文里运行，它写出的审计行才带会话/用户名/来源。
+    expect(seenActor).toBeTruthy();
+    const actor = seenActor as ActorContext;
+    expect(actor.source).toBe('web_ws');
+    expect(actor.username).toBe('wsuser');
+    expect(actor.sessionId).toBe('jti-ws-1');
     ws.close();
   });
 

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
+import { WebSocket } from 'ws';
 import { createTestApp, registerUser, loginAs, authHeader } from './helpers';
 import { AiAuditLog } from '../src/governance-shared/entities/ai-audit-log.entity';
 import { AuditService } from '../src/governance-shared/services/audit.service';
 import { AiService } from '../src/ai/ai.service';
 import { actorContext } from '../src/governance-shared/actor-context';
 import { HeadlessKeysService } from '../src/headless/headless-keys.service';
+import type { JwtPayload } from '../src/auth/interfaces/jwt-payload.interface';
 
 /**
  * 读完整条 SSE 流并返回其原文。本仓 e2e 此前没有消费 SSE 的写法，故就地定义：
@@ -34,6 +37,23 @@ function postSse(
       response.on('end', () => callback(null, data));
     })
     .then((res) => res.body as string);
+}
+
+/**
+ * Connect a real WS client to the app's listening port and collect `{ event, data }` frames.
+ * / 连接应用正在监听的端口，收集 `{ event, data }` 帧。
+ */
+function connectWs(
+  port: number,
+  token: string,
+): Promise<{ ws: WebSocket; frames: Array<{ event: string; data?: unknown }> }> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://localhost:${port}/ws?token=${token}`);
+    const frames: Array<{ event: string; data?: unknown }> = [];
+    ws.on('message', (raw) => frames.push(JSON.parse(String(raw))));
+    ws.on('open', () => resolve({ ws, frames }));
+    ws.on('error', reject);
+  });
 }
 
 /**
@@ -450,6 +470,33 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
       expect(
         rows.filter((r) => ['chat', 'delegate', 'plan', 'analyze', 'knowledge'].includes(r.action)),
       ).toHaveLength(0);
+    });
+
+    it('⑥ WS `/ws` —— 能委托，源标 web_ws，身份来自握手 JWT（BL-54-g4）', async () => {
+      const u = await freshUser();
+      const decoded = app.get(JwtService).decode(u.token) as JwtPayload & { jti?: string };
+      // Access tokens carry `jti`; the gateway maps it to sessionId at handshake.
+      // access token 带 `jti`，网关在握手时映射为 sessionId。
+      expect(decoded.jti).toBeTruthy();
+
+      if (!app.getHttpServer().listening) await app.listen(0);
+      const port = (app.getHttpServer().address() as { port: number }).port;
+      const { ws, frames } = await connectWs(port, u.token);
+      ws.send(JSON.stringify({ event: 'ai:chat', data: { message: DELEGATE_MSG } }));
+
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline && !frames.some((f) => f.event === 'ai:done')) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      expect(frames.some((f) => f.event === 'ai:done')).toBe(true);
+      ws.close();
+
+      // Before BL-54-g4 this entrance ran without an actor context: rows had no username/session.
+      // BL-54-g4 之前本入口不建立 actor 上下文：行上没有用户名/会话。
+      const toolRows = expectDelegation(await delegationRows(u.id), 'web_ws');
+      expect(toolRows[0].username).toBe(u.username);
+      expect(toolRows[0].sessionId).toBe(decoded.jti);
+      expect(toolRows[0].callerAgentId).toBeNull();
     });
 
     /**
