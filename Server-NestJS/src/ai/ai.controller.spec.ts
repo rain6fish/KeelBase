@@ -5,6 +5,7 @@ import { AiController } from './ai.controller';
 import { AiService, ChatResponse } from './ai.service';
 import { ConversationService } from './conversation/conversation.service';
 import { StreamChunk } from './interfaces/llm-provider.interface';
+import { actorContext } from '../governance-shared/actor-context';
 
 describe('AiController', () => {
   let controller: AiController;
@@ -205,6 +206,37 @@ describe('AiController', () => {
   });
 
   describe('POST /ai/chat/stream (SSE)', () => {
+    it('should tag REST and SSE turns with distinct entry sources', async () => {
+      const runSpy = jest.spyOn(actorContext, 'run');
+      mockChat.mockResolvedValue({ reply: 'ok' } as any);
+      await controller.chat({ message: 'Hi' }, mockUser as any);
+      expect(runSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ source: 'web' }),
+        expect.any(Function),
+      );
+
+      runSpy.mockClear();
+      mockChatStream.mockReturnValue(
+        (async function* (): AsyncIterable<StreamChunk> {
+          yield { type: 'done' as const };
+        })(),
+      );
+      const mockRes: any = {
+        setHeader: jest.fn(),
+        flushHeaders: jest.fn(),
+        write: jest.fn(),
+        end: jest.fn(),
+        on: jest.fn().mockReturnThis(),
+        destroyed: false,
+      };
+      await controller.chatStream({ message: 'Hi' }, mockUser as any, mockRes);
+      expect(runSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ source: 'web_sse' }),
+        expect.any(Function),
+      );
+      runSpy.mockRestore();
+    });
+
     it('should set SSE headers on response', async () => {
       async function* mockStream(): AsyncIterable<StreamChunk> {
         yield { type: 'text' as const, content: 'Hello' };

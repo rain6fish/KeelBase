@@ -187,7 +187,7 @@ export class AiController {
     });
 
     // Agent Identity（评审二 §5）：access token 会话标识贯穿审计（流创建 + 消费均在 ALS 上下文内）
-    await actorContext.run({ sessionId: user.sessionId, username: user.username, source: 'web' }, async () => {
+    await actorContext.run({ sessionId: user.sessionId, username: user.username, source: 'web_sse' }, async () => {
       try {
         for await (const chunk of stream) {
           if (aborted) break;
