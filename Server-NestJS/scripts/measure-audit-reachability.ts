@@ -60,6 +60,16 @@ import { AiToolSideEffect } from '../src/governance-shared/entities/ai-tool-side
 import { AiConfirmationRequest } from '../src/governance-shared/entities/ai-confirmation-request.entity';
 import { checkAuditReachability } from '../src/governance-shared/services/audit-reachability';
 
+/**
+ * `--json` prefixes its one machine-readable line with this sentinel. The assertion resolves the
+ * reading by the sentinel rather than by "the last line that parses", so a trailing log line makes
+ * the check fail loudly instead of being read as the reading.
+ *
+ * `--json` 的机读行以这个哨兵打头。断言按哨兵定位读数，而不是「最后一条能解析的行」；
+ * 于是读数之后多一行日志会让检查**响亮地失败**，而不是被当成读数。
+ */
+const JSON_SENTINEL = 'AW11_READING';
+
 const DEFAULT_LIMIT = 500;
 /** Above this the walk stops being "one screen of rows" and starts being a bulk job. */
 const MAX_LIMIT = 5000;
@@ -76,7 +86,7 @@ const USAGE = `用法：npm run measure:reachability -- [--since <ISO|7d|12h|30m
 
   --since   时间窗（默认 24h）。接受 ISO 8601，或 <数字><d|h|m> 形式的相对窗口。
   --limit   最多走查多少条审计行（默认 ${DEFAULT_LIMIT}，上限 ${MAX_LIMIT}）；超出的如实标 truncated。
-  --json    只打一行机读 JSON（口径作为 caveat 字段一并带上）。
+  --json    只打一行机读 JSON，行首带哨兵 ${JSON_SENTINEL}（口径作为 caveat 字段一并带上；断言只认这一行）。
 
 退出码：0 = 读数已取；1 = 参数被拒；2 = 读数取不到。`;
 
@@ -250,7 +260,7 @@ async function main(): Promise<number> {
     return 2;
   }
 
-  if (json) console.log(JSON.stringify(reading));
+  if (json) console.log(`${JSON_SENTINEL} ${JSON.stringify(reading)}`);
   else printHuman(reading);
   return 0;
 }

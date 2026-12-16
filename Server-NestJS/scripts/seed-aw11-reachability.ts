@@ -42,6 +42,7 @@ import { AiToolSideEffect } from '../src/governance-shared/entities/ai-tool-side
 import { AiConfirmationRequest } from '../src/governance-shared/entities/ai-confirmation-request.entity';
 
 const RUN_ID = 'aw11pg1103';
+const FIXTURE_USER = 'aw11-demo-user';
 const OLD_GROUP_MS = 6 * 24 * 60 * 60 * 1000;
 const NARROW_GROUP_MS = 5 * 60 * 1000;
 
@@ -59,6 +60,25 @@ async function main(): Promise<void> {
   const effectRepo = AppDataSource.getRepository(AiToolSideEffect);
   const confirmationRepo = AppDataSource.getRepository(AiConfirmationRequest);
 
+  // A rerun on a reused database used to double every count and turn the assertion red for the
+  // wrong reason. Clear only this fixture's own rows — the walk reads this user alone, and a real
+  // database is left untouched. Audit rows go first so nothing points at a deleted claim.
+  // 在复用库上重跑曾把每种计数翻倍，断言会因错误的原因变红。这里只清夹具自己的行 —— 走查只读这个
+  // 用户，真实数据一行不碰。审计行先删，避免有行指向已删的占位。
+  const cleared =
+    (await auditRepo.delete({ userId: FIXTURE_USER })).affected ?? 0;
+  const clearedConfirmations =
+    (await confirmationRepo.delete({ operatorId: FIXTURE_USER })).affected ?? 0;
+  const clearedEffects =
+    (await effectRepo.delete({ userId: FIXTURE_USER })).affected ?? 0;
+  const clearedClaims = (await claimRepo.delete({ userId: FIXTURE_USER })).affected ?? 0;
+  const totalCleared = cleared + clearedConfirmations + clearedEffects + clearedClaims;
+  if (totalCleared > 0) {
+    console.log(
+      `cleared ${totalCleared} rows from a previous fixture run / 已清掉上次夹具遗留的 ${totalCleared} 行`,
+    );
+  }
+
   let seq = 0;
   const bump = (): number => ++seq;
 
@@ -66,7 +86,7 @@ async function main(): Promise<void> {
     effectRepo.save(
       effectRepo.create({
         idempotencyKey: `${RUN_ID}-effect-${bump()}`,
-        userId: 'aw11-demo-user',
+        userId: FIXTURE_USER,
         conversationId: 'aw11-conv-1',
         toolName: 'create_followup',
         argsHash: 'h',
@@ -81,7 +101,7 @@ async function main(): Promise<void> {
         token,
         toolName: 'create_followup',
         args: '{}',
-        operatorId: 'aw11-demo-user',
+        operatorId: FIXTURE_USER,
         riskLevel: 'R3',
         status: 'approved',
       }),
@@ -91,7 +111,7 @@ async function main(): Promise<void> {
     claimRepo.save(
       claimRepo.create({
         idempotencyKey: `${RUN_ID}-claim-${bump()}`,
-        userId: 'aw11-demo-user',
+        userId: FIXTURE_USER,
         conversationId: 'aw11-conv-1',
         toolName: 'create_followup',
         argsHash: 'h',
@@ -105,7 +125,7 @@ async function main(): Promise<void> {
   const seedAudit = (writeClaimId?: number | null): Promise<AiAuditLog> =>
     auditRepo.save(
       auditRepo.create({
-        userId: 'aw11-demo-user',
+        userId: FIXTURE_USER,
         conversationId: 'aw11-conv-1',
         action: 'tool_call',
         tool: 'create_followup',
@@ -160,6 +180,23 @@ async function main(): Promise<void> {
     new Date(Date.now() - NARROW_GROUP_MS),
     narrowAuditIds,
   ]);
+
+  // The assertion downstream pins 66 audit rows. Fail here, with the seed's own count, rather than
+  // letting a partial write reach it as a mysterious gap change.
+  // 下游断言钉住 66 条审计行。若写少了，在这里用播种自己的计数失败，而不是让它变成下游一个莫名的缺口变化。
+  const expectedAuditRows =
+    A_FULLY_LINKED_OLD +
+    B_HISTORICAL +
+    C_EFFECT_MISSING +
+    C_CONFIRMATION_MISSING +
+    D_DRY_RUN +
+    A_FULLY_LINKED_NARROW;
+  const seededAuditRows = await auditRepo.count({ where: { userId: FIXTURE_USER } });
+  if (seededAuditRows !== expectedAuditRows) {
+    throw new Error(
+      `fixture should write ${expectedAuditRows} audit rows, found ${seededAuditRows} / 夹具应写 ${expectedAuditRows} 条审计行，实际 ${seededAuditRows} 条`,
+    );
+  }
 
   const claims = await claimRepo.count();
   const effects = await effectRepo.count();
