@@ -83,7 +83,7 @@ Options:
   --exclude <patterns>  extra comma-separated gitignore patterns
   --no-default-excludes keep the built-in low-value excludes off
   --resume <session>    resume a previous OCR session
-  --repo <dir>          repository root (default: this checkout)
+  --repo <dir>          repository root; also the working root and artifact location (default: this checkout)
   --output <file>       JSON result path (default: artifacts/ocr/ocr-review-<timestamp>.json)
   --dry-run, --preview  only print the file selection; no LLM call
   -h, --help            show this help
@@ -237,9 +237,9 @@ function resolveOcr() {
   };
 }
 
-function runOcr(ocr, args, { capture = false } = {}) {
+function runOcr(ocr, args, { capture = false, repo = ROOT } = {}) {
   return spawnSync(ocr.cmd, [...ocr.prefix, ...args], {
-    cwd: ROOT,
+    cwd: repo,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     shell: ocr.shell,
@@ -361,7 +361,7 @@ function statusOf(summary) {
 }
 
 function writeSummary(summary, opts, sessionFile, output, cost) {
-  const dir = path.join(ROOT, 'artifacts', 'ocr');
+  const dir = path.join(opts.repo, 'artifacts', 'ocr');
   fs.mkdirSync(dir, { recursive: true });
   const sessionId = path.basename(sessionFile, '.jsonl');
   const record = {
@@ -404,7 +404,7 @@ async function main() {
   const previewArgs = ['review', '--repo', opts.repo, ...rangeArgs(opts), '--preview'];
   if (excludes.length) previewArgs.push('--exclude', excludes.join(','));
 
-  const preview = runOcr(ocr, previewArgs, { capture: true });
+  const preview = runOcr(ocr, previewArgs, { capture: true, repo: opts.repo });
   if (preview.status !== 0) {
     process.stderr.write(preview.stderr || '');
     throw new Error(`ocr preview exited ${preview.status}`);
@@ -422,7 +422,7 @@ async function main() {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const output = path.resolve(
-    opts.output || path.join(ROOT, 'artifacts', 'ocr', `ocr-review-${stamp}.json`),
+    opts.output || path.join(opts.repo, 'artifacts', 'ocr', `ocr-review-${stamp}.json`),
   );
   fs.mkdirSync(path.dirname(output), { recursive: true });
 
@@ -443,7 +443,7 @@ async function main() {
     + `budget=${formatTokens(opts.budget)}, output=${output}\n`,
   );
   const startedAt = Date.now();
-  const review = runOcr(ocr, args);
+  const review = runOcr(ocr, args, { repo: opts.repo });
   if (review.error) throw new Error(`cannot run ocr: ${review.error.message}`);
 
   const sessionFile = findSessionFile(opts.repo, startedAt);
