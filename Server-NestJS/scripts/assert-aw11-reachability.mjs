@@ -10,9 +10,9 @@
  * story a reader is told.
  *
  * The reading is parsed only from the sentinel line (`AW11_READING {json}`), never from "the last
- * line that happens to parse as JSON": a trailing log line must make this fail loudly instead of
- * being read as the reading. `--self-test` feeds known-bad readings through the same checks, so a
- * later edit that turns the assertion into a no-op fails in CI instead of staying green.
+ * line that happens to parse as JSON": a trailing log line can no longer stand in for the reading.
+ * `--self-test` feeds known-bad readings through the same checks, so a later edit that turns the
+ * assertion into a no-op fails in CI instead of staying green.
  *
  * Expected, for `--since 7d --limit 200` over a freshly seeded database:
  *   checked 66, matched 66
@@ -25,7 +25,7 @@
  * row type（或开始猜边），这里会红，而不是数字悄悄变了、故事照讲。
  *
  * 读数只认哨兵行（`AW11_READING {json}`），不再取「最后一条能解析成 JSON 的行」：读数之后多一行
- * 日志必须**响亮地失败**，而不是被当成读数。`--self-test` 把已知错误的读数喂给同一套检查，
+ * 日志也无法冒充读数。`--self-test` 把已知错误的读数喂给同一套检查，
  * 于是日后把断言改成恒通过会在 CI 里红，而不是继续绿着。
  */
 

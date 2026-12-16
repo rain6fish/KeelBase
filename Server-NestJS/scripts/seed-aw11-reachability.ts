@@ -71,7 +71,8 @@ async function main(): Promise<void> {
     (await confirmationRepo.delete({ operatorId: FIXTURE_USER })).affected ?? 0;
   const clearedEffects =
     (await effectRepo.delete({ userId: FIXTURE_USER })).affected ?? 0;
-  const clearedClaims = (await claimRepo.delete({ userId: FIXTURE_USER })).affected ?? 0;
+  const clearedClaims =
+    (await claimRepo.delete({ userId: FIXTURE_USER })).affected ?? 0;
   const totalCleared = cleared + clearedConfirmations + clearedEffects + clearedClaims;
   if (totalCleared > 0) {
     console.log(

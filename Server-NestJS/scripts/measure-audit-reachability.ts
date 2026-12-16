@@ -62,11 +62,11 @@ import { checkAuditReachability } from '../src/governance-shared/services/audit-
 
 /**
  * `--json` prefixes its one machine-readable line with this sentinel. The assertion resolves the
- * reading by the sentinel rather than by "the last line that parses", so a trailing log line makes
- * the check fail loudly instead of being read as the reading.
+ * reading by the sentinel rather than by "the last line that parses", so a trailing log line can no
+ * longer stand in for the reading.
  *
  * `--json` 的机读行以这个哨兵打头。断言按哨兵定位读数，而不是「最后一条能解析的行」；
- * 于是读数之后多一行日志会让检查**响亮地失败**，而不是被当成读数。
+ * 于是读数之后多一行日志也无法冒充读数。
  */
 const JSON_SENTINEL = 'AW11_READING';
 
