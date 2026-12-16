@@ -144,6 +144,7 @@ npm run migration:run
 - Dev: `synchronize: true` (auto-sync)
 - Prod: `synchronize: false`, run migrations manually
 - CI checks migration consistency: runs baseline + `migration:generate`, fails if drift
+- **Governance DB / 治理库**：治理库（`GOVERNANCE_DB_*`）没有迁移执行器，七张共用表的加列（含 AW-11 的 `ai_audit_logs.write_claim_id`）在既有 PostgreSQL 上需要**手工 DDL**；新库走正常迁移。旧库缺少该列时，历史审计行如实报 `no_write_claim_id`，这是设计而不是故障。
 
 ### 3.1 v1.0 Compatibility / Upgrade Policy / v1.0 兼容与升级政策
 

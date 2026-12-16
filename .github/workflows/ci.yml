@@ -218,6 +218,60 @@ jobs:
           DB_PASSWORD: postgres
         run: npx jest src/governance-shared/services/write-claim-decision.pg-snapshot.spec.ts
 
+  # AW-11 criterion #6: a graph-level list of unreachable row types is only useful if a regression
+  # turns it red. The seed writes a fixed fixture into a real PostgreSQL (45 fully linked, 14
+  # historical rows without the forward edge, 4 downstream rows missing, 3 dry-run/automatic), and
+  # the assertion pins the exact gap counts. A walk that silently stops reporting a row type, or
+  # starts guessing an edge, changes a number here instead of quietly changing the story.
+  #
+  # AW-11 判据 #6：图级「走不到的 row type」清单，只有能把回归打红才有用。播种脚本在真 PostgreSQL
+  # 上写固定夹具（45 条链上、14 条没有正向边的历史行、4 条下游行缺失、3 条 dry-run/自动写），
+  # 断言钉住缺口计数。走查若悄悄少报一种 row type、或开始猜边，这里会红，而不是数字悄悄变了。
+  aw11-reachability-postgres:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Server-NestJS
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17@sha256:7d0a41464797aeb9862dfdc0bbf1526b82cfd324cdd8036df19e3545f4a9ccb8
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: keelbase_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_TYPE: postgres
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: keelbase_ci
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: Server-NestJS/package-lock.json
+      - run: npm ci
+      - name: apply migrations / 应用迁移
+        run: npm run migration:run
+      - name: seed the AW-11 fixture / 播种 AW-11 夹具
+        run: npx ts-node scripts/seed-aw11-reachability.ts
+      - name: take the reading / 取读数
+        run: npx ts-node scripts/measure-audit-reachability.ts --since 7d --limit 200 --json > /tmp/aw11-reachability.json
+      - name: assert the gap list / 断言缺口清单
+        run: node scripts/assert-aw11-reachability.mjs /tmp/aw11-reachability.json
+
   # An entity whose table no migration creates. The `migration-consistency` jobs above do catch this,
   # but they need a database and they run after the push — which is how the two modules from `c81232a0`
   # left main red for about ten hours. This one is static (the tables are in the migrations' SQL), so it
