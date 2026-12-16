@@ -2,7 +2,6 @@
 
 import {
   ANSWER_HEADERS,
-  AUTOMATION_SOURCE,
   objectTypeOptions,
   productActionLabel,
   productAuthorizationLabel,
@@ -13,6 +12,7 @@ import {
   productResultCell,
   productResultLabel,
 } from './audit-export-vocabulary';
+import { AUDIT_SOURCE } from '../actor-context';
 import { EXPLANATION_STATES } from './audit-explanation-state';
 import { scanForInternalNames } from '../../../test/answer-vocabulary-scan';
 
@@ -344,7 +344,7 @@ describe('audit export vocabulary', () => {
       username: 'alice',
       userId: '7',
       action: 'tool_confirmation',
-      source: AUTOMATION_SOURCE,
+      source: AUDIT_SOURCE.AUTOMATION,
     });
     expect(automated).toBe('Automated');
     expect(automated).not.toContain('alice');
@@ -401,8 +401,34 @@ describe('audit export vocabulary', () => {
     ).toBe('approver-zhao (through the AI assistant)');
   });
 
-  it('the picker and the CSV name the same object the same way', () => {
-    const options = objectTypeOptions();
+  /**
+   * R-16 prerequisite (F-158): a channel the export does not recognise fails closed. A typo at a
+   * call site (`automantion`) must not fall back to the name branch — that would re-print a person
+   * for an automated act, the very failure R-8 fixed. Losing a name is the cheaper error.
+   *
+   * R-16 前置（F-158）：认不出的频道失败关闭。调用点拼错（`automantion`）不能落回姓名分支 ——
+   * 那正是 R-8 修掉的错误，会为自动动作重印一个人。少一个名字是更便宜的错。
+   */
+  it('initiator: an unrecognised channel fails closed — never a person', () => {
+    const label = productInitiatorLabel({
+      username: 'alice',
+      userId: '7',
+      action: 'tool_confirmation',
+      source: 'automantion',
+    });
+    expect(label).toBe('Not recorded');
+    expect(label).not.toContain('alice');
+    expect(scanForInternalNames([label])).toEqual([]);
+    // Every value of the closed set still reads; the guard is about values outside it.
+    // 闭集里的每个取值照常可读；这道闸只针对集合之外的值。
+    for (const source of Object.values(AUDIT_SOURCE)) {
+      expect(
+        productInitiatorLabel({ username: 'alice', userId: '7', action: 'tool_call', source }),
+      ).not.toBe('Not recorded');
+    }
+  });
+
+  it('the picker and the CSV name the same object the same way', () => {    const options = objectTypeOptions();
     expect(options).toContainEqual({ value: 'crm_customer', label: 'Customer' });
     // Every picker label is a product word, not a token.
     expect(scanForInternalNames(options.map((o) => o.label))).toEqual([]);

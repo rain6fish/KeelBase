@@ -11,7 +11,7 @@ import { Injectable, Optional, Inject } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, QueryRunner, Repository } from 'typeorm';
 import { AiAuditLog } from '../entities/ai-audit-log.entity';
-import { actorContext } from '../actor-context';
+import { actorContext, type AuditSource } from '../actor-context';
 import { requestContext } from '../../common/request-context';
 import { AuditChainService } from '../../common/audit-chain/audit-chain.service';
 import { buildPayload } from '../../governance-core/payload';
@@ -39,7 +39,7 @@ export interface AuditEntry {
   callerAgentId?: string;
   delegationContext?: string;
   businessIntent?: string;
-  source?: string;
+  source?: AuditSource;
   promptTokens?: number;
   completionTokens?: number;
   durationMs?: number;

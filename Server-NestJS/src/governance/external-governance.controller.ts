@@ -4,6 +4,7 @@ import { Controller, Post, Get, Body, UseGuards } from '@nestjs/common';
 import { Public } from '../auth/guards/public.decorator';
 import { GovernanceApiGuard } from './governance-api.guard';
 import { AuditService } from '../governance-shared/services/audit.service';
+import { AUDIT_SOURCE, AUDIT_SOURCES, type AuditSource } from '../governance-shared/actor-context';
 import { GovernancePolicyService } from '../governance-shared/services/governance-policy.service';
 import { AiToolEffectsService } from '../governance-shared/services/ai-tool-effects.service';
 import { SidecarRegistryService } from './sidecar-registry.service';
@@ -16,6 +17,11 @@ import { SidecarRegistryService } from './sidecar-registry.service';
  * 认证：GOVERNANCE_API_KEY（x-api-key / Bearer），服务端到服务端，不经用户 JWT。
  * 副作用/轨迹上报（D2-3 后续）与跨服务确认/撤销（D2-4）按此端点模式扩展。
  */
+function sourceFromReport(raw: unknown): AuditSource {
+  const claimed = raw == null ? null : String(raw);
+  return claimed && AUDIT_SOURCES.has(claimed) ? (claimed as AuditSource) : AUDIT_SOURCE.EXTERNAL;
+}
+
 @Controller({ path: 'external', version: '1' })
 @UseGuards(GovernanceApiGuard)
 export class ExternalGovernanceController {
@@ -41,7 +47,13 @@ export class ExternalGovernanceController {
       model: dto.model as string | undefined,
       provider: dto.provider as string | undefined,
       agentId: dto.agentId as string | undefined,
-      source: (dto.source as string | undefined) ?? 'external',
+      // Boundary check: the reporter may name a channel, but only one of the closed set. An
+      // unrecognised value is recorded as `external` — the row's provenance — rather than trusting
+      // an arbitrary string that the export would then read when it decides the initiated-by cell.
+      //
+      // 边界校验：上报方可以声明频道，但只能是闭集里的值。认不出的值记作 `external`（这行来自外报），
+      // 而不是把一个任意字符串落库 —— 导出正靠这个字段决定发起人格。
+      source: sourceFromReport(dto.source),
       promptTokens: dto.promptTokens != null ? Number(dto.promptTokens) : undefined,
       completionTokens: dto.completionTokens != null ? Number(dto.completionTokens) : undefined,
       durationMs: dto.durationMs != null ? Number(dto.durationMs) : undefined,

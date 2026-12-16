@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { AuditAnswersService } from './audit-answers.service';
-import { AUTOMATION_SOURCE } from './audit-export-vocabulary';
+import { AUDIT_SOURCE } from '../actor-context';
 import type { AiAuditLogWithUser } from './audit-query.service';
 import { UserRole } from '../../common/entities/user.entity';
 import { scanForInternalNames } from '../../../test/answer-vocabulary-scan';
@@ -187,7 +187,7 @@ describe('AuditAnswersService', () => {
         username: 'alice',
         userId: '7',
         conversationId: 'conv-41',
-        source: AUTOMATION_SOURCE,
+        source: AUDIT_SOURCE.AUTOMATION,
       },
       {
         id: 42,
@@ -299,7 +299,7 @@ describe('AuditAnswersService', () => {
         isError: true,
         tool: 'create_event',
         username: 'alice',
-        source: AUTOMATION_SOURCE,
+        source: AUDIT_SOURCE.AUTOMATION,
         detail: 'create_event → timeout (offline window closed with no decision)',
       },
       {

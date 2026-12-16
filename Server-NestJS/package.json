@@ -44,6 +44,7 @@
     "language:guard": "node scripts/check-protocol-language.mjs",
     "check:evidence-canonical": "node scripts/check-evidence-canonical.mjs",
     "check:semantic-single-source": "node scripts/check-semantic-single-source.mjs",
+    "check:audit-sources": "node scripts/check-audit-sources.mjs",
     "verify:evidence": "node scripts/verify-evidence.mjs",
     "anchor:evidence": "ts-node scripts/build-evidence-anchor.ts",
     "anchor:chain": "ts-node scripts/build-chain-anchor.ts",

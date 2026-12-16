@@ -25,6 +25,7 @@
  */
 
 import { TOOL_METADATA } from './tool-metadata';
+import { AUDIT_SOURCE, AUDIT_SOURCES } from '../actor-context';
 import type { ExplanationState } from './audit-explanation-state';
 import type {
   TargetStatusBasis,
@@ -447,8 +448,9 @@ export function productAuthorizationLabel(facts: AuthorizationFacts): string {
 const HUMAN_ONLY_ACTIONS = new Set(['audit_review', 'claim_release', 'claim_settle', 'login']);
 
 /**
- * The `source` value a background task writes when **it**, not a person, produced the row. The
- * writer imports this token, so the two sides cannot drift apart on the spelling.
+ * Channels that mean «a scheduled/background writer produced this row; nobody typed it». The token
+ * itself lives in the closed set (`AUDIT_SOURCE.AUTOMATION`, `actor-context.ts`), so the writer and
+ * the reader cannot drift apart on the spelling.
  *
  * <p>Why a channel and not the actor id: the audit row's `userId` is what the reader's row scope is
  * built on (`audit-reader-scope.ts`). A sweep that wrote a `system:` id would drop its row out of
@@ -456,17 +458,14 @@ const HUMAN_ONLY_ACTIONS = new Set(['audit_review', 'claim_release', 'claim_sett
  * confirmation. Keeping `userId` theirs while the channel says «automation» is how the row stays
  * visible to them **and** stops claiming they did it.
  *
- * 后台任务（而不是某个人）产出该行时写下的 `source` 取值。写入方 import 这个令牌，故两侧不会在拼写上
- * 漂开。
+ * 表示「这一行由后台写入、没有人在那儿敲字」的频道。令牌本身在闭集里（`AUDIT_SOURCE.AUTOMATION`，
+ * `actor-context.ts`），故写入方与读方不会在拼写上漂开。
  *
  * <p>为什么用频道而不是主体 id：审计行的 `userId` 正是读者行范围的依据（`audit-reader-scope.ts`）。
  * 清扫若写 `system:` 的 id，就会把自己的行挪出操作人本人的范围 —— 那个人再也找不到自己那条确认到期的
  * 记录。让 `userId` 仍属于他、由频道说明「自动化」，行既留在他看得见的地方，**又**不再声称是他做的。
  */
-export const AUTOMATION_SOURCE = 'automation';
-
-/** Channels that mean «a scheduled/background writer produced this row; nobody typed it». */
-const AUTOMATION_SOURCES = new Set([AUTOMATION_SOURCE]);
+const AUTOMATION_SOURCES = new Set<string>([AUDIT_SOURCE.AUTOMATION]);
 
 /**
  * The Initiated-by cell: the person, plus whether the action ran through the assistant or was their
@@ -497,6 +496,13 @@ export function productInitiatorLabel(row: {
   // 先于姓名判断：自动行仍可带操作人的姓名快照与 id —— 清扫保留两者，正是为了让行留在这个人的读取
   // 范围里。两者都不使这个人成为发起人；是频道说明了行是谁写的，故这一格说的是**动作**，绝不点名。
   if (row.source && AUTOMATION_SOURCES.has(row.source)) return 'Automated';
+  // Fail closed on a channel this export does not recognise: a typo at a call site must not fall
+  // through to the name branch and re-print a person for an automated act. Losing a name is the
+  // cheaper error.
+  //
+  // 认不出的频道一律失败关闭：调用点拼错不能落回姓名分支、为自动动作重印一个人。少一个名字，
+  // 比错记一个人便宜。
+  if (row.source && !AUDIT_SOURCES.has(row.source)) return 'Not recorded';
   const name = row.username?.trim();
   if (!name) {
     return row.userId?.startsWith('system:') ? 'Automated' : 'Not recorded';

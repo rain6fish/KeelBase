@@ -18,7 +18,7 @@ import { AuditEvidenceService } from '../governance-shared/services/audit-eviden
 import { OperationAuditService } from '../operation-audit/operation-audit.service';
 import { AuditService } from '../governance-shared/services/audit.service';
 import { WriteClaimDecisionService } from '../governance-shared/services/write-claim-decision.service';
-import { AUTOMATION_SOURCE } from '../governance-shared/services/audit-export-vocabulary';
+import { AUDIT_SOURCE } from '../governance-shared/actor-context';
 import { AiToolEffectsService } from '../governance-shared/services/ai-tool-effects.service';
 import { MaintenanceTasksService } from './maintenance-tasks.service';
 
@@ -236,7 +236,7 @@ describe('MaintenanceTasksService', () => {
         agentId?: string;
       };
       expect(logged.userId).toBe('7');
-      expect(logged.source).toBe(AUTOMATION_SOURCE);
+      expect(logged.source).toBe(AUDIT_SOURCE.AUTOMATION);
       expect(logged.agentId).toBeUndefined();
     });
 
