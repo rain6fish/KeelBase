@@ -94,7 +94,23 @@ export interface AuditInterpretation {
    * 解释所关于的那条审计行。线上带的是整行，而视图只读它的**链位** —— 也正是这两列**在这里**才拿得到
    * （表格持有的那种列表行不带它们）。
    */
-  row: { id: number; hash?: string | null; prevHash?: string | null }
+  row: {
+    id: number
+    hash?: string | null
+    prevHash?: string | null
+    /**
+     * R-16: the roles this row can name. `triggerUserId` equals `userId` on every path we have today,
+     * so the view shows it only when it differs; `approverUserId` appears on R4 rows; `executorKind`
+     * is `person` / `agent` / `service` / `scheduler`.
+     *
+     * R-16：这一行能点名的角色。`triggerUserId` 在今天每条路径上都等于 `userId`，故视图只在两者不同时
+     * 显示；`approverUserId` 出现在 R4 行上；`executorKind` 取 person / agent / service / scheduler。
+     */
+    userId?: string
+    triggerUserId?: string | null
+    approverUserId?: string | null
+    executorKind?: string | null
+  }
   summary: {
     sentence: string
     key: string | null

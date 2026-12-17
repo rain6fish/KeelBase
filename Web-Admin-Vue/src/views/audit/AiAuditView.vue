@@ -220,6 +220,23 @@
           </div>
         </el-timeline-item>
 
+        <!-- R-16: the roles this row names, as a step of their own — they are facts about the row,
+             not about the identity chain, so they must not depend on it being resolvable. -->
+        <!-- R-16：这一行点名的角色，单列一步 —— 它们是关于这行的事实，不是关于身份链的，
+             故不得依赖身份链能否解析出来。 -->
+        <el-timeline-item
+          v-if="roleTriggerLabel || roleApproverLabel || roleExecutorLabel"
+          type="info"
+          :hollow="true"
+        >
+          <div class="text-caption font-weight-medium mb-1">{{ t('rolesTitle') }}</div>
+          <div class="d-flex align-center ga-1 flex-wrap">
+            <el-tag v-if="roleTriggerLabel" size="small" effect="plain">{{ t('roleTrigger') }}: {{ roleTriggerLabel }}</el-tag>
+            <el-tag v-if="roleApproverLabel" size="small" type="success" effect="plain">{{ t('roleApprover') }}: {{ roleApproverLabel }}</el-tag>
+            <el-tag v-if="roleExecutorLabel" size="small" effect="plain">{{ t('roleExecutor') }}: {{ roleExecutorLabel }}</el-tag>
+          </div>
+        </el-timeline-item>
+
         <el-timeline-item
           v-if="identityChain?.authorization.denied || identityChain?.authorization.allowed"
           type="warning"
@@ -749,6 +766,32 @@ function toggleExpand(id: number) {
 
 /** §internal.16 A-4 审计解释器：展开行的业务摘要 + 证据统计 */
 const interpretation = ref<AuditInterpretation | null>(null)
+
+/**
+ * R-16: the roles written on the row. The trigger is shown only when it differs from the record
+ * owner; the executor kind is a written value, mapped to a label — never inferred from the channel.
+ *
+ * R-16：行上写下的角色。触发者只在不同于记录归属时显示；执行方种类是写下的值，映射成标签 ——
+ * 绝不从频道推断。
+ */
+const EXECUTOR_I18N: Record<string, string> = {
+  person: 'executorPerson',
+  agent: 'executorAgent',
+  service: 'executorService',
+  scheduler: 'executorScheduler',
+}
+const roleTriggerLabel = computed(() => {
+  const row = interpretation.value?.row
+  if (!row?.triggerUserId || row.triggerUserId === row.userId) return null
+  return row.triggerUserId
+})
+const roleApproverLabel = computed(() => interpretation.value?.row?.approverUserId ?? null)
+const roleExecutorLabel = computed(() => {
+  const kind = interpretation.value?.row?.executorKind
+  if (!kind) return null
+  const key = EXECUTOR_I18N[kind]
+  return key ? t(key) : null
+})
 /** §internal.16 A-5 跨系统身份链：展开行的 Human→Agent→Tool→Action + 授权依据 */
 const identityChain = ref<IdentityChain | null>(null)
 

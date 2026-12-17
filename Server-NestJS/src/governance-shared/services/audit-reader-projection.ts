@@ -92,6 +92,14 @@ export const AUDIT_READER_ENTITY_FIELDS = [
   'callerAgentId',
   'businessIntent',
   'source',
+  // R-16: the three roles an execution row can name. They belong to the entity, not to the wire row —
+  // the list's key set is bound to the contract schema (`ai-audit-log-row` v9), so surfacing them
+  // there would be a wire-contract change. The explanation embeds the entity, so it can carry them.
+  // R-16：执行行可以点名的三个角色。它们属于**实体**、不属于线上行 —— 列表键集与契约 schema（v9）绑定，
+  // 在那里透出就是 wire 契约变更。解释端点内嵌的是实体，故能带着它们。
+  'triggerUserId',
+  'approverUserId',
+  'executorKind',
   'outcome',
   'tool',
   'model',

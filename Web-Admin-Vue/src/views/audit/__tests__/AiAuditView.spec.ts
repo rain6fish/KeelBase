@@ -320,6 +320,55 @@ describe('AiAuditView', () => {
     wrapper.unmount()
   })
 
+  /**
+   * R-16: the roles the row names are a step of their own — visible even when the identity chain
+   * cannot be resolved — and the trigger stays hidden while it equals the record owner.
+   *
+   * R-16：行上点名的角色自成一节 —— 身份链解析不出来时也在 —— 触发者等于记录归属时隐藏。
+   */
+  it('R-16: the explanation shows the row roles without needing the identity chain', async () => {
+    logsMock.mockResolvedValue([
+      { id: 1, action: 'tool_call', actionKey: 'ai.toolCall', createdAt: '2026-08-20', isError: false },
+    ])
+    statsMock.mockResolvedValue({ totalTokens: 0, byDay: [] })
+    interpretationMock.mockResolvedValue({
+      row: {
+        id: 1,
+        userId: '1',
+        triggerUserId: '1',
+        approverUserId: 'approver-9',
+        executorKind: 'service',
+      },
+      summary: {
+        sentence: '业务摘要',
+        key: null,
+        businessEvent: null,
+        stats: { businessEvents: [], evidence: [], confirmations: { approved: 0, declined: 0 }, blocked: 0, errors: 0 },
+      },
+      conversation: [],
+      state: 'executed',
+      effect: null,
+      operationAudit: [],
+      approval: null,
+    })
+    identityChainMock.mockResolvedValue(null)
+
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.find('.app-table-stub button').trigger('click')
+    await flushPromises()
+
+    // The suite mounts in Chinese (the default locale), so the labels are the zh ones.
+    // 测试按中文默认语言挂载，故断言中文标签。
+    expect(wrapper.text()).toContain('角色与归属')
+    expect(wrapper.text()).toContain('approver-9')
+    expect(wrapper.text()).toContain('服务回调')
+    // The trigger equals the owner here, so that tag must not appear.
+    // 这里触发者等于归属，故那个标签不应出现。
+    expect(wrapper.text()).not.toContain('发起人:')
+    wrapper.unmount()
+  });
+
   // §7.3: `compensating` is a request, not a restored business record, and the two windows are
   // different uncertainties. Neither may be printed as its raw enum.
   it('AW-4/§7.3: revoke state and window are named, never printed as raw enum values', async () => {
