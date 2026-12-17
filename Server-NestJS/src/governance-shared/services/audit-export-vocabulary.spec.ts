@@ -331,6 +331,36 @@ describe('audit export vocabulary', () => {
   });
 
   /**
+   * R-16 slice 2a: a recorded trigger wins over the channel; only a row without one (NULL) keeps the
+   * pre-slice source reading. A trigger that is not the row's owner has no name to print here.
+   *
+   * R-16 分段 2a：记下的触发者优先于频道；只有没有触发者（NULL）的行才保留分段前的 source 读法。
+   * 触发者不是行归属时，本导出没有名字可印。
+   */
+  it('initiator: a recorded trigger wins, and NULL keeps the old reading', () => {
+    expect(
+      productInitiatorLabel({
+        username: 'alice',
+        userId: '7',
+        triggerUserId: '7',
+        action: 'tool_call',
+        source: 'automation',
+      }),
+    ).toBe('alice (through the AI assistant)');
+    expect(
+      productInitiatorLabel({ username: 'alice', userId: '7', triggerUserId: '7', action: 'audit_review' }),
+    ).toBe('alice (directly)');
+    expect(
+      productInitiatorLabel({ username: 'alice', userId: '7', triggerUserId: '9', action: 'tool_call' }),
+    ).toBe('Not recorded');
+    // NULL trigger: the channel still answers, exactly as it did before slice 2a.
+    // NULL 触发者：频道仍作答，与分段 2a 之前完全一致。
+    expect(
+      productInitiatorLabel({ username: 'alice', userId: '7', action: 'tool_call', source: 'automation' }),
+    ).toBe('Automated');
+  });
+
+  /**
    * R-8: the hourly sweep's expiry row is written under the operator's id and name — that is what
    * keeps it inside their own read scope (asserted on the read side in
    * `test/audit-reader-scope.e2e-spec.ts`). The person did nothing, though: the channel column says

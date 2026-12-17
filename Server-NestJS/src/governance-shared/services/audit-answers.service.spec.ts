@@ -712,6 +712,48 @@ describe('AuditAnswersService', () => {
     expect(eight.rows[0].slice(6)).toEqual(['approver-zhao', 'Service callback']);
     expect(scanForInternalNames(eight.rows.flat())).toEqual([]);
   });
+
+  /**
+   * R-16 slice 2a: the fixed Initiated-by cell reads the recorded trigger when there is one; a row
+   * written before the split (NULL trigger) keeps the channel reading it had before.
+   *
+   * R-16 分段 2a：固定的发起人格在有触发者时读触发者；拆字段之前写的行（NULL）保持原来的频道读法。
+   */
+  it('R-16 slice 2a: the initiator reads the trigger, and old NULL rows keep the channel reading', async () => {
+    const { service } = build(
+      [
+        {
+          id: 51,
+          userId: '1',
+          username: 'operator-li',
+          action: 'tool_call',
+          source: 'automation',
+          outcome: 'executed',
+        },
+        {
+          id: 52,
+          userId: '7',
+          username: 'alice',
+          action: 'tool_call',
+          source: 'automation',
+          outcome: 'executed',
+        },
+      ],
+      {
+        roleRows: [
+          { id: 51, triggerUserId: '1', approverUserId: null, executorKind: 'scheduler' },
+          // Row 52 predates the split: no trigger columns, so the channel still answers.
+          // 行 52 早于拆字段：没有 trigger 列，故仍由频道作答。
+        ],
+      },
+    );
+
+    const matrix = await service.export({ limit: 500 }, undefined, reader);
+    expect(matrix.rows.map((cells) => cells[5])).toEqual([
+      'operator-li (through the AI assistant)',
+      'Automated',
+    ]);
+  });
 });
 
 /** A row shaped like the one the list query hands back. */
