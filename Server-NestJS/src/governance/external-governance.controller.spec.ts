@@ -63,7 +63,7 @@ describe('ExternalGovernanceController（D2-3 业务接入 / B2 sidecar 注册�
         model: 'deepseek',
         provider: 'deepseek',
         agentId: 'agent-1',
-        source: 'biz',
+        source: 'web',
         promptTokens: '120',
         completionTokens: 30,
         durationMs: '250',
@@ -81,7 +81,7 @@ describe('ExternalGovernanceController（D2-3 业务接入 / B2 sidecar 注册�
         model: 'deepseek',
         provider: 'deepseek',
         agentId: 'agent-1',
-        source: 'biz',
+        source: 'web',
         promptTokens: 120,
         completionTokens: 30,
         durationMs: 250,
@@ -90,6 +90,15 @@ describe('ExternalGovernanceController（D2-3 业务接入 / B2 sidecar 注册�
         authorization: 'allowed',
       });
       expect(out).toEqual({ ok: true });
+    });
+
+    it('未知频道归 external：边界只接受闭集里的值', async () => {
+      await controller.reportAudit({ source: 'biz' });
+      expect(audit.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source: 'external',
+        }),
+      );
     });
 
     it('空 dto 缺省值：userId=0 / action=chat / source=external / isError=false', async () => {
