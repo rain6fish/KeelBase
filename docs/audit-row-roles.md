@@ -56,6 +56,22 @@ records the facts; changing the cell is the next slice. Old rows stay `NULL` (no
 R4 裁决行与执行行写批准人；执行方由 `executorKindFor` 算一次（`person` / `agent` / `service` /
 `scheduler`）。**导出还不读它们** —— 这一段先把事实记下来，改那一格是下一段。旧行保持 `NULL`（不回填）。
 
+## 3.6 Slice 2 — the export can carry the roles (2026-12-17)
+
+`GET /audit/answers` takes `includeRoles=1`: the download gains two columns, **Approver** and
+**Executor**, and every other download keeps its six. The approver is a name resolved from their own
+decision-row snapshot; the executor is the kind written at the write side (`Person` / `AI assistant` /
+`Service callback` / `Automated`), and an unknown kind says «Not recorded». The role columns are read
+**straight from the table**, not through the list projection, whose key set is bound to the contract
+schema (`ai-audit-log-row` v9, `additionalProperties: false`) — surfacing them there would be a wire
+contract change.
+
+**分段二：导出可带角色（2026-12-17）**。`GET /audit/answers` 接受 `includeRoles=1`：下载多出两列
+**Approver** 与 **Executor**，其余下载仍是六列。批准人是从他自己裁决行快照解析出的姓名；执行方是写入侧
+写下的种类（`Person` / `AI assistant` / `Service callback` / `Automated`），认不出即「Not recorded」。
+角色列**直接读表**，不走列表投影 —— 投影键集与契约 schema 绑定（v9，`additionalProperties: false`），
+在那里透出就是 wire 契约变更。
+
 ## 4. What R-16 changes here
 
 Each row above will be split from "whatever `userId` happens to mean" into four explicit fields,

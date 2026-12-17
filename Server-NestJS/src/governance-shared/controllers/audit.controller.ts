@@ -149,6 +149,11 @@ export class AuditController {
   @ApiQuery({ name: 'since', required: false, description: '起始时间（ISO 8601）' })
   @ApiQuery({ name: 'until', required: false, description: '结束时间（ISO 8601）' })
   @ApiQuery({ name: 'limit', required: false, description: '最多导出的记录数（默认 500，上限 1000）' })
+  @ApiQuery({
+    name: 'includeRoles',
+    required: false,
+    description: '追加两列角色（Approver / Executor）；默认六列',
+  })
   async getAnswers(@Query() query: AuditAnswersQueryDto, @CurrentUser() user: JwtPayload) {
     const ids = await this._objectRowIds(query.objectType, query.objectId);
     return this.answers.export(
@@ -158,6 +163,7 @@ export class AuditController {
         since: query.since ? new Date(query.since) : undefined,
         until: query.until ? new Date(query.until) : undefined,
         limit: query.limit,
+        includeRoles: query.includeRoles ?? false,
       },
       ids,
       { userId: user.sub, role: user.role },

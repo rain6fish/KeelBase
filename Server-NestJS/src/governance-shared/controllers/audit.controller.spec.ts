@@ -162,8 +162,33 @@ describe('AuditController', () => {
       auditor as any,
     );
     expect(answers.export).toHaveBeenCalledWith(
-      { objectType: 'crm_customer', objectId: 9005, since: undefined, until: undefined, limit: 500 },
+      {
+        objectType: 'crm_customer',
+        objectId: 9005,
+        since: undefined,
+        until: undefined,
+        limit: 500,
+        includeRoles: false,
+      },
       [1],
+      { userId: 1, role: UserRole.AUDITOR },
+    );
+  });
+
+
+  /**
+   * R-16: the role columns are opt-in; the controller forwards the flag unchanged and nothing else
+   * about the six answers moves when it is absent.
+   *
+   * R-16：角色列可选带上；控制器原样转发这个开关，开关缺席时六问其余部分不动。
+   */
+  it('R-16：includeRoles 原样转发，默认 false', async () => {
+    answers.export.mockResolvedValue({ headers: [], rows: [], match: { found: false } });
+    objectIndex.auditRowIdsFor.mockResolvedValue(undefined);
+    await controller.getAnswers({ limit: 500, includeRoles: true } as any, auditor as any);
+    expect(answers.export).toHaveBeenCalledWith(
+      expect.objectContaining({ includeRoles: true }),
+      undefined,
       { userId: 1, role: UserRole.AUDITOR },
     );
   });

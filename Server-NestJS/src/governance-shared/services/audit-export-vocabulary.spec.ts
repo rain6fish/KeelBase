@@ -2,6 +2,8 @@
 
 import {
   ANSWER_HEADERS,
+  ANSWER_ROLE_HEADERS,
+  productExecutorLabel,
   objectTypeOptions,
   productActionLabel,
   productAuthorizationLabel,
@@ -432,5 +434,33 @@ describe('audit export vocabulary', () => {
     expect(options).toContainEqual({ value: 'crm_customer', label: 'Customer' });
     // Every picker label is a product word, not a token.
     expect(scanForInternalNames(options.map((o) => o.label))).toEqual([]);
+  });
+
+  /**
+   * R-16: the optional role columns. Their words are product words — a kind like `scheduler` must
+   * never reach a cell, and an unknown kind says «Not recorded» rather than guessing.
+   *
+   * R-16：可选的角色列。用语是产品词 —— `scheduler` 这样的种类绝不能出现在格子里；认不出的种类说
+   * 「Not recorded」，不猜。
+   */
+  it('R-16: executor words are product words; an unknown kind is «Not recorded»', () => {
+    expect(ANSWER_ROLE_HEADERS).toEqual(['Approver', 'Executor']);
+    expect(['person', 'agent', 'service', 'scheduler'].map((k) => productExecutorLabel(k))).toEqual([
+      'Person',
+      'AI assistant',
+      'Service callback',
+      'Automated',
+    ]);
+    expect(productExecutorLabel(null)).toBe('Not recorded');
+    expect(productExecutorLabel(undefined)).toBe('Not recorded');
+    expect(productExecutorLabel('mystery')).toBe('Not recorded');
+    expect(
+      scanForInternalNames([
+        ...ANSWER_ROLE_HEADERS,
+        ...['person', 'agent', 'service', 'scheduler', null, 'mystery'].map((k) =>
+          productExecutorLabel(k),
+        ),
+      ]),
+    ).toEqual([]);
   });
 });

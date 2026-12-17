@@ -25,7 +25,19 @@ describe('AuditAnswersService', () => {
     approverRows?: Array<Record<string, unknown>>;
   }) {
     const getLogs = jest.fn();
-    const logsRepo = { find: jest.fn().mockResolvedValue(evidence?.approverRows ?? []) };
+    // Two different reads hit the same repository: the approver-name lookup (no `approverUserId`
+    // in its select) and R-16's role-column read (which selects exactly that). Branch on the select
+    // so each test says which rows it means, instead of one list serving both by accident.
+    // 同一个仓储承载两种读：批准人姓名查询（select 里没有 `approverUserId`）与 R-16 的角色列读
+    // （专门 select 它）。按 select 分派，测试各自说明自己指的是哪一批行。
+    const logsRepo = {
+      find: jest.fn().mockImplementation(async (opts?: { select?: Record<string, unknown> }) => {
+        const sel = opts?.select ?? {};
+        return sel.approverUserId !== undefined || sel.executorKind !== undefined
+          ? (evidence?.roleRows ?? [])
+          : (evidence?.approverRows ?? []);
+      }),
+    };
     const service = new AuditAnswersService(
       { getLogs } as never,
       { find: jest.fn().mockResolvedValue(evidence?.claims ?? []) } as never,
@@ -657,6 +669,48 @@ describe('AuditAnswersService', () => {
     expect(matrix.rows).toHaveLength(2);
     expect(matrix.match).toMatchObject({ count: 2, truncated: true });
     expect(matrix.match.statement).toContain('Showing the first 2');
+  });
+
+  /**
+   * R-16: the two role columns are opt-in. The default download stays six cells — the product's
+   * fixed question set — and asks for the roles only when the caller does.
+   *
+   * R-16：两列角色是可选带上的。默认下载仍是六格 —— 产品固定的问题集 —— 只有调用方索取时才带。
+   */
+  it('R-16: includeRoles appends Approver and Executor; the default stays six cells', async () => {
+    const { service } = build(
+      [
+        {
+          id: 41,
+          userId: '1',
+          username: 'operator-li',
+          conversationId: 'conv-9',
+          action: 'tool_call',
+          tool: 'create_event',
+          outcome: 'executed',
+        },
+      ],
+      {
+        roleRows: [{ id: 41, approverUserId: '9', executorKind: 'service' }],
+        approverRows: [
+          {
+            id: 42,
+            conversationId: 'conv-9',
+            userId: '9',
+            username: 'approver-zhao',
+            action: 'tool_confirmation',
+          },
+        ],
+      },
+    );
+    const six = await service.export({ limit: 500 }, undefined, reader);
+    expect(six.headers).toHaveLength(6);
+    expect(six.rows[0]).toHaveLength(6);
+    const eight = await service.export({ limit: 500, includeRoles: true }, undefined, reader);
+    expect(eight.headers).toHaveLength(8);
+    expect(eight.headers.slice(6)).toEqual(['Approver', 'Executor']);
+    expect(eight.rows[0].slice(6)).toEqual(['approver-zhao', 'Service callback']);
+    expect(scanForInternalNames(eight.rows.flat())).toEqual([]);
   });
 });
 

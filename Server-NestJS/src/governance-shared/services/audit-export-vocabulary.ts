@@ -517,6 +517,36 @@ export function productInitiatorLabel(row: {
  *
  * 六个列头，按纪要顺序：时间 / 动作 / 结果 / 对象 / 授权 / 发起人。
  */
+/**
+ * R-16: the two role columns an export may opt into (`includeRoles=1`). They are **not** part of the
+ * six answers: the six are the product's fixed question set, and a caller who needs the roles asks
+ * for them explicitly rather than changing what every existing download contains.
+ *
+ * R-16：导出可选带上两列角色（`includeRoles=1`）。它们**不属于**六问 —— 六问是产品固定的问题集，
+ * 需要角色的调用方显式索取，而不是悄悄改变每一份已有下载的内容。
+ */
+export const ANSWER_ROLE_HEADERS: readonly string[] = ['Approver', 'Executor'];
+
+/** What carried the row out, as a product word. Unknown stays «Not recorded», never a guess. */
+const EXECUTOR_LABELS: Record<string, string> = {
+  person: 'Person',
+  agent: 'AI assistant',
+  service: 'Service callback',
+  scheduler: 'Automated',
+};
+
+/**
+ * R-16: the executor column. `kind` is written once at the write side (`executorKindFor`); readers
+ * never derive it from the channel. An unknown or absent kind is «Not recorded» — the same stance as
+ * every other cell here: a gap is said, not filled.
+ *
+ * R-16：执行方那一列。`kind` 在写入侧算一次（`executorKindFor`），读面绝不从频道推。未知或缺席一律
+ * 「Not recorded」—— 与这里每一格同一立场：缺口就说缺口，不填。
+ */
+export function productExecutorLabel(kind?: string | null): string {
+  return (kind && EXECUTOR_LABELS[kind]) ?? 'Not recorded';
+}
+
 export const ANSWER_HEADERS: readonly string[] = [
   // The clock is named: the console renders local time, and an export that silently means UTC is a
   // way to disagree with the screen while both look right.

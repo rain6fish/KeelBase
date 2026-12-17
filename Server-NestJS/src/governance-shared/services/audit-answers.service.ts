@@ -17,6 +17,8 @@ import {
 import { explainState, releaseRowState, settleRowState } from './audit-explanation-state';
 import {
   ANSWER_HEADERS,
+  ANSWER_ROLE_HEADERS,
+  productExecutorLabel,
   productActionLabel,
   productAuthorizationLabel,
   productConfirmationResultLabel,
@@ -33,6 +35,13 @@ export interface AnswerExportOptions {
   since?: Date;
   until?: Date;
   limit?: number;
+  /**
+   * R-16: append the two role columns (Approver, Executor) to every row. Off by default — the six
+   * answers are the product's fixed set; the roles are for a caller who asks for them.
+   *
+   * R-16：给每一行追加两列角色（批准人、执行方）。默认关 —— 六问是产品固定集合；角色是给开口要的人。
+   */
+  includeRoles?: boolean;
 }
 
 /**
@@ -126,16 +135,34 @@ export class AuditAnswersService {
     const truncated = fetched.length > limit;
     const rows = truncated ? fetched.slice(0, limit) : fetched;
 
+    // R-16: the role columns are read **directly from the table**, not through the list projection:
+    // the projection's key set is bound to the contract schema (`ai-audit-log-row` v9,
+    // `additionalProperties: false`), so surfacing new columns there would be a wire-contract
+    // change. The export needs them only for its own optional columns, so it asks the table.
+    //
+    // R-16：角色列**直接读表**，不走列表投影 —— 投影的键集与契约 schema 绑定（v9，`additionalProperties:
+    // false`），在那里透出新列就是 wire 契约变更。导出只为自己的可选列需要它们，故直接问表。
+    const roles = options.includeRoles ? await this._loadRoleColumns(rows) : new Map();
     const evidence = await this._loadEvidence(rows);
+
     const approverNames = await this._loadApproverNames(
       rows,
       evidence.claims,
       evidence.confirmations,
+      roles,
     );
-    const answers = rows.map((row) => this._answer(row, { ...evidence, approverNames }));
+    const answers = rows.map((row) =>
+      this._answer(
+        row,
+        { ...evidence, approverNames, roles },
+        options.includeRoles === true,
+      ),
+    );
 
     return {
-      headers: [...ANSWER_HEADERS],
+      headers: options.includeRoles
+        ? [...ANSWER_HEADERS, ...ANSWER_ROLE_HEADERS]
+        : [...ANSWER_HEADERS],
       rows: answers,
       match: {
         objectType: options.objectType ?? null,
@@ -206,6 +233,7 @@ export class AuditAnswersService {
     rows: AiAuditLogWithUser[],
     claims: Map<number, AiWriteClaim>,
     confirmations: Map<string, AiConfirmationRequest>,
+    roles?: Map<number, { approverUserId: string | null; executorKind: string | null }>,
   ): Promise<Map<string, string>> {
     const names = new Map<string, string>();
     const wanted = new Set<string>();
@@ -215,6 +243,13 @@ export class AuditAnswersService {
         claim?.authorizationRef != null ? confirmations.get(claim.authorizationRef) : undefined;
       if (confirmation?.approverId && row.conversationId) {
         wanted.add(approverKey(row.conversationId, confirmation.approverId));
+      }
+      // R-16: an execution row names its approver in its own column; resolve that name from the
+      // same decision-row snapshots instead of opening a second lookup path.
+      // R-16：执行行把批准人写在自己的列上；用同一条快照查询解析名字，不开第二条路径。
+      const roleApprover = roles?.get(row.id)?.approverUserId;
+      if (roleApprover && row.conversationId) {
+        wanted.add(approverKey(row.conversationId, roleApprover));
       }
     }
     if (wanted.size === 0 || !this.logsRepo) return names;
@@ -246,7 +281,9 @@ export class AuditAnswersService {
       effects: Map<number, AiToolSideEffect>;
       confirmations: Map<string, AiConfirmationRequest>;
       approverNames: Map<string, string>;
+      roles?: Map<number, { approverUserId: string | null; executorKind: string | null }>;
     },
+    includeRoles: boolean = false,
   ): string[] {
     const claim = evidence.claims.get(row.id);
     const effect = claim?.effectId != null ? evidence.effects.get(claim.effectId) : undefined;
@@ -320,7 +357,47 @@ export class AuditAnswersService {
         // 即使行保留着操作人的姓名与 id，频道也决定了「自动」（R-8）。
         source: row.source,
       }),
+      // R-16: the two role columns, only when asked for. The approver is a name resolved from the
+      // snapshot on their own decision row; the executor is the kind written at the write side.
+      // A missing name or kind says «Not recorded» rather than falling back to a derivation.
+      //
+      // R-16：两列角色，只在被索取时出现。批准人是从他自己裁决行上的快照解析出的姓名；执行方是写入侧
+      // 写下的种类。缺名字或缺种类都说「Not recorded」，不退回任何推导。
+      ...(includeRoles
+        ? [
+            this._approverCell(row, evidence.approverNames, evidence.roles),
+            productExecutorLabel(evidence.roles?.get(row.id)?.executorKind ?? null),
+          ]
+        : []),
     ];
+  }
+
+  private _approverCell(
+    row: AiAuditLogWithUser,
+    approverNames: Map<string, string>,
+    roles?: Map<number, { approverUserId: string | null; executorKind: string | null }>,
+  ): string {
+    const approverUserId = roles?.get(row.id)?.approverUserId ?? null;
+    if (!approverUserId) return 'Not recorded';
+    const key =
+      row.conversationId != null ? approverKey(row.conversationId, approverUserId) : null;
+    return (key ? approverNames.get(key) : undefined) ?? 'Not recorded';
+  }
+
+  /** R-16: the three role columns for this page, one query, keyed by row id. / 本页三列角色，一条查询，按行 id 索引。 */
+  private async _loadRoleColumns(
+    rows: AiAuditLogWithUser[],
+  ): Promise<Map<number, { approverUserId: string | null; executorKind: string | null }>> {
+    const out = new Map<number, { approverUserId: string | null; executorKind: string | null }>();
+    if (!this.logsRepo || rows.length === 0) return out;
+    const found = await this.logsRepo.find({
+      where: { id: In(rows.map((r) => r.id)) },
+      select: { id: true, approverUserId: true, executorKind: true },
+    });
+    for (const r of found) {
+      out.set(r.id, { approverUserId: r.approverUserId ?? null, executorKind: r.executorKind ?? null });
+    }
+    return out;
   }
 
   /**
