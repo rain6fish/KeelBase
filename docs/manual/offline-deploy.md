@@ -93,8 +93,8 @@ What counts as success / 什么叫成功：one user turn returns a reply from th
 
 ```bash
 # --- On the connected staging machine / 在可联网预置机 ---
-docker pull ollama/ollama:0.40.15
-docker run -d --name ollama-stage ollama/ollama:0.40.15
+docker pull ollama/ollama:0.40.15@sha256:0e59999e0e8f9fd4e704bd788a89b7e4cad399367fb1365f8c102ac662288761
+docker run -d --name ollama-stage ollama/ollama:0.40.15@sha256:0e59999e0e8f9fd4e704bd788a89b7e4cad399367fb1365f8c102ac662288761
 docker exec ollama-stage ollama pull qwen2.5:7b
 docker exec ollama-stage ollama pull bge-m3
 docker cp ollama-stage:/root/.ollama/models ./ollama-models
