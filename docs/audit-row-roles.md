@@ -1,0 +1,51 @@
+# The four roles of one audit row — as they stand today
+
+> **Status:** migration baseline for R-16 (2026-12-17). Written **before** the fields are split, so
+> the split has something to diff against.
+> **Companion test:** `Server-NestJS/src/governance-shared/audit-row-roles.spec.ts` pins the
+> export-visible column of this table. When R-16 changes the schema, that spec is expected to change
+> deliberately — a silent change there is the signal that a role moved.
+
+# 一行审计记录的四个角色 —— 现状
+
+> **状态**：R-16 的迁移基线（2026-12-17）。在拆字段**之前**写下，好让拆分有一份可比对的东西。
+> **配套测试**：`Server-NestJS/src/governance-shared/audit-row-roles.spec.ts` 钉住本表的「导出可见」那一列。R-16 改 schema 时，那份 spec 应当被**有意**修改 —— 它悄悄变了，就是某个角色挪了位的信号。
+
+## 1. The table
+
+| Entrance / 入口 | Channel / 频道 | Trigger / 触发者 | Approver / 批准人 | Executor / 执行方 | Owner (read scope) / 归属 |
+|---|---|---|---|---|---|
+| In-chat confirmation (R3) / 对话内确认 | `web` · `web_sse` · `web_ws` | the operator, `userId` | same person (their own confirmation) / 同一个人（本人确认） | `agentId` when a sub-agent ran it / 子代理执行时有 | `userId` |
+| Admin console · headless · MCP · sandbox / 管理台·无头·MCP·沙箱 | `admin` · `headless` · `mcp` · `sandbox` | that identity / 该身份 | same person / 同一个人 | headless: the key name as `agentId` / 无头：key 名进 `agentId` | `userId` |
+| R4 decision row / R4 裁决行 | any / 各入口 | the approver, `userId = approverId` | same (it is the decision) / 同一个人（它就是裁决） | — | `userId` (= approver) |
+| R4 execution row / R4 执行行 | the entrance it arrived through / 来的那个入口 | the operator, `userId = operatorId` | named in `errorMessage` only / 只在 `errorMessage` 注记里点名 | **not recorded** (`agentId` empty) / **不记** | `userId` (= operator) |
+| Sweep expiry row / 清扫到期行 | `automation` | the operator, `userId` (kept for scope) / 操作人（为范围保留） | none — nobody decided / 没有（无人裁决） | none — the scheduler / 无（调度器） | `userId` (= operator) |
+| Governance-callback execution / 治理台回调执行 | `governance-callback` | the operator, `userId` | named in `errorMessage` only / 只在注记里点名 | **not recorded** — deliberately not inferred / **不记**（刻意不推断） | `userId` (= operator) |
+| Release / settle rows / 释放·落定行 | `claim_release` · `claim_settle` | the account that acted / 动手的那个账号 | — | — | `userId` |
+| External report / 外报审计 | `external` | as reported / 上报方给的 `userId` | — | as reported / 上报方给的 `agentId` | `userId` |
+
+## 2. The one assumption the table rests on
+
+**On every path above, the owner and the requester are the same person.** That is not a rule the
+code enforces; it is a fact about today's entrances. The moment an entrance writes a row *about*
+person A that was *triggered by* person B, the assumption breaks and one column starts lying — the
+same failure R-8 fixed for the sweep, one level up.
+
+**上表依赖一条假设：每条路径上「归属」与「触发者」是同一个人。** 这不是代码强制的规则，而是今天这些入口的事实。哪天出现一个入口：写的是**关于 A** 的行、却由 **B** 触发，这条假设就破了，于是有一列开始说谎 —— 与 R-8 修掉的那个错误同型，只是高了一层。
+
+## 3. Where it is pinned today
+
+| What / 钉的是什么 | Where / 在哪 |
+|---|---|
+| Sweep row keeps the operator's `userId` and writes `source: automation` | `Server-NestJS/src/maintenance-tasks/maintenance-tasks.service.spec.ts` |
+| R4 execution row is written for the operator, approver only in the note | `Server-NestJS/src/ai/approvals/r4-approval.service.spec.ts` |
+| Callback declares its channel and never infers an executor | `Server-NestJS/src/ai/governance-bridge/internal-governance-callbacks.spec.ts` |
+| The channel is a closed set; unknown channels fail closed in the export | `Server-NestJS/scripts/check-audit-sources.mjs`, `audit-export-vocabulary.spec.ts` |
+| The per-entrance rendering of this table | `Server-NestJS/src/governance-shared/audit-row-roles.spec.ts` (this baseline) |
+
+## 4. What R-16 changes here
+
+Each row above will be split from "whatever `userId` happens to mean" into four explicit fields,
+**each allowed to read «unknown» instead of being omitted**. This table is the expected diff: every
+cell that currently says «not recorded» or «named in a note» should become a field whose value is
+«unknown» or a name — not stay implied.
