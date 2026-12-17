@@ -361,6 +361,48 @@ describe('audit export vocabulary', () => {
   });
 
   /**
+   * F-159 (jackymenCZ): the record owner and the requester are different people, and the requester is
+   * unknown. `UNKNOWN_ROLE` is a **recorded** unknown (`audit-role.ts`), and the cell must say
+   * «Not recorded» rather than fall through to the name reading — otherwise the owner gets a visitor
+   * badge for someone else's request. Automation keeps its channel reading: the sweep writes
+   * `unknown` + `automation`, and there the channel states the fact.
+   *
+   * F-159（jackymenCZ）：记录归属人与请求人不是同一个人，而请求人未知。`UNKNOWN_ROLE` 是**记录在案**的
+   * 未知（`audit-role.ts`）；这一格必须说「未记录」，绝不落回姓名读法 —— 否则归属人就被挂上了别人的
+   * 访客牌。自动化频道保留频道读法：清扫写的是 `unknown` + `automation`，那里事实由频道陈述。
+   */
+  it('initiator: a recorded unknown never borrows the owner’s name', () => {
+    const borrowed = productInitiatorLabel({
+      username: 'operator-li',
+      userId: '1',
+      triggerUserId: 'unknown',
+      action: 'tool_call',
+      source: AUDIT_SOURCE.GOVERNANCE_CALLBACK,
+    });
+    expect(borrowed).toBe('Not recorded');
+    expect(borrowed).not.toContain('operator-li');
+
+    // The sweep's expiry row carries the same literal, and its channel still says «Automated».
+    // 清扫的到期行带同一个字面量，频道仍说「自动」。
+    expect(
+      productInitiatorLabel({
+        username: 'alex',
+        userId: '7',
+        triggerUserId: 'unknown',
+        action: 'tool_confirmation',
+        source: AUDIT_SOURCE.AUTOMATION,
+      }),
+    ).toBe('Automated');
+
+    // A pre-split row (NULL) keeps the documented historical reading — that is the assumption the
+    // baseline table states, not a claim this cell makes about a new row.
+    // 拆字段之前的行（NULL）保留有据可查的旧读法 —— 那是基线表写明的假设，不是这一格对新行的声称。
+    expect(
+      productInitiatorLabel({ username: 'alice', userId: '7', action: 'tool_call', source: 'web' }),
+    ).toBe('alice (through the AI assistant)');
+  });
+
+  /**
    * R-8: the hourly sweep's expiry row is written under the operator's id and name — that is what
    * keeps it inside their own read scope (asserted on the read side in
    * `test/audit-reader-scope.e2e-spec.ts`). The person did nothing, though: the channel column says

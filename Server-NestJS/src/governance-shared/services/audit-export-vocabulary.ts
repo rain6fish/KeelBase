@@ -26,6 +26,7 @@
 
 import { TOOL_METADATA } from './tool-metadata';
 import { AUDIT_SOURCE, AUDIT_SOURCES } from '../actor-context';
+import { UNKNOWN_ROLE } from '../audit-role';
 import type { ExplanationState } from './audit-explanation-state';
 import type {
   TargetStatusBasis,
@@ -491,13 +492,24 @@ export function productInitiatorLabel(row: {
   triggerUserId?: string | null;
 }): string {
   // R-16 slice 2a: a recorded trigger wins. It names a person only when it is the row's owner —
-  // this export holds one name snapshot (the owner's), so another id has no name to print. The
-  // reserved literal `unknown` is treated as "not recorded" and falls through to the old reading.
+  // this export holds one name snapshot (the owner's), so another id has no name to print.
   //
   // R-16 分段 2a：记下的触发者优先。只有当触发者就是行归属时才能印出名字 —— 本导出只有归属人的姓名
-  // 快照，别的 id 没有名字可印。保留字面量 `unknown` 视为「未记录」，走下面的旧读法。
+  // 快照，别的 id 没有名字可印。
   const trigger = row.triggerUserId?.trim();
-  if (trigger && trigger !== 'unknown') {
+  // A recorded unknown is a fact, not a missing value: someone looked and could not name the
+  // requester. It must not fall through to the channel/name reading — on a human channel that path
+  // prints the record owner, i.e. hands the owner a visitor badge for someone else's request.
+  // Automation keeps its channel reading: the sweep writes `unknown` + `automation`, and «nobody
+  // typed this» is the fact the channel states there.
+  //
+  // 记录在案的「未知」是一条事实，不是一个缺失值：有人看过，只是说不出是谁。它绝不落回频道／姓名读法 ——
+  // 在人类频道上，那条路会印出**记录归属人**，等于给归属人挂上一张别人的访客牌。自动化频道保留其频道
+  // 读法：清扫写的就是 `unknown` + `automation`，那里「没有人在敲字」正是频道陈述的事实。
+  if (trigger === UNKNOWN_ROLE) {
+    return row.source && AUTOMATION_SOURCES.has(row.source) ? 'Automated' : 'Not recorded';
+  }
+  if (trigger) {
     if (trigger.startsWith('system:')) return 'Automated';
     if (row.userId == null || trigger !== row.userId) return 'Not recorded';
     const triggeredName = row.username?.trim();
