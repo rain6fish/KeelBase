@@ -117,6 +117,14 @@ function runStep(label, cwd, script) {
     const out = `${err.stdout ?? ''}${err.stderr ?? ''}`.trim().split('\n').slice(-6).join('\n    ');
     console.log(`✗  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
     console.log(`    ${out}`);
+    // The child's own exit status: a 127/ENOENT here is a missing command, not a failing gate.
+    // 子进程自己的退出码：这里的 127/ENOENT 是命令缺失，不是门禁失败。
+    const exit = [
+      err.status != null ? `exit ${err.status}` : null,
+      err.signal ? `signal ${err.signal}` : null,
+      err.code ? `code ${err.code}` : null,
+    ].filter(Boolean).join(', ');
+    console.log(`    [${exit || 'no exit status'}]`);
     failures.push(label);
   }
 }
