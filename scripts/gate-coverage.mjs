@@ -86,17 +86,20 @@ export const GATE_EXCLUDED = new Set([...RELEASE_ONLY, ...ON_DEMAND]);
  * it is a root script; this list is for the ones that live in another package.
  *
  * `conformance` was measured at ~1 s (2026-11-09) and needs no key, no database and no build: it replays
- * the contract corpus against the implementation. It is the only entry outside the `check:*` family that
- * qualified.
+ * the contract corpus against the implementation. `check:audit-sources` is a static scan of `source:`
+ * literals against the closed `AUDIT_SOURCE` set — no key, no database, no build either; it lives in
+ * `Server-NestJS/package.json`, so it needs this list rather than the root `check:*` family.
  *
  * 不是 `check:*` 脚本、但便宜、确定、除了本检出什么都不需要 —— 于是本门也跑。`spec:check` 因为是根脚本，
  * 归在 `check:*` 那一族里；这份清单放的是**住在别的包里**的那些。
  *
- * `conformance` 实测约 1 秒（2026-11-09），不要 key、不要数据库、不要构建：它拿契约语料回放实现。它是
- * `check:*` 族之外**唯一**够格的一项。
+ * `conformance` 实测约 1 秒（2026-11-09），不要 key、不要数据库、不要构建：它拿契约语料回放实现。
+ * `check:audit-sources` 把源码树里的 `source:` 字面量对一遍闭集 `AUDIT_SOURCE` —— 同样不要 key、
+ * 不要数据库、不要构建；它在 `Server-NestJS/package.json` 里，故需要这份清单而不是根包的 `check:*` 族。
  */
 export const EXTRA_STEPS = [
   { pkg: SERVER_PKG, cwd: SERVER_PKG, npm: 'conformance', label: 'Server-NestJS:conformance' },
+  { pkg: SERVER_PKG, cwd: SERVER_PKG, npm: 'check:audit-sources', label: 'Server-NestJS:check:audit-sources' },
 ];
 
 /**
