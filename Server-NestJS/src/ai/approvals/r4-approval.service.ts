@@ -272,6 +272,10 @@ export class R4ApprovalService {
     await this.auditService.log({
       userId: approverId,
       username: await this._userNameOf(approverId),
+      // R-16: this row is the decision; the approver both triggered and executed it, and the second
+      // person is named in its own column rather than left to a note.
+      // R-16：这行就是裁决本身 —— 批准人既是触发者也是执行者，第二个人写在它自己的列上，而不是留给注记。
+      approverUserId: approverId,
       conversationId: req.conversationId ?? undefined,
       action: 'tool_confirmation',
       // The same per-tool shape `ai.service.ts` writes for an inline decision, so the interpreter,
@@ -384,6 +388,10 @@ export class R4ApprovalService {
     const auditRow = await this.auditService.log({
       userId: req.operatorId,
       username,
+      // R-16: the execution row now says who approved it in a column of its own; the note keeps the
+      // human-readable sentence, but no reader has to parse it to learn the approver.
+      // R-16：执行行把「谁批的」写进自己的列；注记仍保留人话，但读者不必解析它才知道批准人。
+      approverUserId: req.approverId ?? undefined,
       conversationId: req.conversationId,
       action: 'tool_call',
       detail: `${req.toolName}(${JSON.stringify(args)})`,

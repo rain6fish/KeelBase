@@ -12,6 +12,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, QueryRunner, Repository } from 'typeorm';
 import { AiAuditLog } from '../entities/ai-audit-log.entity';
 import { actorContext, type AuditSource } from '../actor-context';
+import { executorKindFor, type ExecutorKind } from '../audit-role';
 import { requestContext } from '../../common/request-context';
 import { AuditChainService } from '../../common/audit-chain/audit-chain.service';
 import { buildPayload } from '../../governance-core/payload';
@@ -40,6 +41,18 @@ export interface AuditEntry {
   delegationContext?: string;
   businessIntent?: string;
   source?: AuditSource;
+  /**
+   * R-16 (F-158): the rest of the four roles, off-chain. `triggerUserId` defaults to `userId` (they
+   * coincide on every path today); `approverUserId` is written where a second person decided;
+   * `executorKind` defaults from `agentId` and the channel via {@link executorKindFor}.
+   *
+   * R-16（F-158）：四个角色里其余三个，链外。`triggerUserId` 默认等于 `userId`（今天每条路径上两者
+   * 相同）；`approverUserId` 在有第二个人裁决的地方写；`executorKind` 由 `agentId` 与频道经
+   * {@link executorKindFor} 取默认。
+   */
+  triggerUserId?: string;
+  approverUserId?: string;
+  executorKind?: ExecutorKind;
   promptTokens?: number;
   completionTokens?: number;
   durationMs?: number;
@@ -184,6 +197,12 @@ export class AuditService {
       delegationContext: entry.delegationContext,
       businessIntent,
       source,
+      // R-16: the other three roles, written rather than inferred. Off-chain, like `outcome`/`tool`:
+      // putting them in the payload would fork the chain.
+      // R-16：其余三个角色，写下来而不是推断出来。链外，与 `outcome`/`tool` 同一立场：入链会把链劈叉。
+      triggerUserId: entry.triggerUserId ?? entry.userId,
+      approverUserId: entry.approverUserId ?? null,
+      executorKind: entry.executorKind ?? executorKindFor({ agentId, source }),
       ip,
       guestId,
       deviceId,

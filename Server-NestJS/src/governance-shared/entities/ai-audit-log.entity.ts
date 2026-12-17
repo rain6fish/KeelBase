@@ -61,6 +61,32 @@ export class AiAuditLog {
   @Column({ length: 32, nullable: true, name: 'source' })
   source?: string;
 
+  /**
+   * R-16 (F-158): the four roles, written instead of inferred. `userId` stays the **record owner**
+   * (it is the read-scope predicate); these three carry the rest:
+   * - `triggerUserId` — who asked for the action (equals `userId` on every path we have today; the
+   *   column exists so a future entrance where they differ does not have to lie about either);
+   * - `approverUserId` — who approved it, on the execution row too (today only the note names them);
+   * - `executorKind` — what carried it out: `person` / `agent` / `service` / `scheduler`.
+   * Unknown is `null`, never a guess. Off-chain columns — **not part of the hash payload**.
+   *
+   * R-16（F-158）：四个角色**写下来**，不靠推断。`userId` 仍是**记录归属**（它是读取范围的谓词），
+   * 其余三件由这三列承载：
+   * - `triggerUserId` —— 谁要求的这次动作（今天每条路径上都等于 `userId`；这一列存在的意义是：
+   *   将来出现两者不同的入口时，不必让任何一列说谎）；
+   * - `approverUserId` —— 谁批准的，**执行行上也写**（今天只有注记里点名）；
+   * - `executorKind` —— 谁执行的：`person` / `agent` / `service` / `scheduler`。
+   * 不知道就是 `null`，绝不猜。链外列 —— **不入 hash payload**。
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true, name: 'trigger_user_id' })
+  triggerUserId?: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true, name: 'approver_user_id' })
+  approverUserId?: string | null;
+
+  @Column({ type: 'varchar', length: 16, nullable: true, name: 'executor_kind' })
+  executorKind?: string | null;
+
   /** AU-2（§22.19 归因层）：客户端来源 IP（真实 IP 由 trust proxy 解析）。链外列——**不入 hash payload**（护栏③） */
   @Column({ length: 45, nullable: true, name: 'ip' })
   ip?: string;

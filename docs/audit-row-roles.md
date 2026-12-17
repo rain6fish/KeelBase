@@ -43,6 +43,19 @@ same failure R-8 fixed for the sweep, one level up.
 | The channel is a closed set; unknown channels fail closed in the export | `Server-NestJS/scripts/check-audit-sources.mjs`, `audit-export-vocabulary.spec.ts` |
 | The per-entrance rendering of this table | `Server-NestJS/src/governance-shared/audit-row-roles.spec.ts` (this baseline) |
 
+## 3.5 Slice 1 — the columns are written (2026-12-17)
+
+Three off-chain columns now exist on `ai_audit_logs` (`trigger_user_id`, `approver_user_id`,
+`executor_kind`) and the writers fill them: the trigger defaults to `userId`, the approver is set on
+the R4 decision and execution rows, and the executor kind is derived once by `executorKindFor`
+(`person` / `agent` / `service` / `scheduler`). **The export does not read them yet** — this slice
+records the facts; changing the cell is the next slice. Old rows stay `NULL` (no backfill).
+
+**分段一：列已写入（2026-12-17）**。`ai_audit_logs` 新增三个链外列
+（`trigger_user_id` / `approver_user_id` / `executor_kind`），写入点已填：触发者默认等于 `userId`；
+R4 裁决行与执行行写批准人；执行方由 `executorKindFor` 算一次（`person` / `agent` / `service` /
+`scheduler`）。**导出还不读它们** —— 这一段先把事实记下来，改那一格是下一段。旧行保持 `NULL`（不回填）。
+
 ## 4. What R-16 changes here
 
 Each row above will be split from "whatever `userId` happens to mean" into four explicit fields,
