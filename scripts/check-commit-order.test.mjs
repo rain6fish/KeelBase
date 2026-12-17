@@ -92,6 +92,15 @@ test('an English-first body passes and exits 0', () =>
     assert.doesNotMatch(r.stdout, /\[order\]|\[interleaved\]|\[co-authored-by\]/)
   }))
 
+// A standalone bracket token is metadata, not a third English paragraph. `3a1c1e43` was reported as
+// order-late-en only because its trailing `[no-semantic-change]` was read as prose.
+test('a bracket metadata line after the Chinese block does not fail', () =>
+  withRepo([`${EN_FIRST}\n\n[no-semantic-change]`], (dir) => {
+    const r = run(['--base', 'HEAD~1'], dir)
+    assert.equal(r.status, 0, r.stdout + r.stderr)
+    assert.doesNotMatch(r.stdout, /\[order\]|\[order-late-en\]/)
+  }))
+
 test('a Chinese-first body fails by default, and --report-only still exits 0', () =>
   withRepo([ZH_FIRST], (dir) => {
     const soft = run(['--base', 'HEAD~1', '--report-only'], dir)

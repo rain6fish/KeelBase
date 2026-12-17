@@ -129,7 +129,11 @@ const isTrailer = (line) =>
 // Git writes a merge's conflict listing as `# Conflicts:` followed by `#<tab>path` lines. It is
 // metadata, and read as prose it makes an otherwise single-language body look bilingual.
 const isMergeMetadata = (line) => /^#(?:\s|$|\t)/.test(line)
-const isMetadata = (line) => isTrailer(line) || isMergeMetadata(line)
+// A standalone bracket token (`[no-semantic-change]`, `[skip ci]`, …) names the kind of change or a
+// CI instruction; it is metadata, not prose in either language. A whole line wrapped in one bracket
+// pair is the shape; the inside may carry spaces (`skip ci`) but not another bracket.
+const isBracketMetadata = (line) => /^\s*\[[^[\]]+\]\s*$/.test(line)
+const isMetadata = (line) => isTrailer(line) || isMergeMetadata(line) || isBracketMetadata(line)
 
 // A line with an odd number of backticks carries a code span that started above it: the visible text is
 // part of the code and part of the prose, so the line's language is not decidable on its own. Counting
@@ -396,6 +400,22 @@ function selfTest() {
   const cherryPick = SAMPLE(subject, '中文段落，独立成块。', '(cherry picked from commit 2f597933a56818d5)')
   expect('a cherry-pick trailer is not an English paragraph',
     !rules(cherryPick).includes('order') && !rules(cherryPick).includes('order-late-en'))
+
+  // A standalone bracket token is metadata, not a third English paragraph. `3a1c1e43` had EN then ZH
+  // already; the trailing `[no-semantic-change]` alone was read as a late EN block.
+  const bracketTrailer = SAMPLE(subject, 'English prose, one paragraph.', '中文段落，独立成块。',
+    '[no-semantic-change]')
+  expect('a bracket metadata line is not an English paragraph',
+    rules(bracketTrailer).length === 0)
+  expect('a bracket metadata line does not hide a Chinese-first body',
+    rules(SAMPLE(subject, '中文段落，独立成块。', 'English prose, one paragraph.', '[no-semantic-change]'))
+      .includes('order'))
+  expect('a non-bracket English tail is still order-late-en',
+    rules(SAMPLE(subject, 'English prose, one paragraph.', '中文段落，独立成块。',
+      'Another English paragraph.')).includes('order-late-en'))
+  expect('several bracket metadata lines are all metadata',
+    rules(SAMPLE(subject, 'English prose, one paragraph.', '中文段落，独立成块。',
+      '[no-semantic-change]', '[skip ci]', '[keep]')).length === 0)
 
   // An English paragraph that cites one Chinese label stays an English paragraph. Read as Chinese it
   // turned `4f4cba558a`, a Chinese-first body, into a mere single-language warning.
