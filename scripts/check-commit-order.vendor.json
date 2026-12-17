@@ -1,7 +1,6 @@
 {
   "sourceRepo": "rain6fish/KeelBase-Vue-Pro",
   "sourcePath": "scripts/check-commit-order.mjs",
-  "sourceCommit": "0861e60c675b0e0c4c02d6daf036df31f4ababe6",
-  "sha256": "6e2a153d5d24a7a9a7faab5c31af0c328b33fe194eb03a32e2e1e7f5b71b50cd",
-  "note": "local change 2026-12-17: a standalone bracket metadata line ([no-semantic-change], [skip ci], …) is not prose; re-vendor the source copy in KeelBase-Vue-Pro before the next pin move"
+  "sourceCommit": "ff81888ceb032b673242583b0893264e0e762dd8",
+  "sha256": "6e2a153d5d24a7a9a7faab5c31af0c328b33fe194eb03a32e2e1e7f5b71b50cd"
 }
