@@ -197,6 +197,11 @@ describe('MaintenanceTasksService', () => {
         action: 'tool_confirmation',
         outcome: 'timeout',
         tool: 'create_event',
+        // R-16: the sweep records both unknowns as the literal, and names itself as the executor.
+        // R-16：清扫把两个未知都记成字面量，并把自己写成执行方。
+        triggerUserId: 'unknown',
+        approverUserId: 'unknown',
+        executorAgentId: 'system:sweep',
         toolArgs: '{"title":"x"}',
         authorization: '{"allowed":true,"tool":"create_event"}',
       });

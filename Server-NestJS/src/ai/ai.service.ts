@@ -20,6 +20,7 @@ import { PAGE_ROUTES, NAV_KEYWORDS } from './tools/navigate-page.tool';
 import { AuthorizationExplainerService, buildAllowSnapshot } from './authorization-explainer.service';
 import { ConversationService } from './conversation/conversation.service';
 import { AuditService } from '../governance-shared/services/audit.service';
+import { UNKNOWN_ROLE } from '../governance-shared/audit-role';
 import { captureDecisionEvidence } from './audit/decision-evidence';
 import { buildToolCallAudit, confirmationOutcome } from './audit/tool-call-audit';
 // ACT-3：免确认作用域键要按**规范化**参数算（与副作用幂等键同一口径，防同一逻辑调用两种写法算出两个键）
@@ -1235,6 +1236,11 @@ export class AiService {
               userId,
               conversationId,
               action: 'tool_confirmation',
+              // R-16: the person who confirmed also approved this held action; no executor identity is
+              // recorded here, so it stays `unknown` rather than being guessed from the channel.
+              // R-16：确认这次扣留动作的人也就是批准人；这里没有执行方身份，故记 `unknown`，不从频道猜。
+              approverUserId: userId,
+              executorAgentId: UNKNOWN_ROLE,
               detail: `run(${token}) ${aggregable.length} items → ${outcome}`,
               // C-3：run 级裁决**覆盖多个工具** ⇒ 不写 tool（那一列答的是「本行属于哪一个工具」）
               outcome: confirmationOutcome(outcome),
@@ -1415,6 +1421,10 @@ export class AiService {
                 userId,
                 conversationId,
                 action: 'tool_confirmation',
+                // R-16: an inline decision is approved by the same person; the executor is not known.
+                // R-16：内联裁决由同一人批准；执行方未知。
+                approverUserId: userId,
+                executorAgentId: UNKNOWN_ROLE,
                 detail: `${tc.name}(${JSON.stringify(parsed)}) → ${outcome}${trustTool ? ' (trusted)' : ''}`,
                 outcome: confirmationOutcome(outcome),
                 tool: tc.name,

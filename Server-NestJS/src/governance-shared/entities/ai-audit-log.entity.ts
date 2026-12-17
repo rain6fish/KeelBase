@@ -87,6 +87,20 @@ export class AiAuditLog {
   @Column({ type: 'varchar', length: 16, nullable: true, name: 'executor_kind' })
   executorKind?: string | null;
 
+  /**
+   * R-16 (F-158) slice 2b: the executor's **identity** (agent id, headless key name, `system:sweep`)
+   * and the row's owner as a column of its own. `NULL` = a row written before the split; the literal
+   * `unknown` = a post-split row whose role is not known. Off-chain — not part of the hash payload.
+   *
+   * R-16（F-158）2b：执行方的**身份**（agent id、headless key 名、`system:sweep`）与行归属各自成列。
+   * `NULL` = 拆字段之前写的行；字面量 `unknown` = 拆字段后、角色未知的行。链外 —— 不入 hash payload。
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true, name: 'executor_agent_id' })
+  executorAgentId?: string | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true, name: 'owner_user_id' })
+  ownerUserId?: string | null;
+
   /** AU-2（§22.19 归因层）：客户端来源 IP（真实 IP 由 trust proxy 解析）。链外列——**不入 hash payload**（护栏③） */
   @Column({ length: 45, nullable: true, name: 'ip' })
   ip?: string;

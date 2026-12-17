@@ -488,7 +488,26 @@ export function productInitiatorLabel(row: {
   action: string;
   agentId?: string | null;
   source?: string | null;
+  triggerUserId?: string | null;
 }): string {
+  // R-16 slice 2a: a recorded trigger wins. It names a person only when it is the row's owner —
+  // this export holds one name snapshot (the owner's), so another id has no name to print. The
+  // reserved literal `unknown` is treated as "not recorded" and falls through to the old reading.
+  //
+  // R-16 分段 2a：记下的触发者优先。只有当触发者就是行归属时才能印出名字 —— 本导出只有归属人的姓名
+  // 快照，别的 id 没有名字可印。保留字面量 `unknown` 视为「未记录」，走下面的旧读法。
+  const trigger = row.triggerUserId?.trim();
+  if (trigger && trigger !== 'unknown') {
+    if (trigger.startsWith('system:')) return 'Automated';
+    if (row.userId == null || trigger !== row.userId) return 'Not recorded';
+    const triggeredName = row.username?.trim();
+    if (!triggeredName) return 'Not recorded';
+    if (row.agentId) return `${triggeredName} (through the AI assistant, delegated)`;
+    if (HUMAN_ONLY_ACTIONS.has(row.action)) return `${triggeredName} (directly)`;
+    return `${triggeredName} (through the AI assistant)`;
+  }
+  // Fallback — the pre-slice reading, unchanged for rows whose trigger column is NULL.
+  // 回落 —— 分段前的读法，trigger 列为 NULL 的行行为不变。
   // Checked before the name: an automated row may still carry the operator's name snapshot and id —
   // the sweep keeps both so the row stays inside that person's read scope. Neither makes the person
   // the initiator; the channel does say who wrote it, so the cell names the act and never them.

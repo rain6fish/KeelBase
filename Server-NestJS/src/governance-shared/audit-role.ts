@@ -39,6 +39,18 @@ export const EXECUTOR_KIND = {
 
 export type ExecutorKind = (typeof EXECUTOR_KIND)[keyof typeof EXECUTOR_KIND];
 
+/**
+ * R-16 (F-158): the reserved literal a writer stores when it ran after the split and the role is
+ * genuinely not known. It is **not** `NULL`: `NULL` stays the mark of a row written before the split
+ * (never backfilled), while this literal is a recorded fact — someone looked and could not name the
+ * role. Real identifiers equal to `unknown` are refused by the writers.
+ *
+ * R-16（F-158）：拆字段之后写入、而角色确实不知道时，写点存下的保留字面量。它**不是** `NULL`：
+ * `NULL` 仍是拆字段之前那些行的标记（永不回填），而这个字面量是一条**已记录的事实**——有人看过，
+ * 只是说不出是谁。真实标识若等于 `unknown`，写点一律拒收。
+ */
+export const UNKNOWN_ROLE = 'unknown';
+
 export interface ExecutorKindInput {
   agentId?: string | null;
   source?: AuditSource | string | null;

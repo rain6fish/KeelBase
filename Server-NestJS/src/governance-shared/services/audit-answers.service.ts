@@ -142,7 +142,12 @@ export class AuditAnswersService {
     //
     // R-16：角色列**直接读表**，不走列表投影 —— 投影的键集与契约 schema 绑定（v9，`additionalProperties:
     // false`），在那里透出新列就是 wire 契约变更。导出只为自己的可选列需要它们，故直接问表。
-    const roles = options.includeRoles ? await this._loadRoleColumns(rows) : new Map();
+    // R-16 slice 2a: the trigger column is also needed by the fixed Initiated-by cell, so the role
+    // read happens for every export; `includeRoles` only decides whether the two extra cells appear.
+    // Old rows keep NULL here, and the label falls back to the source derivation it used before.
+    // R-16 分段 2a：固定的发起人格也要 trigger 列，故每次导出都读角色；`includeRoles` 只决定是否多出两列。
+    // 旧行在这里仍是 NULL，标签回落到此前使用的 source 推导。
+    const roles = await this._loadRoleColumns(rows);
     const evidence = await this._loadEvidence(rows);
 
     const approverNames = await this._loadApproverNames(
@@ -353,8 +358,9 @@ export class AuditAnswersService {
         userId: row.userId,
         action: row.action,
         agentId: row.agentId,
-        // The channel decides «automated» even when the row keeps the operator's name and id (R-8).
-        // 即使行保留着操作人的姓名与 id，频道也决定了「自动」（R-8）。
+        // R-16 slice 2a: the recorded trigger wins; an old row (NULL) keeps the source derivation.
+        // R-16 分段 2a：记下的触发者优先；旧行（NULL）沿用 source 推导。
+        triggerUserId: evidence.roles?.get(row.id)?.triggerUserId ?? null,
         source: row.source,
       }),
       // R-16: the two role columns, only when asked for. The approver is a name resolved from the
@@ -387,15 +393,27 @@ export class AuditAnswersService {
   /** R-16: the three role columns for this page, one query, keyed by row id. / 本页三列角色，一条查询，按行 id 索引。 */
   private async _loadRoleColumns(
     rows: AiAuditLogWithUser[],
-  ): Promise<Map<number, { approverUserId: string | null; executorKind: string | null }>> {
-    const out = new Map<number, { approverUserId: string | null; executorKind: string | null }>();
+  ): Promise<
+    Map<
+      number,
+      { triggerUserId: string | null; approverUserId: string | null; executorKind: string | null }
+    >
+  > {
+    const out = new Map<
+      number,
+      { triggerUserId: string | null; approverUserId: string | null; executorKind: string | null }
+    >();
     if (!this.logsRepo || rows.length === 0) return out;
     const found = await this.logsRepo.find({
       where: { id: In(rows.map((r) => r.id)) },
-      select: { id: true, approverUserId: true, executorKind: true },
+      select: { id: true, triggerUserId: true, approverUserId: true, executorKind: true },
     });
     for (const r of found) {
-      out.set(r.id, { approverUserId: r.approverUserId ?? null, executorKind: r.executorKind ?? null });
+      out.set(r.id, {
+        triggerUserId: r.triggerUserId ?? null,
+        approverUserId: r.approverUserId ?? null,
+        executorKind: r.executorKind ?? null,
+      });
     }
     return out;
   }

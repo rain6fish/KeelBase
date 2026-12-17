@@ -12,7 +12,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, QueryRunner, Repository } from 'typeorm';
 import { AiAuditLog } from '../entities/ai-audit-log.entity';
 import { actorContext, type AuditSource } from '../actor-context';
-import { executorKindFor, type ExecutorKind } from '../audit-role';
+import { executorKindFor, UNKNOWN_ROLE, type ExecutorKind } from '../audit-role';
 import { requestContext } from '../../common/request-context';
 import { AuditChainService } from '../../common/audit-chain/audit-chain.service';
 import { buildPayload } from '../../governance-core/payload';
@@ -42,17 +42,20 @@ export interface AuditEntry {
   businessIntent?: string;
   source?: AuditSource;
   /**
-   * R-16 (F-158): the rest of the four roles, off-chain. `triggerUserId` defaults to `userId` (they
-   * coincide on every path today); `approverUserId` is written where a second person decided;
+   * R-16 (F-158): the four roles, off-chain. `ownerUserId` and `triggerUserId` default to `userId`
+   * (they coincide on every path today); `approverUserId` defaults to the reserved literal `unknown`
+   * when no second person decided; `executorAgentId` defaults to `agentId`, else `unknown`;
    * `executorKind` defaults from `agentId` and the channel via {@link executorKindFor}.
    *
-   * R-16（F-158）：四个角色里其余三个，链外。`triggerUserId` 默认等于 `userId`（今天每条路径上两者
-   * 相同）；`approverUserId` 在有第二个人裁决的地方写；`executorKind` 由 `agentId` 与频道经
-   * {@link executorKindFor} 取默认。
+   * R-16（F-158）：四个角色，链外。`ownerUserId` 与 `triggerUserId` 默认等于 `userId`（今天每条路径上
+   * 三者相同）；`approverUserId` 在没有第二个人裁决时默认保留字面量 `unknown`；`executorAgentId`
+   * 默认取 `agentId`、否则 `unknown`；`executorKind` 由 `agentId` 与频道经 {@link executorKindFor} 取默认。
    */
   triggerUserId?: string;
   approverUserId?: string;
   executorKind?: ExecutorKind;
+  executorAgentId?: string;
+  ownerUserId?: string;
   promptTokens?: number;
   completionTokens?: number;
   durationMs?: number;
@@ -201,8 +204,10 @@ export class AuditService {
       // putting them in the payload would fork the chain.
       // R-16：其余三个角色，写下来而不是推断出来。链外，与 `outcome`/`tool` 同一立场：入链会把链劈叉。
       triggerUserId: entry.triggerUserId ?? entry.userId,
-      approverUserId: entry.approverUserId ?? null,
+      approverUserId: entry.approverUserId ?? UNKNOWN_ROLE,
       executorKind: entry.executorKind ?? executorKindFor({ agentId, source }),
+      executorAgentId: entry.executorAgentId ?? agentId ?? UNKNOWN_ROLE,
+      ownerUserId: entry.ownerUserId ?? entry.userId,
       ip,
       guestId,
       deviceId,
