@@ -72,6 +72,23 @@ contract change.
 角色列**直接读表**，不走列表投影 —— 投影键集与契约 schema 绑定（v9，`additionalProperties: false`），
 在那里透出就是 wire 契约变更。
 
+## 3.7 Slice 3 — the evidence package attests the roles (2026-12-17)
+
+`GET /audit/action-report/export` now emits `keelbase-audit-evidence/9`: the `/8` shape plus a
+**required, signed** `rowRoles` section — one entry per row in `chain`, carrying that row's recorded
+`triggerUserId` / `approverUserId` / `executorKind` exactly as stored. `null` means «this row records
+no such role» (every row written before the columns existed), never «no such role»; nothing is
+backfilled from `userId`. The columns stay outside `buildPayload`, so no chain hash moves — what the
+signature attests is the copy. An auditor no longer has to read an execution row's approver out of an
+`errorMessage` note, or re-derive the executor kind from `source` + `agentId`.
+
+**分段三：证据包为角色背书（2026-12-17）**。`GET /audit/action-report/export` 现在产出
+`keelbase-audit-evidence/9`：`/8` 形状再加一个**必填、入签**的 `rowRoles` 段 —— `chain` 中每行一条，
+原样携带该行记录的 `triggerUserId` / `approverUserId` / `executorKind`。`null` 表示「本行没有记录该
+角色」（列存在之前写下的每一行），绝不是「没有这个角色」；不从 `userId` 回填。三列仍在
+`buildPayload` 之外，故没有任何链 hash 移动 —— 签名背书的是这份拷贝。审计者不必再从一句
+`errorMessage` 注记里读执行行的批准人，也不必由 `source` + `agentId` 重推执行方。
+
 ## 4. What R-16 changes here
 
 Each row above will be split from "whatever `userId` happens to mean" into four explicit fields,

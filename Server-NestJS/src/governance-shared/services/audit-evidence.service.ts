@@ -188,13 +188,14 @@ export interface ActionReportExport {
   /** 生成的工具（AUDIT_HMAC_KEY 或 ENCRYPTION_KEY，非空时） */
   generator: string;
   /**
-   * A2: the evidence-package format version (`keelbase-audit-evidence/8` — the A-6 compliance
-   * section, the signed `releaseReadings` section, and since `/8` each release entry's frozen
-   * `warrant` / `applicability` / `resolvedAt`; `/1`–`/5` are historical).
+   * A2: the evidence-package format version (`keelbase-audit-evidence/9` — the A-6 compliance
+   * section, the signed `releaseReadings` section, each release entry's frozen `warrant` /
+   * `applicability` / `resolvedAt` since `/8`, and a signed `rowRoles` section since `/9`; `/1`–`/8`
+   * are historical).
    *
-   * A2：证据包格式版本（`keelbase-audit-evidence/8` —— A-6 的 compliance 段 + 入签的
-   * `releaseReadings` 段，且自 `/8` 起每个释放条目另带冻结的 `warrant` / `applicability` /
-   * `resolvedAt`；`/1`–`/5` 为历史版本）。
+   * A2：证据包格式版本（`keelbase-audit-evidence/9` —— A-6 的 compliance 段 + 入签的
+   * `releaseReadings` 段，自 `/8` 起每个释放条目另带冻结的 `warrant` / `applicability` /
+   * `resolvedAt`，自 `/9` 起另带入签的 `rowRoles` 段；`/1`–`/8` 为历史版本）。
    */
   format: string;
   /** ActionReport 全量（含 hashChain verify） */
@@ -256,6 +257,32 @@ export interface ActionReportExport {
     applicability: ReadingApplicability | null;
     /** R-15: when the frozen destination was resolved (ISO 8601). / 冻结目的地的解析时刻。 */
     resolvedAt: string | null;
+  }>;
+  /**
+   * R-16, signed since `/9`: the roles each row in `chain` records about itself — one entry per row,
+   * copied from the off-chain columns (`trigger_user_id`, `approver_user_id`, `executor_kind`) exactly
+   * as stored, never re-derived. `null` means «this deployment recorded no such role on this row»
+   * (every row written before the columns existed), never «no such role». Order follows the chain
+   * (oldest first), so an entry joins back by `auditRowId`.
+   *
+   * <p>The columns stay outside `buildPayload`, so no chain hash moves; what is attested here is this
+   * copy, the way `releaseReadings` is. A consumer that validates as `/8` rejects a `/9` package, so
+   * the format number carries the shape change.
+   *
+   * R-16，自 `/9` 起入签：`chain` 中每行关于自己记录的角色 —— 每行一条，原样拷贝链外列
+   * （`trigger_user_id`、`approver_user_id`、`executor_kind`），绝不重新推导。`null` 表示「本部署在这一行
+   * 没有记录该角色」（列存在之前写下的每一行），绝不是「没有这个角色」。顺序随链（最老在前），条目可按
+   * `auditRowId` 连回链行。
+   *
+   * <p>三列仍在 `buildPayload` 之外，故没有任何链 hash 移动；这里被背书的是这份拷贝，与
+   * `releaseReadings` 一样。按 `/8` 校验的消费者会拒掉 `/9` 包，故形状变更由格式号承载。
+   */
+  rowRoles: Array<{
+    auditRowId: number;
+    triggerUserId: string | null;
+    approverUserId: string | null;
+    /** `null` = the row predates the column. / `null` = 该行早于这一列。 */
+    executorKind: 'person' | 'agent' | 'service' | 'scheduler' | null;
   }>;
   /** 证据包签名（§3 / §11）：{hmac=HMAC-SHA256 应用内快验, sm2=非对称第三方独立验签}；未配任何密钥时为 null */
   signature: EvidenceSignature | null;
@@ -819,6 +846,17 @@ export class AuditEvidenceService {
           resolvedAt: parsed?.resolvedAt ?? null,
         };
       });
+    // R-16 signed since `/9`: the roles each chain row records about itself, copied from the off-chain
+    // columns as stored. `null` is «not recorded on this row» — never backfilled from `userId` here,
+    // because the copy has to say what the row says, not what today's entrances happen to imply.
+    // R-16 自 `/9` 起入签：每条链行关于自己记录的角色，按存储原样拷贝自链外列。`null` 是「本行未记录」
+    // —— 这里绝不拿 `userId` 回填：拷贝要说这一行说了什么，而不是今天的入口恰好意味着什么。
+    const rowRoles: ActionReportExport['rowRoles'] = rows.map((r) => ({
+      auditRowId: r.id,
+      triggerUserId: r.triggerUserId ?? null,
+      approverUserId: r.approverUserId ?? null,
+      executorKind: (r.executorKind ?? null) as ActionReportExport['rowRoles'][number]['executorKind'],
+    }));
     const canonical = JSON.stringify({
       summary: report.summary,
       hashChain: report.hashChain,
@@ -831,22 +869,27 @@ export class AuditEvidenceService {
       // 自 `/5` 起入签：本段在 canonical 里，故种类被改动会破签。来源列仍是链外的，但这份拷贝现在
       // 与 `compliance` 一样被证据包签名背书。
       releaseReadings,
+      // Signed since `/9` for the same reason: the roles are copies of off-chain columns, and a
+      // flipped role must break the signature rather than rest on bytes nobody signed.
+      // 自 `/9` 起入签，理由相同：角色是链外列的拷贝，翻转它必须破签，而不是立在没有签过的字节上。
+      rowRoles,
       exportedAt,
     });
     const signature = this._buildSignature(canonical, signingKey);
     return {
       exportedAt,
       generator: 'keelbase-audit-export',
-      // `/8` = the `/5` shape whose release entries also carry the frozen `warrant` /
-      // `applicability` / `resolvedAt` (R-15). The format namespace is shared with the evidence
-      // root, where `/7` is taken by the revoke-state root; `/1`–`/5` keep their historical bytes.
-      // `/8` = `/5` 形状，释放条目另带冻结的 `warrant` / `applicability` / `resolvedAt`（R-15）。
-      // 格式号与证据根共用，`/7` 已给带撤销态的证据根；`/1`–`/5` 保持其历史字节。
-      format: 'keelbase-audit-evidence/8',
+      // `/9` = the `/8` shape plus the signed `rowRoles` section (R-16). The format namespace is
+      // shared with the evidence root, where `/7` is taken by the revoke-state root; `/1`–`/8` keep
+      // their historical bytes.
+      // `/9` = `/8` 形状 + 入签的 `rowRoles` 段（R-16）。格式号与证据根共用，`/7` 已给带撤销态的证据根；
+      // `/1`–`/8` 保持其历史字节。
+      format: 'keelbase-audit-evidence/9',
       report,
       compliance,
       chain,
       releaseReadings,
+      rowRoles,
       signature,
     };
   }

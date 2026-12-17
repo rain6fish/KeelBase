@@ -5,8 +5,8 @@
  * A2 审计证据包离线机器验证（证据分层 L1 离线复核）：审计机构/第三方不装 KeelBase 即可独立验证证据包。
  *
  * 输入：
- *   - keelbase-audit-evidence/1、/2、/5：GET /audit/action-report/export 导出（单链全量，report+compliance+chain；
- *     /5 另加**入签**的 releaseReadings 段）。
+ *   - keelbase-audit-evidence/1、/2、/5、/8、/9：GET /audit/action-report/export 导出（单链全量，report+compliance+chain；
+ *     /5 另加**入签**的 releaseReadings 段，/8 在释放条目内加冻结的 R-15 陈述，/9 另加**入签**的 rowRoles 段）。
  *   - keelbase-audit-evidence/3、/4、/6（① 证据根 AUDIT-ID）：GET /ai/governance/evidence-root/:resultType/:resultId 导出——
  *     单条业务动作跨链证据根（chains.aiAudit + chains.operationAudit 子链行 + side-effect 锚 + root 根锚；
  *     /4 加入签 coverage，/6 再加入签 targetStatusReadings）。
@@ -305,14 +305,17 @@ console.log('═══ A2 审计证据包离线验证（不依赖 KeelBase）═
 console.log(`证据包：${fileArg}`);
 
 /**
- * The format namespace is **shared**: `/1` `/2` `/5` are packages, `/3` `/4` `/6` are evidence
- * roots. `/5` is the next package version (not `/3` — that number is the evidence root's) and `/6`
- * the next evidence-root version. `/6` adds a required `targetStatusReadings` section to the signed
- * canonical; `/3` and `/4` keep their historical bytes.
+ * The format namespace is **shared**: `/1` `/2` `/5` `/8` `/9` are packages, `/3` `/4` `/6` `/7` are
+ * evidence roots. `/5` is the next package version (not `/3` — that number is the evidence root's) and
+ * `/6` the next evidence-root version. `/6` adds a required `targetStatusReadings` section to the signed
+ * canonical, `/7` adds a signed `revokeState`, `/8` the frozen R-15 statements inside each release
+ * entry, and `/9` a signed `rowRoles` section (one entry per chain row); `/3`–`/8` keep their
+ * historical bytes.
  *
- * 格式号是**共用**的：`/1` `/2` `/5` `/8` 是证据包，`/3` `/4` `/6` `/7` 是证据根。`/5` 是下一个包版本
+ * 格式号是**共用**的：`/1` `/2` `/5` `/8` `/9` 是证据包，`/3` `/4` `/6` `/7` 是证据根。`/5` 是下一个包版本
  * （不是 `/3` —— 那个号属于证据根），`/6` 是下一个证据根版本，`/7` 证据根另带入签的 `revokeState`，
- * `/8` 证据包在释放条目上另带入签的 R-15 陈述。`/3`–`/6` 保持其历史字节不变。
+ * `/8` 证据包在释放条目上另带入签的 R-15 陈述，`/9` 证据包另带入签的 `rowRoles` 段（每条链行一条）。
+ * `/3`–`/8` 保持其历史字节不变。
  */
 const isV7 = ev.format === 'keelbase-audit-evidence/7';
 /** `/7` is the `/6` shape plus the signed `revokeState`, so it carries `targetStatusReadings` too. */
@@ -333,6 +336,7 @@ if (
     'keelbase-audit-evidence/6',
     'keelbase-audit-evidence/7',
     'keelbase-audit-evidence/8',
+    'keelbase-audit-evidence/9',
   ].includes(ev.format)
 ) {
   ok('格式版本', ev.format);
@@ -392,6 +396,34 @@ if (isV7) {
     if (typeof r.observedAt !== 'string' || r.observedAt.length === 0 || Number.isNaN(Date.parse(r.observedAt))) {
       bad('revokeState.observedAt 为 ISO 时间串', String(r.observedAt));
     }
+  }
+}
+
+// `/9` exists to carry the row roles: one entry per chain row, copying the recorded role columns
+// (`triggerUserId` / `approverUserId` / `executorKind`) as stored. A package that lost the section
+// must fail here instead of letting the absence read as «no roles recorded».
+//
+// `/9` 的存在理由就是携带行角色：每条链行一条，原样拷贝记录的角色列（`triggerUserId` / `approverUserId` /
+// `executorKind`）。少了这一段必须在**这里**失败，而不是让缺席被读成「没有记录角色」。
+if (ev.format === 'keelbase-audit-evidence/9') {
+  if (!Array.isArray(ev.rowRoles)) {
+    bad('rowRoles 段（/9 必填）', '缺失或不是数组');
+  } else {
+    ok(
+      'rowRoles 段（/9 必填）',
+      `${ev.rowRoles.length} 条 · chain ${Array.isArray(ev.chain) ? ev.chain.length : '?'} 行`,
+    );
+    const kinds = new Set(['person', 'agent', 'service', 'scheduler']);
+    const badEntry = ev.rowRoles.find(
+      (r) =>
+        !r ||
+        typeof r !== 'object' ||
+        typeof r.auditRowId !== 'number' ||
+        (r.executorKind !== null && !kinds.has(r.executorKind)),
+    );
+    badEntry
+      ? bad('rowRoles 条目结构（auditRowId + executorKind 闭集）', JSON.stringify(badEntry).slice(0, 80))
+      : ok('rowRoles 条目结构（auditRowId + executorKind 闭集）');
   }
 }
 
@@ -583,7 +615,9 @@ if (signatureProved && (ev.format === 'keelbase-audit-evidence/6' || isV7)) {
   console.log(`  ${describeEvents(triple)}`);
 } else if (
   signatureProved &&
-  (ev.format === 'keelbase-audit-evidence/5' || ev.format === 'keelbase-audit-evidence/8') &&
+  (ev.format === 'keelbase-audit-evidence/5' ||
+    ev.format === 'keelbase-audit-evidence/8' ||
+    ev.format === 'keelbase-audit-evidence/9') &&
   Array.isArray(ev.releaseReadings)
 ) {
   const entries = ev.releaseReadings

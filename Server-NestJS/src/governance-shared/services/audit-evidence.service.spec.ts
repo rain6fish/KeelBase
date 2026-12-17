@@ -911,7 +911,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           { id: 2, userId: '42', conversationId: null, action: 'chat', detail: 'hello', model: null, provider: null, promptTokens: null, completionTokens: null, durationMs: null, isError: false, errorMessage: null, authorization: null, prevHash: 'a'.repeat(64), hash: 'b'.repeat(64) },
         ]));
         const out = await service.getActionReportExport({});
-        expect(out.format).toBe('keelbase-audit-evidence/8');
+        expect(out.format).toBe('keelbase-audit-evidence/9');
         expect(out.generator).toBe('keelbase-audit-export');
         expect(out.compliance).toEqual([]); // mock report 无 samples → 空合规段
         expect(out.chain).toHaveLength(2);
@@ -921,16 +921,80 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
         // payload 与写入侧一致（feedback/businessEvent 恒 null，供离线重算）
         expect(out.chain[0].payload).toMatchObject({ userId: '42', action: 'tool_call', completionTokens: 5, feedback: null, businessEvent: null, evidence: null });
         expect(out.signature?.hmac).toMatch(/^[0-9a-f]{64}$/);
-        // The `/8` branch names every top-level key the export emits, `releaseReadings` included:
-        // exact equality is now the contract check (no off-chain exception).
-        // ② 绑定：证据包(/8)键集 == evidence-package v8 契约的 /8 分支
-        // `/8` 分支逐一点名导出会发出的顶层键，含 `releaseReadings`：现在是精确相等（不再有链外例外）。
+        // The `/9` branch names every top-level key the export emits, `releaseReadings` and
+        // `rowRoles` included: exact equality is now the contract check (no off-chain exception).
+        // ② 绑定：证据包(/9)键集 == evidence-package v9 契约的 /9 分支
+        // `/9` 分支逐一点名导出会发出的顶层键，含 `releaseReadings` 与 `rowRoles`：精确相等。
         const pkgSchema = JSON.parse(
-          readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v8/evidence-package.schema.json'), 'utf8'),
+          readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v9/evidence-package.schema.json'), 'utf8'),
         ) as { oneOf: Array<{ properties: Record<string, unknown> & { format?: { const: string } } }> };
-        const branch = pkgSchema.oneOf.find((b) => b.properties.format?.const === 'keelbase-audit-evidence/8');
+        const branch = pkgSchema.oneOf.find((b) => b.properties.format?.const === 'keelbase-audit-evidence/9');
         expect(branch).toBeDefined();
         expect(Object.keys(out).sort()).toEqual(Object.keys(branch!.properties).sort());
+      } finally {
+        if (prevKey === undefined) delete process.env.AUDIT_HMAC_KEY;
+        else process.env.AUDIT_HMAC_KEY = prevKey;
+      }
+    });
+
+    it('R-16：/9 入签每行的角色（原样拷贝链外列；未记录为 null）', async () => {
+      (service as any).getActionReport = jest.fn().mockResolvedValue({
+        summary: { executed: 1 },
+        hashChain: { valid: true, checked: 2, brokenIndex: null },
+        effectDiffs: [],
+        samples: [],
+      });
+      const prevKey = process.env.AUDIT_HMAC_KEY;
+      const KEY = 'ef'.repeat(32);
+      process.env.AUDIT_HMAC_KEY = KEY;
+      try {
+        logRepo.find.mockResolvedValue(rows([
+          {
+            id: 1, userId: '42', conversationId: null, action: 'tool_call', detail: 'create_todo({})',
+            triggerUserId: '42', approverUserId: '7', executorKind: 'agent',
+            prevHash: null, hash: 'a'.repeat(64),
+          },
+          {
+            // Pre-column row: the copy says «not recorded», not a value inferred from `userId`.
+            // 列存在之前的行：拷贝说「未记录」，而不是由 `userId` 推断出来的值。
+            id: 2, userId: '42', conversationId: null, action: 'chat', detail: 'hi',
+            prevHash: 'a'.repeat(64), hash: 'b'.repeat(64),
+          },
+        ]));
+        const out = await service.getActionReportExport({});
+
+        expect(out.format).toBe('keelbase-audit-evidence/9');
+        expect(out.rowRoles).toEqual([
+          { auditRowId: 1, triggerUserId: '42', approverUserId: '7', executorKind: 'agent' },
+          { auditRowId: 2, triggerUserId: null, approverUserId: null, executorKind: null },
+        ]);
+
+        // The section is inside the canonical: recomputing with it matches, flipping a role does not.
+        // 本段在 canonical 里：带上它复现与签名一致，翻转角色即破签。
+        const canonical = JSON.stringify({
+          summary: out.report.summary,
+          hashChain: out.report.hashChain,
+          effectDiffs: out.report.effectDiffs,
+          compliance: out.compliance,
+          chain: out.chain,
+          releaseReadings: out.releaseReadings,
+          rowRoles: out.rowRoles,
+          exportedAt: out.exportedAt,
+        });
+        expect(out.signature?.hmac).toBe(createHmac('sha256', KEY).update(canonical).digest('hex'));
+        const flippedRoles = JSON.parse(JSON.stringify(out.rowRoles));
+        flippedRoles[0].executorKind = 'person';
+        const flipped = JSON.stringify({
+          summary: out.report.summary,
+          hashChain: out.report.hashChain,
+          effectDiffs: out.report.effectDiffs,
+          compliance: out.compliance,
+          chain: out.chain,
+          releaseReadings: out.releaseReadings,
+          rowRoles: flippedRoles,
+          exportedAt: out.exportedAt,
+        });
+        expect(out.signature?.hmac).not.toBe(createHmac('sha256', KEY).update(flipped).digest('hex'));
       } finally {
         if (prevKey === undefined) delete process.env.AUDIT_HMAC_KEY;
         else process.env.AUDIT_HMAC_KEY = prevKey;
@@ -1055,6 +1119,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           compliance: out.compliance,
           chain: out.chain,
           releaseReadings: out.releaseReadings,
+          rowRoles: out.rowRoles,
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).toBe(createHmac('sha256', KEY).update(canonical).digest('hex'));
@@ -1069,6 +1134,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           compliance: out.compliance,
           chain: out.chain,
           releaseReadings: flippedEntries,
+          rowRoles: out.rowRoles,
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).not.toBe(createHmac('sha256', KEY).update(flipped).digest('hex'));
@@ -1078,6 +1144,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           effectDiffs: out.report.effectDiffs,
           compliance: out.compliance,
           chain: out.chain,
+          rowRoles: out.rowRoles,
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).not.toBe(
