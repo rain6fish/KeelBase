@@ -23,6 +23,8 @@ describe('AuditAnswersService', () => {
     confirmations?: Array<Record<string, unknown>>;
     /** Rows the approver-name lookup finds: their own `tool_confirmation` row per conversation. */
     approverRows?: Array<Record<string, unknown>>;
+    /** R-16 role-column rows: trigger / approver / executor read for the same page. */
+    roleRows?: Array<Record<string, unknown>>;
   }) {
     const getLogs = jest.fn();
     // Two different reads hit the same repository: the approver-name lookup (no `approverUserId`

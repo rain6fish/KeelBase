@@ -238,7 +238,7 @@ export class AuditAnswersService {
     rows: AiAuditLogWithUser[],
     claims: Map<number, AiWriteClaim>,
     confirmations: Map<string, AiConfirmationRequest>,
-    roles?: Map<number, { approverUserId: string | null; executorKind: string | null }>,
+    roles?: Map<number, { triggerUserId: string | null; approverUserId: string | null; executorKind: string | null }>,
   ): Promise<Map<string, string>> {
     const names = new Map<string, string>();
     const wanted = new Set<string>();
@@ -286,7 +286,10 @@ export class AuditAnswersService {
       effects: Map<number, AiToolSideEffect>;
       confirmations: Map<string, AiConfirmationRequest>;
       approverNames: Map<string, string>;
-      roles?: Map<number, { approverUserId: string | null; executorKind: string | null }>;
+      roles?: Map<
+        number,
+        { triggerUserId: string | null; approverUserId: string | null; executorKind: string | null }
+      >;
     },
     includeRoles: boolean = false,
   ): string[] {
@@ -381,7 +384,7 @@ export class AuditAnswersService {
   private _approverCell(
     row: AiAuditLogWithUser,
     approverNames: Map<string, string>,
-    roles?: Map<number, { approverUserId: string | null; executorKind: string | null }>,
+    roles?: Map<number, { triggerUserId: string | null; approverUserId: string | null; executorKind: string | null }>,
   ): string {
     const approverUserId = roles?.get(row.id)?.approverUserId ?? null;
     if (!approverUserId) return 'Not recorded';
