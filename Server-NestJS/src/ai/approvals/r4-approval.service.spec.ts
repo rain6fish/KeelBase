@@ -334,6 +334,11 @@ describe('R4ApprovalService（R4 双人审批域）', () => {
         expect.objectContaining({
           userId: '9',
           username: 'approver-zhao',
+          // R-16: the decision row's trigger and approver are the same person; the executor is unknown.
+          // R-16：裁决行的触发者与批准人是同一人；执行方未知。
+          triggerUserId: '9',
+          approverUserId: '9',
+          executorAgentId: 'unknown',
           action: 'tool_confirmation',
           outcome: 'declined',
           tool: 'create_event',
@@ -601,7 +606,14 @@ describe('R4ApprovalService（R4 双人审批域）', () => {
 
       expect(users.findOne).toHaveBeenCalledWith(1, true);
       expect(mockAuditService.log).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: '1', username: 'alice' }),
+        expect.objectContaining({
+          userId: '1',
+          username: 'alice',
+          // R-16: the execution row names the approver and leaves the executor unknown.
+          // R-16：执行行点名批准人，执行方记未知。
+          approverUserId: '9',
+          executorAgentId: 'unknown',
+        }),
       );
     });
 

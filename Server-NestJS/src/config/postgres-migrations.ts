@@ -155,6 +155,9 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   // R-14：占位的参与者事件（实体在，pg 侧也要有这张表）。
   '*AddWriteClaimOwnership*',
   '*AddAuditRoleColumns*',
+  // R-16 2b: executor identity and owner as columns of their own (additive, off-chain).
+  // R-16 2b：执行方身份与归属各自成列（加性、链外）。
+  '*AddAuditRoleIdentityColumns*',
 ];
 
 /** 有意排除于 postgres 的迁移（仅 sqlite；postgres 由 PostgresInitialSchema / PostgresIncrementalSchema 基线覆盖） */

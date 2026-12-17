@@ -22,6 +22,7 @@ import { randomUUID } from 'crypto';
 import { AiConfirmationRequest } from '../../governance-shared/entities/ai-confirmation-request.entity';
 import { ToolExecutionService } from '../tools/tool-execution.service';
 import { AuditService } from '../../governance-shared/services/audit.service';
+import { UNKNOWN_ROLE } from '../../governance-shared/audit-role';
 import { deriveAiBusinessEvent } from '../audit/ai-business-event';
 import { boundedToolArgs, toolCallOutcome } from '../audit/tool-call-audit';
 import { ToolResultRetentionService } from '../audit/tool-result-retention.service';
@@ -275,7 +276,9 @@ export class R4ApprovalService {
       // R-16: this row is the decision; the approver both triggered and executed it, and the second
       // person is named in its own column rather than left to a note.
       // R-16：这行就是裁决本身 —— 批准人既是触发者也是执行者，第二个人写在它自己的列上，而不是留给注记。
+      triggerUserId: approverId,
       approverUserId: approverId,
+      executorAgentId: UNKNOWN_ROLE,
       conversationId: req.conversationId ?? undefined,
       action: 'tool_confirmation',
       // The same per-tool shape `ai.service.ts` writes for an inline decision, so the interpreter,
@@ -392,6 +395,9 @@ export class R4ApprovalService {
       // human-readable sentence, but no reader has to parse it to learn the approver.
       // R-16：执行行把「谁批的」写进自己的列；注记仍保留人话，但读者不必解析它才知道批准人。
       approverUserId: req.approverId ?? undefined,
+      // The execution door records no executor identity of its own; `unknown` is the honest value.
+      // 执行这扇门本身不记执行方身份；`unknown` 才是诚实的值。
+      executorAgentId: UNKNOWN_ROLE,
       conversationId: req.conversationId,
       action: 'tool_call',
       detail: `${req.toolName}(${JSON.stringify(args)})`,

@@ -26,6 +26,7 @@ import {
   TARGET_EVENT,
 } from '../../governance-core/target-event-provenance';
 import { AuditService } from './audit.service';
+import { UNKNOWN_ROLE } from '../audit-role';
 import { TARGET_STATUS_PROBE } from './tool-effects.types';
 import type { TargetStatusProbe } from './tool-effects.types';
 
@@ -734,6 +735,10 @@ export class WriteClaimDecisionService {
       // 冻结的保证。链外列。
       writeClaimId: claim.id,
       source: 'claim_release',
+      // R-16: nobody approved a release and the executor is not known; record both honestly.
+      // R-16：释放没有第二个人批准，执行方未知 —— 两者都如实记下。
+      approverUserId: UNKNOWN_ROLE,
+      executorAgentId: UNKNOWN_ROLE,
     });
     return audit.id;
   }
@@ -763,6 +768,10 @@ export class WriteClaimDecisionService {
       tool: claim.toolName,
       detail,
       source: 'claim_settle',
+      // R-16: a settle has no approver and no known executor either.
+      // R-16：落定同样没有批准人、没有已知执行方。
+      approverUserId: UNKNOWN_ROLE,
+      executorAgentId: UNKNOWN_ROLE,
     });
     return audit.id;
   }

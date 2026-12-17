@@ -154,6 +154,45 @@ describe('AuditService', () => {
       expect(payload).not.toHaveProperty('tool');
     });
 
+    it('R-16: 四个角色默认写全，未知为 unknown，且不入 hash payload', async () => {
+      await service.log({ userId: '1', action: 'chat' });
+
+      expect(runner.manager.save).toHaveBeenCalledWith(
+        AiAuditLog,
+        expect.objectContaining({
+          triggerUserId: '1',
+          approverUserId: 'unknown',
+          executorAgentId: 'unknown',
+          ownerUserId: '1',
+        }),
+      );
+      const payload = (chain.computeHash as jest.Mock).mock.calls.at(-1)![1];
+      for (const key of ['triggerUserId', 'approverUserId', 'executorAgentId', 'ownerUserId']) {
+        expect(payload).not.toHaveProperty(key);
+      }
+    });
+
+    it('R-16: 显式角色值优先，agentId 作为执行方身份默认值', async () => {
+      await actorContext.run({ agentId: 'key-legacy-erp' }, () =>
+        service.log({
+          userId: '1',
+          action: 'tool_call',
+          triggerUserId: '2',
+          approverUserId: '3',
+          ownerUserId: '4',
+        }),
+      );
+      expect(runner.manager.save).toHaveBeenLastCalledWith(
+        AiAuditLog,
+        expect.objectContaining({
+          triggerUserId: '2',
+          approverUserId: '3',
+          executorAgentId: 'key-legacy-erp',
+          ownerUserId: '4',
+        }),
+      );
+    });
+
     it('D4 从 ActorContext fallback callerAgentId/businessIntent（子 agent 场景自动归责）', async () => {
       await actorContext.run(
         { agentId: 'research-agent', callerAgentId: 'orchestrator', businessIntent: 'sub-agent' },

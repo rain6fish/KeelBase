@@ -18,6 +18,7 @@ import { AlertWebhookService } from '../alert-webhook/alert-webhook.service';
 import { AuditEvidenceService } from '../governance-shared/services/audit-evidence.service';
 import { OperationAuditService } from '../operation-audit/operation-audit.service';
 import { AuditService } from '../governance-shared/services/audit.service';
+import { UNKNOWN_ROLE } from '../governance-shared/audit-role';
 import { WriteClaimDecisionService } from '../governance-shared/services/write-claim-decision.service';
 import { AiToolEffectsService } from '../governance-shared/services/ai-tool-effects.service';
 import { boundedToolArgs } from '../ai/audit/tool-call-audit';
@@ -163,6 +164,11 @@ export class MaintenanceTasksService {
         // id 会把这一行挪出那个人自己的轨迹。但这不使他成为发起人：没有人敲下这一行，是清扫写的。
         // 频道说明了这一点，导出的发起人格读频道、说「自动」。
         source: AUDIT_SOURCE.AUTOMATION,
+        // R-16: nobody typed this row and nobody decided it; the sweep is the executor by name.
+        // R-16：没有人敲下这一行，也没有人裁决；执行方就是清扫本身。
+        triggerUserId: UNKNOWN_ROLE,
+        approverUserId: UNKNOWN_ROLE,
+        executorAgentId: 'system:sweep',
         action: 'tool_confirmation',
         detail: `${row.toolName} → timeout (offline window closed with no decision)`,
         outcome: 'timeout',
