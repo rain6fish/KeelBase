@@ -1,0 +1,81 @@
+# Refresh the Java rows of the compatibility matrix from the 4J release tags.
+# The Contract matrix job runs `--check` on every push/PR; this job runs `--write` on a schedule so a
+# newly published 4J tag does not leave main red until a person edits the table.
+#
+# 兼容矩阵的 Java 行由 4J 发布 tag 生成。Contract matrix 每次 push/PR 跑 `--check`；本作业按计划跑
+# `--write`，于是新发布的 4J tag 不会让 main 一直红到有人手改表。
+name: Matrix refresh
+
+on:
+  schedule:
+    # 20:17 UTC = 04:17 Asia/Shanghai, off the round hour and outside the working day.
+    # 20:17 UTC = 04:17（Asia/Shanghai），避开整点与工作日白天。
+    - cron: '17 20 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write   # commit and push the regenerated rows / 提交并推送重新生成的行
+  actions: write    # dispatch the Contract matrix check on the new commit / 在新提交上触发矩阵检查
+
+concurrency:
+  group: matrix-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh the Java rows from the 4J tags
+    # A dispatch from another branch would still check out main below; refuse it explicitly.
+    # 从其它分支手动触发时下面仍会检出 main，这里显式拒绝。
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/checkout@v5
+        with:
+          # The Java rows are read from the 4J release tags, so tags and history are required.
+          # Java 行从 4J 的发布 tag 读，故需要 tag 与历史。
+          repository: rain6fish/KeelBase4J
+          path: KeelBase4J
+          fetch-depth: 0
+
+      - name: Regenerate the Java rows from the 4J release tags
+        run: node scripts/sync-4j-matrix.mjs --write --4j KeelBase4J
+
+      - name: The regenerated rows agree with the tags
+        run: node scripts/sync-4j-matrix.mjs --check --4j KeelBase4J
+
+      - name: Detect a change
+        id: diff
+        run: |
+          if git diff --quiet -- README.md README.zh-CN.md; then
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit and push the refreshed rows
+        if: steps.diff.outputs.changed == '1'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- README.md README.zh-CN.md
+          git commit -F - <<'MSG'
+          chore(matrix): refresh the Java rows from the 4J release tags — 按 4J 发布 tag 刷新 Java 矩阵行
+
+          The Java rows are generated from each 4J release tag's own contract pin; a new tag leaves the hand table stale until this refresh runs.
+
+          Java 行由每个 4J 发布 tag 自身的契约 pin 生成；新 tag 落地后手维护的表会落后，直到这次刷新运行。
+          MSG
+          git push origin HEAD:main
+
+      - name: Re-run the Contract matrix check on the new commit
+        if: steps.diff.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run contract-matrix.yml --ref main --repo "$GITHUB_REPOSITORY"
