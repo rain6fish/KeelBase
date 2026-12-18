@@ -321,10 +321,11 @@ describe('audit export vocabulary', () => {
     ).toBe('alice (through the AI assistant, delegated)');
     expect(productInitiatorLabel({ username: null, action: 'tool_call' })).toBe('Not recorded');
     // A system principal has no name and never will; the kind is known even when the person is not.
-    // 系统主体没有名字、也不会有；人不知道，但主体的种类是知道的。
+    // R-17: a known job recorded by that principal is named with it.
+    // 系统主体没有名字、也不会有；人不知道，但主体的种类是知道的。R-17：认得的任务随主体一起点名。
     expect(
       productInitiatorLabel({ username: null, userId: 'system:sweep', action: 'claim_release' }),
-    ).toBe('Automated');
+    ).toBe('Automated (expiry sweep)');
     expect(productInitiatorLabel({ username: null, userId: '7', action: 'claim_release' })).toBe(
       'Not recorded',
     );
@@ -400,6 +401,59 @@ describe('audit export vocabulary', () => {
     expect(
       productInitiatorLabel({ username: 'alice', userId: '7', action: 'tool_call', source: 'web' }),
     ).toBe('alice (through the AI assistant)');
+  });
+
+  /**
+   * R-17 (F-161): a known automation job is named — «Automated (expiry sweep)» — from the recorded
+   * executor id. An unlisted id keeps the bare «Automated»; the token itself never appears.
+   *
+   * R-17（F-161）：已知的自动化任务凭记录的执行方 id 点名 ——「Automated (expiry sweep)」。未登记的
+   * id 只写「Automated」；令牌本身绝不出现。
+   */
+  it('initiator: a known automation job is named, an unknown one is not guessed', () => {
+    const known = productInitiatorLabel({
+      username: 'alex',
+      userId: '7',
+      triggerUserId: 'unknown',
+      action: 'tool_confirmation',
+      source: AUDIT_SOURCE.AUTOMATION,
+      executorAgentId: 'system:sweep',
+    });
+    expect(known).toBe('Automated (expiry sweep)');
+    expect(known).not.toContain('system:');
+
+    expect(
+      productInitiatorLabel({
+        username: 'alex',
+        userId: '7',
+        triggerUserId: 'unknown',
+        action: 'tool_confirmation',
+        source: AUDIT_SOURCE.AUTOMATION,
+      }),
+    ).toBe('Automated');
+
+    expect(
+      productInitiatorLabel({
+        username: 'alex',
+        userId: '7',
+        triggerUserId: 'unknown',
+        action: 'tool_confirmation',
+        source: AUDIT_SOURCE.AUTOMATION,
+        executorAgentId: 'system:unknown-job',
+      }),
+    ).toBe('Automated');
+
+    // A pre-split automation row with a recorded job also gets the name.
+    // 拆字段之前的自动行，只要执行方记着，也同样点名。
+    expect(
+      productInitiatorLabel({
+        username: 'alex',
+        userId: '7',
+        action: 'tool_confirmation',
+        source: AUDIT_SOURCE.AUTOMATION,
+        executorAgentId: 'system:sweep',
+      }),
+    ).toBe('Automated (expiry sweep)');
   });
 
   /**

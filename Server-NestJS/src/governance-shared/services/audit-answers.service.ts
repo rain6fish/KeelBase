@@ -288,7 +288,12 @@ export class AuditAnswersService {
       approverNames: Map<string, string>;
       roles?: Map<
         number,
-        { triggerUserId: string | null; approverUserId: string | null; executorKind: string | null }
+        {
+          triggerUserId: string | null;
+          approverUserId: string | null;
+          executorKind: string | null;
+          executorAgentId: string | null;
+        }
       >;
     },
     includeRoles: boolean = false,
@@ -362,8 +367,11 @@ export class AuditAnswersService {
         action: row.action,
         agentId: row.agentId,
         // R-16 slice 2a: the recorded trigger wins; an old row (NULL) keeps the source derivation.
+        // R-17: the recorded executor names a known automation job («Automated (expiry sweep)»).
         // R-16 分段 2a：记下的触发者优先；旧行（NULL）沿用 source 推导。
+        // R-17：记录的执行方为已知自动化任务时，发起人格写出任务名。
         triggerUserId: evidence.roles?.get(row.id)?.triggerUserId ?? null,
+        executorAgentId: evidence.roles?.get(row.id)?.executorAgentId ?? null,
         source: row.source,
       }),
       // R-16: the two role columns, only when asked for. The approver is a name resolved from the
@@ -393,29 +401,48 @@ export class AuditAnswersService {
     return (key ? approverNames.get(key) : undefined) ?? 'Not recorded';
   }
 
-  /** R-16: the three role columns for this page, one query, keyed by row id. / 本页三列角色，一条查询，按行 id 索引。 */
+  /** R-16: the role columns for this page, one query, keyed by row id. / 本页角色列，一条查询，按行 id 索引。 */
   private async _loadRoleColumns(
     rows: AiAuditLogWithUser[],
   ): Promise<
     Map<
       number,
-      { triggerUserId: string | null; approverUserId: string | null; executorKind: string | null }
+      {
+        triggerUserId: string | null;
+        approverUserId: string | null;
+        executorKind: string | null;
+        executorAgentId: string | null;
+      }
     >
   > {
     const out = new Map<
       number,
-      { triggerUserId: string | null; approverUserId: string | null; executorKind: string | null }
+      {
+        triggerUserId: string | null;
+        approverUserId: string | null;
+        executorKind: string | null;
+        executorAgentId: string | null;
+      }
     >();
     if (!this.logsRepo || rows.length === 0) return out;
     const found = await this.logsRepo.find({
       where: { id: In(rows.map((r) => r.id)) },
-      select: { id: true, triggerUserId: true, approverUserId: true, executorKind: true },
+      select: {
+        id: true,
+        triggerUserId: true,
+        approverUserId: true,
+        executorKind: true,
+        // R-17: the job label reads this recorded executor id; the token itself never reaches the page.
+        // R-17：任务名读这个记录下来的执行方 id；令牌本身绝不进页面。
+        executorAgentId: true,
+      },
     });
     for (const r of found) {
       out.set(r.id, {
         triggerUserId: r.triggerUserId ?? null,
         approverUserId: r.approverUserId ?? null,
         executorKind: r.executorKind ?? null,
+        executorAgentId: r.executorAgentId ?? null,
       });
     }
     return out;
