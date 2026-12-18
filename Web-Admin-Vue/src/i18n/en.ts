@@ -1697,6 +1697,10 @@ const en: ZhDict = {
   reviewStatusUnavailable: 'Review state unavailable — that does not mean it was reviewed',
   changesLabel: 'Changed fields',
   wasLabel: 'was',
+  opAuditPrevHash: 'Previous hash',
+  opAuditHash: 'This hash',
+  opAuditFirstRow: 'First row (no predecessor)',
+  opAuditBroken: 'Does not match',
   // G-1 event-time authorization snapshot (`operation_audit_logs.authorization`): why this human write
   // was allowed. The heading reuses the root-level `authzBasis` (line 22); only the snapshot's parts
   // are new here.

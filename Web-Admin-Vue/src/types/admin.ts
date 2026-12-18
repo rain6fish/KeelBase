@@ -94,6 +94,15 @@ export interface OperationAuditLog {
   guestId?: string | null
   userAgent?: string | null
   statusCode?: number | null
+  /**
+   * HS-11 chain position: this row's own prevHash/hash. `prevHash=null` means genesis, not «unknown».
+   * These are evidence positions, not PII; the wire has always carried them.
+   *
+   * HS-11 链位：这一行自己的 prevHash/hash。`prevHash=null` 表示创世，不是「未知」。
+   * 它们是证据位置，不是 PII；线上一直带着这两个字段。
+   */
+  prevHash?: string | null
+  hash?: string | null
   createdAt: string
   /** 所属用户名（管理端审计 JOIN 用户表返回） */
   username?: string | null

@@ -278,6 +278,11 @@ export class OperationAuditService {
       guestId: r.log_guest_id ?? null,
       userAgent: r.log_user_agent ?? null,
       statusCode: r.log_status_code != null ? Number(r.log_status_code) : null,
+      // HS-11: the chain position travels with the row; readers no longer have to ask the
+      // whole-chain verifier for a field the row already carries.
+      // HS-11：链位随行返回；读侧不必再为「这一行本来就带着的字段」去问整链校验器。
+      prevHash: r.log_prev_hash ?? null,
+      hash: r.log_hash ?? null,
       createdAt: r.log_createdAt,
       username: r.username ?? null,
     }));

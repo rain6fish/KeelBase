@@ -153,4 +153,13 @@ export const auditApi = {
       ...(since ? { since } : {}),
     })
   },
+  /**
+   * HS-11 operation-audit chain verdict. Whole-chain by design: a page-local adjacency check cannot
+   * stand in for the chain's own verdict.
+   *
+   * HS-11 操作审计链结论。有意整链：页内相邻判定不能冒充整链结论。
+   */
+  opVerify(): Promise<ChainVerifyResult> {
+    return api.get<ChainVerifyResult>('/audit/operations/verify')
+  },
 }
