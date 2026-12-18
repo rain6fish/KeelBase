@@ -1,0 +1,68 @@
+{
+  "feature": "site-visit-requests",
+  "goal": "让现场销售把本周要拜访的客户落成可执行、可确认、可追溯的拜访计划",
+  "actors": ["field_sales"],
+  "objects": [
+    {
+      "name": "site_visit_request",
+      "label": "拜访计划",
+      "module": "site_visit_requests",
+      "searchable": true,
+      "fields": [
+        { "name": "title", "type": "string", "label": "标题", "required": true },
+        { "name": "visitDate", "type": "date", "label": "拜访日期" },
+        { "name": "note", "type": "text", "label": "备注" },
+        { "name": "status", "type": "enum", "enum": ["planned", "done", "cancelled"], "label": "状态" },
+        { "name": "customerId", "type": "int", "relation": true, "label": "客户" },
+        { "name": "attachments", "type": "json", "label": "附件" }
+      ]
+    }
+  ],
+  "aiCapabilities": [
+    { "object": "site_visit_request", "kind": "read", "intent": "查询拜访计划" },
+    {
+      "object": "site_visit_request",
+      "kind": "write",
+      "riskLevel": "R3",
+      "requiresConfirmation": true,
+      "intent": "建立拜访计划"
+    }
+  ],
+  "decisions": [
+    {
+      "question": "status 的三个取值怎么定？",
+      "choice": "planned / done / cancelled",
+      "reason": "会议纪要 §2 只写「计划 / 完成 / 取消」；按既有 spec 的英文枚举习惯归一，属抽取决策，原文未给英文值。"
+    },
+    {
+      "question": "拜访日期字段名与类型？",
+      "choice": "visitDate（date）",
+      "reason": "存量导出 legacy-visit-export.csv 列名 visit_date；按 camelCase 归一，类型取 date。"
+    },
+    {
+      "question": "客户关联怎么表达？",
+      "choice": "customerId（int + relation）",
+      "reason": "会议纪要 §2 与存量导出均有客户引用（customer_ref）；关系查询按 AGENTS.md §3 手写，映射器进 unmapped。"
+    },
+    {
+      "question": "附件列如何处理？",
+      "choice": "attachments 只留在 Business Spec，不进协议",
+      "reason": "存量导出 attachments_json 为 JSON，超出六种字段类型；映射器 fail-closed 进 unmapped，手写扩展点。"
+    },
+    {
+      "question": "amount_money 列是否映射？",
+      "choice": "不映射",
+      "reason": "会议纪要未提金额；存量导出的 amount_money 为历史字段且全为 0。不猜测业务含义，留在产物原文。"
+    }
+  ],
+  "rules": [
+    "同一客户同一周内不重复建立拜访计划",
+    "拜访日期必须落在未来 7 天内"
+  ],
+  "acceptance": [
+    "销售一句话能得到本周该拜访的客户清单",
+    "建立拜访计划需人工确认，确认后可在列表看到"
+  ],
+  "outOfScope": ["自动向客户发送消息", "跨团队共享拜访计划"],
+  "evidenceRef": ".keelbase/artifacts/site-visit-requests/site-visit-meeting-notes.md"
+}
