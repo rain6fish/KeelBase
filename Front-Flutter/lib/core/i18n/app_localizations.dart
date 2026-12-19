@@ -961,6 +961,8 @@ class AppLocalizations {
     'ai.tool.createPointRecord': ['Create point record', '创建积分记录'],
     'ai.tool.queryPointsLedgers': ['Query points ledgers', '查询积分台账'],
     'ai.tool.createPointsLedger': ['Create points ledger', '创建积分台账'],
+    'ai.tool.querySiteVisitRequests': ['Query site visit requests', '查询拜访计划'],
+    'ai.tool.createSiteVisitRequest': ['Create site visit request', '创建拜访计划'],
     // B-path (external systems) tools: the names belong to the other side and are not in the backend
     // metadata table; the parity gate is one-way, so extra dictionary entries are allowed.
     // B 路径（外部系统）工具：名字由对方定义、不在服务端元数据表里；对账闸是单向的，允许多出条目。

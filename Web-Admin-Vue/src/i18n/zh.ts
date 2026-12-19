@@ -1979,6 +1979,8 @@ const zh = {
     'ai.tool.createPointRecord': '创建积分记录',
     'ai.tool.queryPointsLedgers': '查询积分台账',
     'ai.tool.createPointsLedger': '创建积分台账',
+    'ai.tool.querySiteVisitRequests': '查询拜访计划',
+    'ai.tool.createSiteVisitRequest': '创建拜访计划',
     // 工具卡 / 确认卡上的一句话：服务端发语义 key + 参数 + 英文兜底，这里给中文。
     // `ai.present.result.failed` 有意不在此列 —— 它带的是工具自己的错误文本，不由我们改写。
     'ai.present.write.createEvent': '创建事件：{title}（{startTime} 至 {endTime}）',

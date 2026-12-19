@@ -1974,6 +1974,8 @@ const en: ZhDict = {
     'ai.tool.createPointRecord': 'Create point record',
     'ai.tool.queryPointsLedgers': 'Query points ledgers',
     'ai.tool.createPointsLedger': 'Create points ledger',
+    'ai.tool.querySiteVisitRequests': 'Query site visit requests',
+    'ai.tool.createSiteVisitRequest': 'Create site visit request',
     // 工具卡 / 确认卡上的一句话：服务端发语义 key + 参数 + 英文兜底，这里给中文。
     // `ai.present.result.failed` 有意不在此列 —— 它带的是工具自己的错误文本，不由我们改写。
     'ai.present.write.createEvent': 'Create event: {title} ({startTime} – {endTime})',
