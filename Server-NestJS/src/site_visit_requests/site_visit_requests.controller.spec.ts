@@ -35,13 +35,19 @@ describe('SiteVisitRequestsController', () => {
   it('findAll 委托 service.findAll，并传入 userId 与 q', async () => {
     service.findAll.mockResolvedValue([mockEntity] as never);
     await expect(controller.findAll(mockUser as any)).resolves.toEqual([mockEntity]);
-    expect(service.findAll).toHaveBeenCalledWith(1, undefined);
+    expect(service.findAll).toHaveBeenCalledWith(1, undefined, undefined);
   });
 
   it('findAll 把 q 原样交给 service —— 过滤由它施加', async () => {
     service.findAll.mockResolvedValue([] as never);
     await controller.findAll(mockUser as any, 'term');
-    expect(service.findAll).toHaveBeenCalledWith(1, 'term');
+    expect(service.findAll).toHaveBeenCalledWith(1, 'term', undefined);
+  });
+
+  it('findAll 把 customerId 原样交给 service —— 关联收窄由它施加', async () => {
+    service.findAll.mockResolvedValue([] as never);
+    await controller.findAll(mockUser as any, undefined, 7);
+    expect(service.findAll).toHaveBeenCalledWith(1, undefined, 7);
   });
 
   it('findAllForAdmin 委托 service.findAllForAdmin（管理端全量）', async () => {

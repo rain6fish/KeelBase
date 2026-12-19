@@ -44,9 +44,13 @@ export class SiteVisitRequestsController {
   }
 
   @Get()
-  @ApiOperation({ summary: '获取我的拜访计划列表' })
-  async findAll(@CurrentUser() user: JwtPayload, @Query('q') q?: string) {
-    return this.site_visit_requestsService.findAll(user.sub, q);
+  @ApiOperation({ summary: '获取我的拜访计划列表（可按客户收窄）' })
+  async findAll(
+    @CurrentUser() user: JwtPayload,
+    @Query('q') q?: string,
+    @Query('customerId', new ParseIntPipe({ optional: true })) customerId?: number,
+  ) {
+    return this.site_visit_requestsService.findAll(user.sub, q, customerId);
   }
 
   @Patch(':id')

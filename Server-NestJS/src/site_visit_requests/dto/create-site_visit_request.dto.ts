@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { IsDateString, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateSiteVisitRequestDto {
@@ -31,4 +31,9 @@ export class CreateSiteVisitRequestDto {
   @IsInt()
   @IsOptional()
   customerId?: number;
+
+  @ApiPropertyOptional({ description: 'attachments（Business Spec 手写扩展，JSON）', type: Object })
+  @IsOptional()
+  @IsObject()
+  attachments?: Record<string, unknown>;
 }

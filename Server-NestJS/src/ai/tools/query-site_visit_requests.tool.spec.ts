@@ -29,7 +29,7 @@ describe('QuerySiteVisitRequestsTool', () => {
 
     const result = await tool.execute({}, '7');
 
-    expect(mockService.findAll).toHaveBeenCalledWith(7, undefined);
+    expect(mockService.findAll).toHaveBeenCalledWith(7, undefined, undefined);
     expect(result.success).toBe(true);
     expect((result.data as any[])[0]).toMatchObject({ id: 1, title: 'sample' });
   });
@@ -54,8 +54,8 @@ describe('QuerySiteVisitRequestsTool', () => {
 
   it('should declare the same filter to the runtime and the model', () => {
     const def = tool.toToolDefinition();
-    expect(Object.keys((def.function.parameters as any).properties)).toEqual(['keyword']);
-    expect(tool.parameters.map((p) => p.name)).toEqual(['keyword']);
+    expect(Object.keys((def.function.parameters as any).properties)).toEqual(['keyword', 'customerId']);
+    expect(tool.parameters.map((p) => p.name)).toEqual(['keyword', 'customerId']);
   });
 
   it('should pass the declared keyword filter through and narrow the result', async () => {
@@ -68,8 +68,33 @@ describe('QuerySiteVisitRequestsTool', () => {
     const unfiltered = await tool.execute({}, '7');
     const filtered = await tool.execute({ keyword: 'sample' }, '7');
 
-    expect(mockService.findAll).toHaveBeenNthCalledWith(1, 7, undefined);
-    expect(mockService.findAll).toHaveBeenNthCalledWith(2, 7, 'sample');
+    expect(mockService.findAll).toHaveBeenNthCalledWith(1, 7, undefined, undefined);
+    expect(mockService.findAll).toHaveBeenNthCalledWith(2, 7, 'sample', undefined);
     expect((filtered.data as any[]).length).toBeLessThan((unfiltered.data as any[]).length);
+  });
+
+  it('should pass customerId through as the hand-written relation filter', async () => {
+    mockService.findAll.mockResolvedValue([{ id: 1, title: 'sample', customerId: 9 }]);
+
+    const result = await tool.execute({ customerId: 9 }, '7');
+
+    expect(mockService.findAll).toHaveBeenCalledWith(7, undefined, 9);
+    expect(result.success).toBe(true);
+  });
+
+  it('should ignore a malformed customerId instead of querying it', async () => {
+    mockService.findAll.mockResolvedValue([]);
+
+    await tool.execute({ customerId: 0 }, '7');
+
+    expect(mockService.findAll).toHaveBeenCalledWith(7, undefined, undefined);
+  });
+
+  it('should carry attachments through the read projection', async () => {
+    mockService.findAll.mockResolvedValue([{ id: 1, title: 'sample', attachments: { files: ['quote.pdf'] } }]);
+
+    const result = await tool.execute({}, '7');
+
+    expect((result.data as any[])[0].attachments).toEqual({ files: ['quote.pdf'] });
   });
 });

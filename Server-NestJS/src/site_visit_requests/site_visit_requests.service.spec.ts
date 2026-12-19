@@ -53,6 +53,57 @@ describe('SiteVisitRequestsService', () => {
     expect(result).toHaveLength(1);
   });
 
+  it('narrows the owner-scoped list by customerId', async () => {
+    mockRepo.find.mockResolvedValue([{ id: 1 }]);
+
+    await service.findAll(5, undefined, 7);
+
+    expect(mockRepo.find).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 5, customerId: 7 } }),
+    );
+  });
+
+  it('rejects a non-positive customerId instead of querying it', async () => {
+    await expect(service.findAll(5, undefined, 0)).rejects.toThrow(BadRequestException);
+    expect(mockRepo.find).not.toHaveBeenCalled();
+  });
+
+  it('stores attachments from the legacy {"files":[]} shape', async () => {
+    mockRepo.findOne.mockResolvedValue(null);
+    mockRepo.create.mockReturnValue({ id: 1, userId: 5 });
+
+    await service.create(
+      {
+        title: 'x',
+        status: 'planned',
+        visitDate: daysFromToday(1),
+        customerId: 7,
+        attachments: { files: ['quote.pdf'] },
+      } as any,
+      5,
+    );
+
+    expect(mockRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ attachments: { files: ['quote.pdf'] } }),
+    );
+  });
+
+  it('rejects attachments whose files are not non-empty strings', async () => {
+    await expect(
+      service.create(
+        {
+          title: 'x',
+          status: 'planned',
+          visitDate: daysFromToday(1),
+          customerId: 7,
+          attachments: { files: [1] },
+        } as any,
+        5,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockRepo.save).not.toHaveBeenCalled();
+  });
+
   it('throws when CASL forbids access', async () => {
     mockRepo.findOne.mockResolvedValue({ id: 1, userId: 5 });
 
