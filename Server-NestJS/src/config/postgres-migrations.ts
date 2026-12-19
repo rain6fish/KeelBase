@@ -117,6 +117,10 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   '*AddInventoryMovements*',
   // 垂直模板 leave_requests（OA 审批）的建表迁移：实体在、pg 侧也要有，否则实体↔迁移漂移
   '*AddLeaveRequests*',
+  // S6 generated module site_visit_requests: the table must exist on postgres too, or the entity
+  // drifts from the migration schema.
+  // S6 生成模块 site_visit_requests：pg 侧也要有这张表，否则实体↔迁移漂移。
+  '*AddSiteVisitRequests*',
   // CONF-3：确认行的渲染凭据两列（postgres 侧同样需要，否则实体要的列在 pg 上不存在）
   '*AddConfirmationRenderProof*',
   // AW-15: the claim row's decision basis (role + policy revision) — postgres needs it too, or the
