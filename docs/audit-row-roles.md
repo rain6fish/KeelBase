@@ -56,6 +56,11 @@ records the facts; changing the cell is the next slice. Old rows stay `NULL` (no
 R4 裁决行与执行行写批准人；执行方由 `executorKindFor` 算一次（`person` / `agent` / `service` /
 `scheduler`）。**导出还不读它们** —— 这一段先把事实记下来，改那一格是下一段。旧行保持 `NULL`（不回填）。
 
+> F-162: the reserved literal is for in-app writers only. The shared write path cannot tell a real id
+> from the sentinel, so the external-audit boundary refuses an id equal to `unknown` (400) instead of
+> storing it as if someone had looked. / F-162：保留字只给应用内写点当哨兵。共享写路径分不清真实 id
+> 与保留字，故外报审计入口把等于 `unknown` 的 id 拒收（400），而不是当成「有人看过」落库。
+
 ## 3.6 Slice 2 — the export can carry the roles (2026-12-17)
 
 `GET /audit/answers` takes `includeRoles=1`: the download gains two columns, **Approver** and
@@ -88,6 +93,20 @@ signature attests is the copy. An auditor no longer has to read an execution row
 角色」（列存在之前写下的每一行），绝不是「没有这个角色」；不从 `userId` 回填。三列仍在
 `buildPayload` 之外，故没有任何链 hash 移动 —— 签名背书的是这份拷贝。审计者不必再从一句
 `errorMessage` 注记里读执行行的批准人，也不必由 `source` + `agentId` 重推执行方。
+
+## 3.8 Slice 4 — a known automation job is named (2026-12-18)
+
+The Initiated-by cell still says «Automated» for every automated row, but when the row records its
+executor (`executorAgentId`), a known job is named: the hourly sweep reads `Automated (expiry sweep)`.
+The label is looked up from the recorded executor id, never guessed from the action; an id this
+export does not list keeps the bare «Automated», and the token itself never reaches the page. A row
+written before the executor column existed keeps «Automated» too — the name is a fact the row
+records, not one the export supplies.
+
+**分段四：已知的自动化任务会点名（2026-12-18）**。发起人格对自动行仍说「Automated」，但行上记了执行方
+（`executorAgentId`）时，认得的任务会写出名字：整点清扫读作 `Automated (expiry sweep)`。名字从记录的
+执行方 id 查表，绝不按动作猜；本导出没登记的 id 只写「Automated」，令牌本身绝不进页面。执行方列
+存在之前写下的行同样只说「Automated」—— 名字是行记下的事实，不是导出补上的。
 
 ## 4. What R-16 changes here
 

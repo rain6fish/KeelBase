@@ -490,6 +490,8 @@ export function productInitiatorLabel(row: {
   agentId?: string | null;
   source?: string | null;
   triggerUserId?: string | null;
+  /** R-17: the recorded executor id, so a known automation job can be named without printing it. */
+  executorAgentId?: string | null;
 }): string {
   // R-16 slice 2a: a recorded trigger wins. It names a person only when it is the row's owner —
   // this export holds one name snapshot (the owner's), so another id has no name to print.
@@ -507,10 +509,14 @@ export function productInitiatorLabel(row: {
   // 在人类频道上，那条路会印出**记录归属人**，等于给归属人挂上一张别人的访客牌。自动化频道保留其频道
   // 读法：清扫写的就是 `unknown` + `automation`，那里「没有人在敲字」正是频道陈述的事实。
   if (trigger === UNKNOWN_ROLE) {
-    return row.source && AUTOMATION_SOURCES.has(row.source) ? 'Automated' : 'Not recorded';
+    return row.source && AUTOMATION_SOURCES.has(row.source)
+      ? automatedInitiatorLabel(row.executorAgentId)
+      : 'Not recorded';
   }
   if (trigger) {
-    if (trigger.startsWith('system:')) return 'Automated';
+    if (trigger.startsWith('system:')) {
+      return automatedInitiatorLabel(row.executorAgentId ?? trigger);
+    }
     if (row.userId == null || trigger !== row.userId) return 'Not recorded';
     const triggeredName = row.username?.trim();
     if (!triggeredName) return 'Not recorded';
@@ -526,7 +532,9 @@ export function productInitiatorLabel(row: {
   //
   // 先于姓名判断：自动行仍可带操作人的姓名快照与 id —— 清扫保留两者，正是为了让行留在这个人的读取
   // 范围里。两者都不使这个人成为发起人；是频道说明了行是谁写的，故这一格说的是**动作**，绝不点名。
-  if (row.source && AUTOMATION_SOURCES.has(row.source)) return 'Automated';
+  if (row.source && AUTOMATION_SOURCES.has(row.source)) {
+    return automatedInitiatorLabel(row.executorAgentId);
+  }
   // Fail closed on a channel this export does not recognise: a typo at a call site must not fall
   // through to the name branch and re-print a person for an automated act. Losing a name is the
   // cheaper error.
@@ -536,7 +544,9 @@ export function productInitiatorLabel(row: {
   if (row.source && !AUDIT_SOURCES.has(row.source)) return 'Not recorded';
   const name = row.username?.trim();
   if (!name) {
-    return row.userId?.startsWith('system:') ? 'Automated' : 'Not recorded';
+    return row.userId?.startsWith('system:')
+      ? automatedInitiatorLabel(row.executorAgentId ?? row.userId)
+      : 'Not recorded';
   }
   if (row.agentId) return `${name} (through the AI assistant, delegated)`;
   if (HUMAN_ONLY_ACTIONS.has(row.action)) return `${name} (directly)`;
@@ -565,6 +575,33 @@ const EXECUTOR_LABELS: Record<string, string> = {
   service: 'Service callback',
   scheduler: 'Automated',
 };
+
+/**
+ * R-17 (F-161): known automation jobs, as product words. Keyed by the executor id the writer
+ * recorded off-chain (`executorAgentId`), never by the action — two jobs may produce the same
+ * action. An id that is not listed here keeps the bare «Automated»: naming a job we cannot
+ * recognise would be a guess, and the token itself never reaches the export (zero internal names).
+ *
+ * R-17（F-161）：已知的自动化任务，用产品词表示。键是写入侧记在链外的执行方 id
+ * （`executorAgentId`），不是动作 —— 两个任务可能产生同一个动作。未登记的 id 只保留「Automated」：
+ * 认不出名字就不猜，而令牌本身绝不进导出（零内部名）。
+ */
+const AUTOMATION_JOB_LABELS: Readonly<Record<string, string>> = {
+  'system:sweep': 'expiry sweep',
+  
+};
+
+/**
+ * The initiator word for an automation row: «Automated (expiry sweep)» when the recorded executor is
+ * a job this export can name, «Automated» otherwise. Never the executor token itself.
+ *
+ * 自动化行的发起人词：记录的执行方是本导出认得的任务时写「Automated (expiry sweep)」，否则只写
+ * 「Automated」。绝不回显执行方令牌。
+ */
+export function automatedInitiatorLabel(executorAgentId?: string | null): string {
+  const job = executorAgentId ? AUTOMATION_JOB_LABELS[executorAgentId] : undefined;
+  return job ? `Automated (${job})` : 'Automated';
+}
 
 /**
  * R-16: the executor column. `kind` is written once at the write side (`executorKindFor`); readers

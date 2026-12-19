@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { BadRequestException } from '@nestjs/common';
 import { ExternalGovernanceController } from './external-governance.controller';
 import { AuditService } from '../governance-shared/services/audit.service';
 import { GovernancePolicyService } from '../governance-shared/services/governance-policy.service';
@@ -99,6 +100,16 @@ describe('ExternalGovernanceController（D2-3 业务接入 / B2 sidecar 注册�
           source: 'external',
         }),
       );
+    });
+
+    it('F-162：保留字 unknown 不得冒充真实身份（userId / agentId）', async () => {
+      await expect(controller.reportAudit({ userId: 'unknown' })).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(controller.reportAudit({ agentId: 'unknown' })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(audit.log).not.toHaveBeenCalled();
     });
 
     it('空 dto 缺省值：userId=0 / action=chat / source=external / isError=false', async () => {

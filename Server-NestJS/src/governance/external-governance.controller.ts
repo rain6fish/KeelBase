@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Controller, Post, Get, Body, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Post, Get, Body, UseGuards } from '@nestjs/common';
 import { Public } from '../auth/guards/public.decorator';
 import { GovernanceApiGuard } from './governance-api.guard';
 import { AuditService } from '../governance-shared/services/audit.service';
 import { AUDIT_SOURCE, AUDIT_SOURCES, type AuditSource } from '../governance-shared/actor-context';
+import { isReservedRoleId } from '../governance-shared/audit-role';
 import { GovernancePolicyService } from '../governance-shared/services/governance-policy.service';
 import { AiToolEffectsService } from '../governance-shared/services/ai-tool-effects.service';
 import { SidecarRegistryService } from './sidecar-registry.service';
@@ -38,6 +39,16 @@ export class ExternalGovernanceController {
   async reportAudit(@Body() dto: Record<string, unknown>): Promise<{ ok: boolean }> {
     const action = String(dto.action ?? 'chat') as never;
     const userId = dto.userId != null ? String(dto.userId) : '0';
+    const agentId = dto.agentId != null ? String(dto.agentId) : undefined;
+    // F-162: `unknown` is the reserved role literal, not a real identity. A reporter that sends it
+    // would spend the sentinel's meaning ("someone looked and could not name them") on a row where
+    // nobody looked, so the boundary refuses it instead of storing it.
+    //
+    // F-162：`unknown` 是保留的角色字面量，不是真实身份。上报方若把它当 id 发来，等于把「有人看过、
+    // 只是说不出是谁」花在一条没人看过的行上，故边界直接拒收，而不是落库。
+    if (isReservedRoleId(userId) || isReservedRoleId(agentId)) {
+      throw new BadRequestException('unknown is a reserved role value, not an identity');
+    }
     await this.auditService.log({
       userId,
       username: dto.username as string | undefined,
@@ -46,7 +57,7 @@ export class ExternalGovernanceController {
       detail: dto.detail as string | undefined,
       model: dto.model as string | undefined,
       provider: dto.provider as string | undefined,
-      agentId: dto.agentId as string | undefined,
+      agentId,
       // Boundary check: the reporter may name a channel, but only one of the closed set. An
       // unrecognised value is recorded as `external` — the row's provenance — rather than trusting
       // an arbitrary string that the export would then read when it decides the initiated-by cell.

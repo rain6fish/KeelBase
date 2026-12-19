@@ -21,7 +21,7 @@
  # 不要把某份报告里的摘要抄过来 —— 标签会移动，抄来的旧摘要指向旧镜像。
 
  # ---- Backend ----
- FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS server-build
+ FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS server-build
  WORKDIR /app/server
  # 中国网络 npm 官方 tarball 常不可达；默认阿里镜像，海外构建用 --build-arg NPM_REGISTRY=https://registry.npmjs.org 覆盖
  ARG NPM_REGISTRY=https://registry.npmmirror.com
@@ -61,10 +61,17 @@
 # `pino-pretty` 移到 `dependencies` 的原因。
 RUN npm prune --omit=dev
 
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS server
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS server
 WORKDIR /app/server
-RUN sed -i 's#dl-cdn.alpinelinux.org#mirrors.aliyun.com#g' /etc/apk/repositories && \
-    apk add --no-cache wget
+# Pin busybox to the release that carries the fix for CVE-2026-124747; the pinned
+# base image still ships 1.38.0-r9 while the v3.25 repositories carry r13.
+# 将 busybox 定版到含 CVE-2026-124747 修复的版本；钉住的基镜像仍是 1.38.0-r9，
+# 而 v3.25 仓库已有 r13。
+RUN sed -i -e 's#dl-cdn.alpinelinux.org#mirrors.aliyun.com#g' \
+           -e 's#cdn.alpinelinux.org#mirrors.aliyun.com/alpine#g' /etc/apk/repositories && \
+    apk add --no-cache wget && \
+    apk add --no-cache --upgrade \
+      'busybox=1.38.0-r13' 'busybox-binsh=1.38.0-r13' 'ssl_client=1.38.0-r13'
 # The runtime never runs npm: the entrypoint is `node dist/main`, and admin creation / demo seeding run
 # as `node build-scripts/...` (compiled in `server-build`). The npm bundled in the base image is
 # therefore the only source of the pinned base's fixable HIGH findings; removing it takes the compose
@@ -100,7 +107,7 @@ COPY --from=server-build /app/server/dist ./dist
 
  # ---- Builder stage for Admin Console (Vue3 PC Web) ----
  # 双 surface 构建：build:user → dist/user（普通用户工作台，/user 子路径）；build:admin → dist/admin（管理台，/admin）
- FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS admin-build
+ FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS admin-build
  WORKDIR /app/admin
  # 中国网络 npm 官方 tarball 常不可达；默认阿里镜像，海外构建用 --build-arg NPM_REGISTRY=https://registry.npmjs.org 覆盖
  ARG NPM_REGISTRY=https://registry.npmmirror.com

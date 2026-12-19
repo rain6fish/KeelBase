@@ -82,6 +82,20 @@
             </div>
           </div>
         </div>
+        <!-- HS-11: this row's own chain position. `prevHash === null` is genesis, not «unknown» —
+             hiding it would make the first row look like it had no chain entry.
+             HS-11：这一行自己的链位。`prevHash === null` 是创世，不是「未知」—— 藏掉会让首条看起来
+             没有链位。 -->
+        <div class="d-flex ga-2">
+          <span class="text-body-2 text-medium-emphasis" style="min-width: 100px">{{ t('opAuditPrevHash') }}</span>
+          <span v-if="expanded.prevHash == null" class="text-body-2 text-medium-emphasis">{{ t('opAuditFirstRow') }}</span>
+          <code v-else class="text-caption">{{ expanded.prevHash }}</code>
+        </div>
+        <div class="d-flex ga-2">
+          <span class="text-body-2 text-medium-emphasis" style="min-width: 100px">{{ t('opAuditHash') }}</span>
+          <code class="text-caption">{{ expanded.hash ?? '—' }}</code>
+          <el-tag v-if="brokenIds.has(expanded.id)" size="small" type="danger" effect="plain">{{ t('opAuditBroken') }}</el-tag>
+        </div>
         <!-- L3 技术详情：请求体折叠（业务化原则：技术信息点击详情再查看） -->
         <div v-if="expanded.requestBody" class="d-flex ga-2">
           <span class="text-body-2 text-medium-emphasis" style="min-width: 100px">requestBody</span>
@@ -118,6 +132,7 @@ import { tFeature } from '@/i18n'
 import { downloadCsv } from '@/utils/csv'
 import { formatTime } from '@/utils/format'
 import type { OperationAuditLog } from '@/types/admin'
+import type { ChainVerifyResult } from '@/types/audit'
 
 const { t } = useI18n()
 const snackbar = useSnackbarStore()
@@ -131,6 +146,8 @@ const userId = ref('')
 const range = ref('all')
 const since = ref<string | undefined>(undefined)
 const expanded = ref<OperationAuditLog | null>(null)
+const chain = ref<ChainVerifyResult | null>(null)
+const brokenIds = computed(() => new Set((chain.value?.chain ?? []).filter((n) => n.broken).map((n) => n.id)))
 
 const headers = computed(() => [
   { key: 'createdAt', title: t('timeCol') },
@@ -209,9 +226,27 @@ function reset() {
   since.value = undefined
   load(1)
 }
+/**
+ * Ask the whole-chain verifier once, on the first expand. The verifier walks the table, so it is not
+ * called on page load; a failed call leaves the rows readable and simply omits the break tag.
+ *
+ * 首次展开时问一次整链校验器。它会扫全表，故不在页面加载时调用；调用失败时行仍可读，只是不标断点。
+ */
+async function ensureChain() {
+  if (chain.value) return
+  try {
+    chain.value = await auditApi.opVerify()
+  } catch {
+    // The row's own prevHash/hash still answer «where is this row on the chain»; only the break
+    // verdict is unavailable.
+    // 行自己的 prevHash/hash 仍能回答「这一行在链上哪里」；缺的只是断链结论。
+  }
+}
 function toggleExpand(id: number) {
   const log = logs.value.find((l) => l.id === id)
-  expanded.value = expanded.value?.id === id ? null : (log ?? null)
+  const next = expanded.value?.id === id ? null : (log ?? null)
+  expanded.value = next
+  if (next) void ensureChain()
 }
 function prettyJson(s?: string | null): string {
   if (!s) return '-'

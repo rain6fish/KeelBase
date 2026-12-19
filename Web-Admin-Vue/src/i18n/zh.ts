@@ -1706,6 +1706,10 @@ const zh = {
   reviewStatusUnavailable: '复核状态取不到 —— 不代表都复核过了',
   changesLabel: '变更字段',
   wasLabel: '原为',
+  opAuditPrevHash: '前一条 hash',
+  opAuditHash: '本条 hash',
+  opAuditFirstRow: '首条（无前一条）',
+  opAuditBroken: '对不上',
   // G-1 event-time authorization snapshot (`operation_audit_logs.authorization`): why this human write
   // was allowed. The heading reuses the root-level `authzBasis` (line 22); only the snapshot's parts
   // are new here.

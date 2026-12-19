@@ -424,6 +424,29 @@ if (ev.format === 'keelbase-audit-evidence/9') {
     badEntry
       ? bad('rowRoles 条目结构（auditRowId + executorKind 闭集）', JSON.stringify(badEntry).slice(0, 80))
       : ok('rowRoles 条目结构（auditRowId + executorKind 闭集）');
+
+    // The signature proves the projection was signed; it does not prove the projection covers every
+    // chain row exactly once. One missing entry plus one duplicate passes every per-entry check, so
+    // the correspondence is asserted here: same count, unique ids, and the documented chain order.
+    //
+    // 签名证明的是「这份投影被签过」，不是「它恰好覆盖了每条链行一次」。缺一条再加一条重复，可以
+    // 通过上面每一条逐项检查，故一一对应要在这里断言：行数相同、id 唯一、且与文档写明的链序一致。
+    const chainRows = Array.isArray(ev.chain) ? ev.chain : [];
+    const chainIds = chainRows.map((r) => r && r.id);
+    const roleIds = ev.rowRoles.map((r) => (r && typeof r === 'object' ? r.auditRowId : undefined));
+    const countsMatch = chainIds.length === roleIds.length;
+    countsMatch
+      ? ok('rowRoles 与 chain 行数一致', `${roleIds.length}`)
+      : bad('rowRoles 与 chain 行数一致', `rowRoles ${roleIds.length} · chain ${chainIds.length}`);
+    const uniqueIds = new Set(roleIds).size === roleIds.length;
+    uniqueIds
+      ? ok('rowRoles 的 auditRowId 唯一')
+      : bad('rowRoles 的 auditRowId 唯一', '存在重复');
+    const inChainOrder =
+      countsMatch && uniqueIds && chainIds.every((id, i) => roleIds[i] === id);
+    inChainOrder
+      ? ok('rowRoles 与 chain 逐行对应（同序、同集合）', `seq 1–${chainIds.length}`)
+      : bad('rowRoles 与 chain 逐行对应（同序、同集合）', '缺行 / 重复 / 多行 / 换序');
   }
 }
 

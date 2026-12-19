@@ -43,13 +43,32 @@ export type ExecutorKind = (typeof EXECUTOR_KIND)[keyof typeof EXECUTOR_KIND];
  * R-16 (F-158): the reserved literal a writer stores when it ran after the split and the role is
  * genuinely not known. It is **not** `NULL`: `NULL` stays the mark of a row written before the split
  * (never backfilled), while this literal is a recorded fact — someone looked and could not name the
- * role. Real identifiers equal to `unknown` are refused by the writers.
+ * role.
+ *
+ * <p>The shared write path cannot tell this sentinel apart from a real identifier, so the rejection
+ * lives where an identity enters from outside: the external-audit boundary refuses an id equal to
+ * this literal (see `isReservedRoleId`). In-app writers may pass it only as the sentinel.
  *
  * R-16（F-158）：拆字段之后写入、而角色确实不知道时，写点存下的保留字面量。它**不是** `NULL`：
  * `NULL` 仍是拆字段之前那些行的标记（永不回填），而这个字面量是一条**已记录的事实**——有人看过，
- * 只是说不出是谁。真实标识若等于 `unknown`，写点一律拒收。
+ * 只是说不出是谁。
+ *
+ * <p>共享写入路径分不清这个保留字与真实标识，故拒收发生在**身份自外进入的边界**：外报审计入口
+ * 拒收等于该字面量的 id（见 `isReservedRoleId`）。应用内的写点只可把它当作保留字使用。
  */
 export const UNKNOWN_ROLE = 'unknown';
+
+/**
+ * F-162: true when a value is the reserved role literal. A boundary that accepts a real identity
+ * must refuse it — otherwise a reporter (or a caller) can spend the sentinel's meaning on a row
+ * where nobody looked.
+ *
+ * F-162：值是否为保留的角色字面量。接受真实身份的边界必须拒收它 —— 否则上报方（或调用方）就能把
+ * 「有人看过、只是说不出」的含义，花在一条根本没人看过的行上。
+ */
+export function isReservedRoleId(id: string | null | undefined): boolean {
+  return id === UNKNOWN_ROLE;
+}
 
 export interface ExecutorKindInput {
   agentId?: string | null;

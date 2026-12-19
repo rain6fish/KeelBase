@@ -141,7 +141,7 @@ describe('AuditAnswersService', () => {
 
     expect(matrix.rows[0].slice(1, 3)).toEqual(['Write-hold release', 'Result unknown']);
     expect(matrix.rows[1].slice(1, 3)).toEqual(['Write-hold release', 'Rejected']);
-    expect(matrix.rows[2][5]).toBe('Automated');
+    expect(matrix.rows[2][5]).toBe('Automated (expiry sweep)');
     expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
 
@@ -191,32 +191,51 @@ describe('AuditAnswersService', () => {
    * 姓名不得作为一件他没做过的事的发起人再次出现。
    */
   it('one sweep, two rows: the expiry and the release name the same automated initiator', async () => {
-    const { service } = build([
+    const { service } = build(
+      [
+        {
+          id: 41,
+          action: 'tool_confirmation',
+          outcome: 'timeout',
+          isError: true,
+          tool: 'create_event',
+          username: 'alice',
+          userId: '7',
+          conversationId: 'conv-41',
+          source: AUDIT_SOURCE.AUTOMATION,
+        },
+        {
+          id: 42,
+          action: 'claim_release',
+          outcome: null,
+          tool: 'create_event',
+          username: null,
+          userId: 'system:sweep',
+          detail: 'release write claim #9 (create_event, as user 7) → released; origin: window closed',
+        },
+      ],
       {
-        id: 41,
-        action: 'tool_confirmation',
-        outcome: 'timeout',
-        isError: true,
-        tool: 'create_event',
-        username: 'alice',
-        userId: '7',
-        conversationId: 'conv-41',
-        source: AUDIT_SOURCE.AUTOMATION,
+        roleRows: [
+          // R-17: the expiry row records the job it ran as; the release row records the sweep as
+          // the system principal. Both therefore name the same job, and neither names the operator.
+          // R-17：到期行记着自己跑的任务；释放行把清扫记为主体。两行因此点同一个任务，也都不点名操作人。
+          {
+            id: 41,
+            triggerUserId: 'unknown',
+            approverUserId: 'unknown',
+            executorKind: 'scheduler',
+            executorAgentId: 'system:sweep',
+          },
+        ],
       },
-      {
-        id: 42,
-        action: 'claim_release',
-        outcome: null,
-        tool: 'create_event',
-        username: null,
-        userId: 'system:sweep',
-        detail: 'release write claim #9 (create_event, as user 7) → released; origin: window closed',
-      },
-    ]);
+    );
 
     const matrix = await service.export({ limit: 500 }, undefined, reader);
 
-    expect(matrix.rows.map((cells) => cells[5])).toEqual(['Automated', 'Automated']);
+    expect(matrix.rows.map((cells) => cells[5])).toEqual([
+      'Automated (expiry sweep)',
+      'Automated (expiry sweep)',
+    ]);
     expect(matrix.rows[0][5]).not.toContain('alice');
     expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
@@ -755,6 +774,61 @@ describe('AuditAnswersService', () => {
       'operator-li (through the AI assistant)',
       'Automated',
     ]);
+  });
+
+  /**
+   * R-17 (F-161): a known automation job is named in the initiator cell. The label reads the recorded
+   * executor id; an unlisted id keeps the bare «Automated», and the token never reaches the page.
+   *
+   * R-17（F-161）：已知的自动化任务在发起人格里点名。任务名读记录的执行方 id；未登记的 id 只写
+   * 「Automated」，令牌绝不进页面。
+   */
+  it('R-17: the sweep row names its job; an unknown job stays «Automated»', async () => {
+    const { service } = build(
+      [
+        {
+          id: 61,
+          userId: '7',
+          username: 'alex',
+          action: 'tool_confirmation',
+          source: 'automation',
+          outcome: 'timeout',
+        },
+        {
+          id: 62,
+          userId: '7',
+          username: 'alex',
+          action: 'tool_confirmation',
+          source: 'automation',
+          outcome: 'timeout',
+        },
+      ],
+      {
+        roleRows: [
+          {
+            id: 61,
+            triggerUserId: 'unknown',
+            approverUserId: 'unknown',
+            executorKind: 'scheduler',
+            executorAgentId: 'system:sweep',
+          },
+          {
+            id: 62,
+            triggerUserId: 'unknown',
+            approverUserId: 'unknown',
+            executorKind: 'scheduler',
+            executorAgentId: 'system:other',
+          },
+        ],
+      },
+    );
+
+    const matrix = await service.export({ limit: 500 }, undefined, reader);
+    expect(matrix.rows.map((cells) => cells[5])).toEqual([
+      'Automated (expiry sweep)',
+      'Automated',
+    ]);
+    expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
 });
 
