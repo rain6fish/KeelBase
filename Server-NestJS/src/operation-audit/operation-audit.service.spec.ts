@@ -254,7 +254,7 @@ describe('OperationAuditService', () => {
 
     it('paginates and orders by createdAt desc, attaching username', async () => {
       const qb = mockQueryBuilder([
-        { log_id: 1, log_user_id: 2, log_action: 'CREATE', log_method: 'POST', log_path: '/events', log_feature_key: 'events.create', log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: 201, log_createdAt: new Date(), username: 'alex' },
+        { log_id: 1, log_user_id: 2, log_action: 'CREATE', log_method: 'POST', log_path: '/events', log_feature_key: 'events.create', log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: 201, log_prev_hash: 'prev-h', log_hash: 'cur-h', log_createdAt: new Date(), username: 'alex' },
       ]);
 
       const result = await service.getLogs(1, 20);
@@ -267,6 +267,10 @@ describe('OperationAuditService', () => {
         featureKey: 'events.create',
         username: 'alex',
       });
+      // HS-11: the chain position is part of the row, not a field the reader derives.
+      // HS-11：链位是这一行的字段，不是读侧自行推导出来的。
+      expect(result.items[0].prevHash).toBe('prev-h');
+      expect(result.items[0].hash).toBe('cur-h');
       expect(qb.leftJoin).toHaveBeenCalledWith('users', 'u', 'u.id = log.userId');
       expect(qb.skip).toHaveBeenCalledWith(0);
       expect(qb.take).toHaveBeenCalledWith(20);
@@ -339,7 +343,7 @@ describe('OperationAuditService', () => {
 
     it('maps rows with null userId/statusCode/username to null', async () => {
       mockQueryBuilder([
-        { log_id: 1, log_user_id: null, log_action: 'LOGIN', log_method: 'POST', log_path: '/auth/login', log_feature_key: null, log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: null, log_createdAt: new Date(), username: null },
+        { log_id: 1, log_user_id: null, log_action: 'LOGIN', log_method: 'POST', log_path: '/auth/login', log_feature_key: null, log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: null, log_prev_hash: null, log_hash: null, log_createdAt: new Date(), username: null },
       ]);
 
       const result = await service.getLogs(1, 20);
@@ -347,6 +351,8 @@ describe('OperationAuditService', () => {
       expect(result.items[0].userId).toBeNull();
       expect(result.items[0].statusCode).toBeNull();
       expect(result.items[0].username).toBeNull();
+      expect(result.items[0].prevHash).toBeNull();
+      expect(result.items[0].hash).toBeNull();
     });
   });
 

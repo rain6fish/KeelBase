@@ -6,15 +6,16 @@ import { createI18n } from 'vue-i18n'
 import zh from '@/i18n/zh'
 import en from '@/i18n/en'
 
-const { opLogsMock, errorMock, successMock, csvMock } = vi.hoisted(() => ({
+const { opLogsMock, opVerifyMock, errorMock, successMock, csvMock } = vi.hoisted(() => ({
   opLogsMock: vi.fn(),
+  opVerifyMock: vi.fn(),
   errorMock: vi.fn(),
   successMock: vi.fn(),
   csvMock: vi.fn(),
 }))
 
 vi.mock('@/api/audit', () => ({
-  auditApi: { opLogs: opLogsMock, logs: vi.fn(), stats: vi.fn() },
+  auditApi: { opLogs: opLogsMock, opVerify: opVerifyMock, logs: vi.fn(), stats: vi.fn() },
 }))
 vi.mock('@/stores/snackbar', () => ({
   useSnackbarStore: () => ({ error: errorMock, success: successMock }),
@@ -39,6 +40,10 @@ function mountView() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // The panel asks the whole-chain verifier once, on first expand. A default keeps every existing
+  // case independent of that call; the chain cases override it.
+  // 面板在首次展开时问一次整链校验器。默认值让既有用例不依赖这次调用；链位用例自行覆盖。
+  opVerifyMock.mockResolvedValue({ valid: true, checked: 0, brokenIndex: null, chain: [] })
 })
 
 describe('OpAuditView', () => {
@@ -198,6 +203,127 @@ describe('OpAuditView', () => {
       await flushPromises()
 
       expect(wrapper.text()).toContain('not-json')
+      wrapper.unmount()
+    })
+  })
+
+  // HS-11 / P0-20a: the row already carries its chain position; the panel must show it, and a null
+  // prevHash is genesis rather than «unknown». The break verdict comes from the whole-chain verify
+  // endpoint — page-local adjacency cannot stand in for it.
+  //
+  // HS-11 / P0-20a：这一行本来就带着链位，面板必须显示；`prevHash=null` 是创世，不是「未知」。
+  // 断链结论取自整链 verify —— 页内相邻判定不能冒充它。
+  describe('HS-11 链位与断点', () => {
+    const AppTableStub = {
+      name: 'AppTable',
+      props: ['headers', 'items'],
+      template:
+        '<div class="app-table-stub"><template v-for="item in items" :key="item.id"><slot name="item.actions" :item="item" /></template></div>',
+    }
+
+    function mountExpandable() {
+      const i18n = createI18n({ legacy: false, locale: 'zh', messages: { zh, en } })
+      return mount(OpAuditView, {
+        global: {
+          plugins: [i18n, ElementPlus],
+          stubs: {
+            PageHeader: PageHeaderStub,
+            AppTable: AppTableStub,
+            AppPagination: true,
+            RangeFilter: true,
+            AppIcon: true,
+          },
+        },
+      })
+    }
+
+    it('prevHash=null 显示「首条」，不隐藏创世', async () => {
+      opLogsMock.mockResolvedValue({
+        items: [
+          {
+            id: 1,
+            action: 'events.create',
+            method: 'POST',
+            path: '/api/v1/events',
+            statusCode: 201,
+            createdAt: '2026-08-20T10:00:00Z',
+            prevHash: null,
+            hash: 'cur-h',
+          },
+        ],
+        total: 1,
+      })
+
+      const wrapper = mountExpandable()
+      await flushPromises()
+      await wrapper.find('.app-table-stub button').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('首条')
+      expect(wrapper.text()).toContain('cur-h')
+      expect(opVerifyMock).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    })
+
+    it('非首条同时显示 prevHash 与 hash', async () => {
+      opLogsMock.mockResolvedValue({
+        items: [
+          {
+            id: 2,
+            action: 'events.create',
+            method: 'POST',
+            path: '/api/v1/events',
+            statusCode: 201,
+            createdAt: '2026-08-20T10:00:00Z',
+            prevHash: 'prev-h',
+            hash: 'cur-h',
+          },
+        ],
+        total: 1,
+      })
+
+      const wrapper = mountExpandable()
+      await flushPromises()
+      await wrapper.find('.app-table-stub button').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('prev-h')
+      expect(wrapper.text()).toContain('cur-h')
+      wrapper.unmount()
+    })
+
+    it('verify 标出的断点行显示「对不上」', async () => {
+      opVerifyMock.mockResolvedValue({
+        valid: false,
+        checked: 2,
+        brokenIndex: 1,
+        chain: [
+          { id: 1, createdAt: '2026-08-20T09:00:00Z', action: 'events.create', prevHash: null, hash: 'h1' },
+          { id: 2, createdAt: '2026-08-20T10:00:00Z', action: 'events.create', prevHash: 'wrong', hash: 'h2', broken: true },
+        ],
+      })
+      opLogsMock.mockResolvedValue({
+        items: [
+          {
+            id: 2,
+            action: 'events.create',
+            method: 'POST',
+            path: '/api/v1/events',
+            statusCode: 201,
+            createdAt: '2026-08-20T10:00:00Z',
+            prevHash: 'wrong',
+            hash: 'h2',
+          },
+        ],
+        total: 1,
+      })
+
+      const wrapper = mountExpandable()
+      await flushPromises()
+      await wrapper.find('.app-table-stub button').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('对不上')
       wrapper.unmount()
     })
   })
