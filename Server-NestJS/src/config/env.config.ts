@@ -135,6 +135,12 @@ export const envValidationSchema = Joi.object({
   // OAuth 中国区第三方
   WECHAT_APP_ID: Joi.string().allow('').default(''),
   WECHAT_APP_SECRET: Joi.string().allow('').default(''),
+  // P2-2 H5 share: 64 hex chars; empty/invalid => share endpoints 404 (fail closed).
+  // P2-2 H5 分享：64 位 hex 密钥；缺省/非法 ⇒ 分享端点 404（失败关闭）
+  WECHAT_SHARE_TOKEN_KEY: Joi.string().allow('').default(''),
+  // P2-2 subscribe sends: explicit true is required (default false => zero sends).
+  // P2-2 订阅发送：显式 true 才发送（默认 false ⇒ 零发送）
+  WECHAT_SUBSCRIBE_ENABLED: Joi.boolean().default(false),
   // MINI-2 微信订阅消息：事件提醒模板 ID（小程序后台申请；空则不发送）
   WECHAT_REMIND_TEMPLATE_ID: Joi.string().allow('').default(''),
   ALIPAY_APP_ID: Joi.string().allow('').default(''),

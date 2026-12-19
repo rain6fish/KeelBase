@@ -101,6 +101,7 @@ const workbenchRoute: RouteRecordRaw = {
     // 左侧菜单一项不少——聊天是入口，不是唯一的门。
     { path: 'ai', name: 'workbench-ai', component: () => import('@/views/workbench/AiChatView.vue'), meta: { title: 'aiAssistant' } },
     { path: '', name: 'workbench-home', component: () => import('@/views/workbench/WorkbenchHomeView.vue'), meta: { title: 'navWorkbench' } },
+    { path: 'share/:token', name: 'workbench-share', component: () => import('@/views/workbench/ShareLandingView.vue'), meta: { title: 'shareLandingTitle', roles: ['user', 'admin'] } },
     // Self boundary view: the same server-read-only page as the console, scoped to the signed-in user.
     // 本人边界视图：与控制台同一页，只读服务端数据，范围限当前用户。
     { path: 'my-access', name: 'workbench-my-access', component: () => import('@/views/permissions/PermissionsView.vue'), meta: { title: 'navMyAccess' } },
