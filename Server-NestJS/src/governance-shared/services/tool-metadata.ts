@@ -121,6 +121,8 @@ export const TOOL_METADATA: Readonly<Record<string, ToolMetadata>> = {
   create_point_record: { label: 'Create point record', event: 'PointRecordCreated' },
   query_points_ledgers: { label: 'Query points ledgers' },
   create_points_ledger: { label: 'Create points ledger', event: 'PointsLedgerCreated' },
+  query_site_visit_requests: { label: 'Query site visit requests' },
+  create_site_visit_request: { label: 'Create site visit request', event: 'SiteVisitRequestCreated' },
   // 外部（B 路径代理）：名字来自目标系统，本仓不注册
   update_customer_status: { label: 'Update customer status', event: 'CustomerStatusUpdated', external: true },
 };
