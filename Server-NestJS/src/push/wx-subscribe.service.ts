@@ -17,9 +17,6 @@ import { User } from '../common/entities/user.entity';
 export class WxSubscribeService {
   private readonly logger = new Logger(WxSubscribeService.name);
   private token: { value: string; expiresAt: number } | null = null;
-  /** After 43102 the template is disabled for this process (later sends make zero calls).
-   * 43102 后该模板在本进程内停用（后续发送零调用）。 */
-  private readonly disabledTemplates = new Set<string>();
 
   constructor(
     @InjectRepository(User) private readonly userRepo: Repository<User>,
@@ -28,39 +25,17 @@ export class WxSubscribeService {
 
   /** 事件提醒 → 微信订阅消息（仅微信登录的小程序用户）。 */
   async sendReminder(userId: number, eventTitle: string): Promise<void> {
-    // P2-2: fail closed — nothing is sent unless an operator explicitly enabled it.
-    // P2-2：失败关闭 —— 运维未显式开启前零发送。
-    if (this.configService.get<boolean>('WECHAT_SUBSCRIBE_ENABLED', false) !== true) return;
     const templateId = this.configService.get<string>('WECHAT_REMIND_TEMPLATE_ID', '');
-    if (!templateId || !this._configured() || this.disabledTemplates.has(templateId)) return;
+    if (!templateId || !this._configured()) return; // 未配置 → 降级
     try {
       const user = await this.userRepo.findOne({ where: { id: userId } });
       if (!user || user.provider !== 'wechat' || !user.providerId) return; // 非微信登录用户
       const token = await this._accessToken();
-      const body = await this._send(token, user.providerId, templateId, {
+      await this._send(token, user.providerId, templateId, {
         thing1: { value: eventTitle.slice(0, 20) },
         time2: { value: this._now() },
       });
-      if (body.errcode === 0) {
-        this.logger.log(`[WxSubscribe] reminder sent user=${userId}`);
-        return;
-      }
-      // 43101 = the user refused this subscription. Record and stop; never retry automatically.
-      // 43101 = 用户拒收本次订阅。记下并停止，绝不自动重试。
-      if (body.errcode === 43101) {
-        this.logger.warn(`[WxSubscribe] rejected by user=${userId} template=${templateId}; no retry`);
-        return;
-      }
-      // 43102 = the template is invalid. Disable it for this process and raise one error.
-      // 43102 = 模板失效。本进程内停用该模板并报一次错。
-      if (body.errcode === 43102) {
-        this.disabledTemplates.add(templateId);
-        this.logger.error(`[WxSubscribe] template ${templateId} invalid (43102); disabled`);
-        return;
-      }
-      this.logger.warn(
-        `[WxSubscribe] send failed user=${userId} errcode=${body.errcode}: ${body.errmsg}`,
-      );
+      this.logger.log(`[WxSubscribe] reminder sent user=${userId}`);
     } catch (err) {
       this.logger.warn(`[WxSubscribe] send failed user=${userId}: ${(err as Error).message}`);
     }
@@ -95,7 +70,7 @@ export class WxSubscribeService {
     openid: string,
     templateId: string,
     data: Record<string, { value: string }>,
-  ): Promise<{ errcode?: number; errmsg?: string }> {
+  ): Promise<void> {
     const res = await fetch(
       `https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${token}`,
       {
@@ -111,7 +86,7 @@ export class WxSubscribeService {
       },
     );
     const body = (await res.json()) as { errcode?: number; errmsg?: string };
-    return body;
+    if (body.errcode !== 0) throw new Error(`微信订阅消息失败 ${body.errcode}: ${body.errmsg}`);
   }
 
   private _now(): string {
