@@ -16,6 +16,7 @@ import '../../features/events/presentation/pages/event_form_page.dart';
 import '../../features/explore/presentation/pages/explore_page.dart';
 import '../../features/ai/presentation/pages/ai_chat_page.dart';
 import '../../features/todos/presentation/pages/todos_page.dart';
+import '../../features/site_visit_requests/presentation/pages/site_visit_requests_page.dart';
 import '../../features/leave_requests/presentation/pages/leave_requests_page.dart';
 import '../../features/inventory_movements/presentation/pages/inventory_movements_page.dart';
 import '../../features/asset_loans/presentation/pages/asset_loans_page.dart';
@@ -391,6 +392,11 @@ GoRouter createRouter(
       GoRoute(
         path: '/leave_requests',
         builder: (_, _) => const LeaveRequestsPage(),
+      ),
+      // 拜访计划（EASY-2 生成）
+      GoRoute(
+        path: '/site_visit_requests',
+        builder: (_, _) => const SiteVisitRequestsPage(),
       ),
       // Legal pages
       GoRoute(

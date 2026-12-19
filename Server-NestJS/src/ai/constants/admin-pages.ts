@@ -27,6 +27,7 @@ export const ADMIN_PAGE_ROUTES: Record<
   system: { route: '/system', description: '系统信息' },
   trash: { route: '/trash', description: '回收站' },
   'data-import': { route: '/data-import', description: '数据导入' },
+  site_visit_requests: { route: '/site_visit_requests', description: '拜访计划管理' },
   leave_requests: { route: '/leave_requests', description: '请假申请管理' },
   inventory_movements: { route: '/inventory_movements', description: '库存出入库管理' },
   asset_loans: { route: '/asset_loans', description: '资产借用管理' },
