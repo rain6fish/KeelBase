@@ -786,8 +786,6 @@ npm run migration:run
 | PATCH | /api/v1/todos/:id | Yes | 本人或同组或管理员 | 更新待办 |
 | PATCH | /api/v1/todos/:id/complete | Yes | 本人或同组或管理员 | 切换待办完成状态 |
 | DELETE | /api/v1/todos/:id | Yes | 本人或同组或管理员 | 删除待办 |
-| POST | /api/v1/share-tokens | Yes | 分享者可读 | 签发 H5 分享 token（AES-256-GCM，7 天 TTL；未配置 `WECHAT_SHARE_TOKEN_KEY` ⇒ 两个端点均 404） |
-| GET | /api/v1/share-tokens/:token | Yes | 访问者按 CASL/行级范围 | 解析分享 token 并返回可打开对象；过期/篡改/越权/不存在统一中性 404 |
 | GET | /api/v1/events | Yes | 本人或同组织 | 范围查询事件 |
 | GET | /api/v1/events/search | Yes | 本人或同组织 | 事件搜索（title/description LIKE，按数据范围行级限定） |
 | GET | /api/v1/events/admin/all | Yes (ADMIN) | — | 全量事件列表（分页） |
