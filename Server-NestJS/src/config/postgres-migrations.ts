@@ -121,6 +121,7 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   // drifts from the migration schema.
   // S6 生成模块 site_visit_requests：pg 侧也要有这张表，否则实体↔迁移漂移。
   '*AddSiteVisitRequests*',
+  '*AddSiteVisitRequestAttachments*',
   // CONF-3：确认行的渲染凭据两列（postgres 侧同样需要，否则实体要的列在 pg 上不存在）
   '*AddConfirmationRenderProof*',
   // AW-15: the claim row's decision basis (role + policy revision) — postgres needs it too, or the

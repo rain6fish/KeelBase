@@ -33,6 +33,17 @@ export class SiteVisitRequest {
   @Column({ nullable: true })
   customerId?: number;
 
+  /**
+   * Business Spec 的 `json` 字段不在薄协议词汇表内，按 AGENTS.md §3 手写扩展。
+   * 存量导出形如 `{"files":["quote.pdf"]}`；内容原样保存，不做结构化猜测。
+   *
+   * The Business Spec `json` field is outside the thin protocol vocabulary, so it is a
+   * hand-written extension per AGENTS.md §3. Legacy exports look like `{"files":["quote.pdf"]}`;
+   * the value is stored as given, without guessing at its structure.
+   */
+  @Column({ type: 'simple-json', nullable: true })
+  attachments?: Record<string, unknown> | null;
+
   @Column({ nullable: true, name: 'user_id' })
   userId?: number;
 
