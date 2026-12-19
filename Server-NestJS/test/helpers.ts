@@ -43,6 +43,7 @@ import { CrmModule } from '../src/crm/crm.module';
 import { PmModule } from '../src/pm/pm.module';
 import { ApprovalModule } from '../src/approval/approval.module';
 import { SuppliersModule } from '../src/suppliers/suppliers.module';
+import { SiteVisitRequestsModule } from '../src/site_visit_requests/site_visit_requests.module';
 import { BooksModule } from '../src/books/books.module';
 import { NotesModule } from '../src/notes/notes.module';
 import { FormBuilderModule } from '../src/form-builder/form-builder.module';
@@ -196,7 +197,7 @@ pruneStaleE2eDbs();
     PmModule,
     ApprovalModule,
     SuppliersModule,
-    BooksModule,
+    SiteVisitRequestsModule,
     NotesModule,
     FormBuilderModule,
     PointsModule,
