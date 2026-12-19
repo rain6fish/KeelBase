@@ -484,6 +484,13 @@ const en: ZhDict = {
   ledgerMessages: '{n} messages',
   ledgerTrace: 'Execution trace',
   navWorkbench: 'Workbench',
+  shareLandingTitle: 'Shared item',
+  shareLoading: 'Resolving the share link…',
+  shareUnavailable: 'This share is unavailable',
+  shareUnavailableHint: 'The link may have expired, been revoked, or you may not have access.',
+  shareReady: 'The share link passed the access check',
+  shareOpen: 'Open',
+  shareBack: 'Back to workbench',
   navMy: 'My',
   navMyAccess: 'My access boundary',
 

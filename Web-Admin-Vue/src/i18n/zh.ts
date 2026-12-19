@@ -485,6 +485,13 @@ const zh = {
   ledgerMessages: '{n} 条消息',
   ledgerTrace: '执行轨迹',
   navWorkbench: '工作台',
+  shareLandingTitle: '分享内容',
+  shareLoading: '正在解析分享链接…',
+  shareUnavailable: '分享不可用',
+  shareUnavailableHint: '链接可能已过期、被撤销，或你没有访问权限。',
+  shareReady: '分享链接已通过授权校验',
+  shareOpen: '打开',
+  shareBack: '回工作台',
   navMy: '我的',
   navMyAccess: '我的权限边界',
 
