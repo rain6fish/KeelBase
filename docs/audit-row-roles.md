@@ -56,6 +56,11 @@ records the facts; changing the cell is the next slice. Old rows stay `NULL` (no
 R4 裁决行与执行行写批准人；执行方由 `executorKindFor` 算一次（`person` / `agent` / `service` /
 `scheduler`）。**导出还不读它们** —— 这一段先把事实记下来，改那一格是下一段。旧行保持 `NULL`（不回填）。
 
+> F-162: the reserved literal is for in-app writers only. The shared write path cannot tell a real id
+> from the sentinel, so the external-audit boundary refuses an id equal to `unknown` (400) instead of
+> storing it as if someone had looked. / F-162：保留字只给应用内写点当哨兵。共享写路径分不清真实 id
+> 与保留字，故外报审计入口把等于 `unknown` 的 id 拒收（400），而不是当成「有人看过」落库。
+
 ## 3.6 Slice 2 — the export can carry the roles (2026-12-17)
 
 `GET /audit/answers` takes `includeRoles=1`: the download gains two columns, **Approver** and
