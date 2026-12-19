@@ -2,7 +2,7 @@
   "schema": 1,
   "identity": "keelbase-application",
   "generator": "keelbase",
-  "generatorVersion": "1.5.0",
+  "generatorVersion": "1.5.2",
   "protocol": "1.1",
   "modules": [
     "asset_loans",
@@ -16,6 +16,7 @@
     "points_ledgers",
     "posts",
     "reports",
+    "site_visit_requests",
     "suppliers",
     "tags"
   ],
@@ -58,6 +59,13 @@
       "fields": [
         "requestNo",
         "reason"
+      ]
+    },
+    {
+      "module": "site_visit_requests",
+      "fields": [
+        "title",
+        "note"
       ]
     }
   ]

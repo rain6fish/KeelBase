@@ -20,6 +20,8 @@ import { EventsModule } from '../events/events.module';
 import { UsersModule } from '../users/users.module';
 import { TodosModule } from '../todos/todos.module';
 import { TodosService } from '../todos/todos.service';
+import { SiteVisitRequestsModule } from '../site_visit_requests/site_visit_requests.module';
+import { SiteVisitRequestsService } from '../site_visit_requests/site_visit_requests.service';
 import { LeaveRequestsModule } from '../leave_requests/leave_requests.module';
 import { LeaveRequestsService } from '../leave_requests/leave_requests.service';
 import { InventoryMovementsModule } from '../inventory_movements/inventory_movements.module';
@@ -111,6 +113,8 @@ import { NavigatePageTool } from './tools/navigate-page.tool';
 import { AdminNavigatePageTool } from './tools/navigate-admin-page.tool';
 import { CreateEventTool } from './tools/create-event.tool';
 import { CreateTodoTool } from './tools/create-todo.tool';
+import { QuerySiteVisitRequestsTool } from './tools/query-site_visit_requests.tool';
+import { CreateSiteVisitRequestTool } from './tools/create-site_visit_requests.tool';
 import { QueryLeaveRequestsTool } from './tools/query-leave_requests.tool';
 import { CreateLeaveRequestTool } from './tools/create-leave_requests.tool';
 import { QueryInventoryMovementsTool } from './tools/query-inventory_movements.tool';
@@ -232,6 +236,7 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
     EventsModule,
     UsersModule,
     TodosModule,
+    SiteVisitRequestsModule,
     LeaveRequestsModule,
     InventoryMovementsModule,
     AssetLoansModule,
@@ -359,6 +364,7 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
         knowledgeService: KnowledgeService,
         abilityFactory: CaslAbilityFactory,
         todosService: TodosService,
+        site_visit_requestsService: SiteVisitRequestsService,
         leave_requestsService: LeaveRequestsService,
         inventory_movementsService: InventoryMovementsService,
         asset_loansService: AssetLoansService,
@@ -487,6 +493,9 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
         toolRegistry.register(new CreateModuleApplyTool());
         toolRegistry.register(new CreateEventTool(eventsService));
         toolRegistry.register(new CreateTodoTool(todosService));
+        // 拜访计划（EASY-2 自动生成 AI 工具）
+        toolRegistry.register(new QuerySiteVisitRequestsTool(site_visit_requestsService));
+        toolRegistry.register(new CreateSiteVisitRequestTool(site_visit_requestsService));
         // 请假申请（EASY-2 自动生成 AI 工具）
         toolRegistry.register(new QueryLeaveRequestsTool(leave_requestsService));
         toolRegistry.register(new CreateLeaveRequestTool(leave_requestsService));
@@ -636,7 +645,7 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
           toolResultRetention,
         );
       },
-      inject: [ConfigService, EventsService, UsersService, OrgService, OrgDirectoryService, ConversationService, AuditService, AiDailyUsageService, ToolGateService, ToolExecutionService, R4ApprovalService, ToolPresentationService, ToolExposureService, KnowledgeService, CaslAbilityFactory, TodosService, LeaveRequestsService, InventoryMovementsService, AssetLoansService, PointsLedgersService, PointRecordsService, PostsService, TagsService, SuppliersService, NotesService, BooksService, ReportsService, FollowupPlansService, ContractsService, MemoriesService, ConfirmationStore, SettingsService, CircuitBreakerService, AiToolEffectsService, GovernancePolicyService, CrmService, CrmAnalyticsService, PmService, ApprovalService, DelegationTokenService, ContentSafetyService, ToolRegistry, AuthorizationExplainerService, ToolResultRetentionService],
+      inject: [ConfigService, EventsService, UsersService, OrgService, OrgDirectoryService, ConversationService, AuditService, AiDailyUsageService, ToolGateService, ToolExecutionService, R4ApprovalService, ToolPresentationService, ToolExposureService, KnowledgeService, CaslAbilityFactory, TodosService, SiteVisitRequestsService, LeaveRequestsService, InventoryMovementsService, AssetLoansService, PointsLedgersService, PointRecordsService, PostsService, TagsService, SuppliersService, NotesService, BooksService, ReportsService, FollowupPlansService, ContractsService, MemoriesService, ConfirmationStore, SettingsService, CircuitBreakerService, AiToolEffectsService, GovernancePolicyService, CrmService, CrmAnalyticsService, PmService, ApprovalService, DelegationTokenService, ContentSafetyService, ToolRegistry, AuthorizationExplainerService, ToolResultRetentionService],
     },
   ],
   // `AiToolEffectsService` is exported for the hourly maintenance sweep (F-79): it owns the bounded

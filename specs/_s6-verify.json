@@ -1,0 +1,45 @@
+{
+  "module": "site_visit_requests",
+  "plural": "site_visit_requests",
+  "label": "拜访计划",
+  "searchable": true,
+  "fields": [
+    {
+      "name": "title",
+      "type": "string",
+      "required": true,
+      "label": "标题"
+    },
+    {
+      "name": "visitDate",
+      "type": "date",
+      "label": "拜访日期"
+    },
+    {
+      "name": "note",
+      "type": "text",
+      "label": "备注"
+    },
+    {
+      "name": "status",
+      "type": "enum",
+      "enum": [
+        "planned",
+        "done",
+        "cancelled"
+      ],
+      "label": "状态"
+    },
+    {
+      "name": "customerId",
+      "type": "int"
+    }
+  ],
+  "aiTools": {
+    "query": true,
+    "create": {
+      "riskLevel": "R3",
+      "requiresConfirmation": true
+    }
+  }
+}

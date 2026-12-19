@@ -284,6 +284,20 @@ class AppLocalizations {
   String get todoEmpty => _t('No todos yet', '暂无待办');
   String get deleteTodoConfirm => _t('Delete this todo?', '删除该待办？');
 
+  // --- 拜访计划 · 字段占位符 / field placeholders ---
+  String get site_visit_requestsFieldTitle => _t('title', '标题');
+  String get site_visit_requestsFieldVisitDate => _t('visitDate', '拜访日期');
+  String get site_visit_requestsFieldNote => _t('note', '备注');
+  String get site_visit_requestsFieldStatus => _t('status', '状态');
+  String get site_visit_requestsFieldCustomerId => _t('customerId', 'customerId');
+
+
+  // --- 拜访计划（EASY-2 生成） ---
+  String get site_visit_requestsTitle => _t('SiteVisitRequest', '拜访计划');
+  String get site_visit_requestsAddTitle => _t('New SiteVisitRequest', '新增拜访计划');
+  String get site_visit_requestsEmpty => _t('No SiteVisitRequest yet', '暂无拜访计划');
+  String get site_visit_requestsDeleteConfirm => _t('Delete this sitevisitrequest?', '删除该拜访计划？');
+
   // --- 请假申请 · 字段占位符 / field placeholders ---
   String get leave_requestsFieldRequestNo => _t('requestNo', '申请单号');
   String get leave_requestsFieldLeaveType => _t('leaveType', '请假类型');
