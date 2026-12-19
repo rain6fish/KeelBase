@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException, ForbiddenException, ConflictException } from '@nestjs/common';
+import { NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { SiteVisitRequestsService } from './site_visit_requests.service';
 import { SiteVisitRequest } from './site_visit_request.entity';
@@ -22,6 +22,7 @@ describe('SiteVisitRequestsService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockRepo.findOne.mockResolvedValue(null);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SiteVisitRequestsService,
@@ -34,7 +35,10 @@ describe('SiteVisitRequestsService', () => {
   it('creates a site_visit_request bound to user', async () => {
     mockRepo.create.mockReturnValue({ id: 1, userId: 5 });
 
-    const result = await service.create({} as any, 5);
+    const result = await service.create(
+      { title: 'x', status: 'planned', visitDate: daysFromToday(1), customerId: 7 } as any,
+      5,
+    );
 
     expect(mockRepo.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 5 }));
     expect(result.userId).toBe(5);
@@ -111,5 +115,87 @@ describe('SiteVisitRequestsService', () => {
     await service.removeAsAdmin(1);
 
     expect(mockRepo.softDelete).toHaveBeenCalledWith(1);
+  });
+
+  const dateOnly = (d: Date) =>
+    `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+  const daysFromToday = (days: number) => {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() + days);
+    return dateOnly(d);
+  };
+
+  it('rejects a visit date beyond the next 7 days', async () => {
+    await expect(
+      service.create(
+        { title: 'x', status: 'planned', visitDate: daysFromToday(8), customerId: 7 } as any,
+        5,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects a visit date in the past', async () => {
+    await expect(
+      service.create(
+        { title: 'x', status: 'planned', visitDate: daysFromToday(-1), customerId: 7 } as any,
+        5,
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects a plan without a customer', async () => {
+    await expect(
+      service.create({ title: 'x', status: 'planned', visitDate: daysFromToday(1) } as any, 5),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects a plan without a visit date', async () => {
+    await expect(
+      service.create({ title: 'x', status: 'planned', customerId: 7 } as any, 5),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('accepts the boundary date at exactly 7 days out', async () => {
+    mockRepo.findOne.mockResolvedValue(null);
+    mockRepo.create.mockReturnValue({ id: 1, userId: 5 });
+
+    const result = await service.create(
+      { title: 'x', status: 'planned', visitDate: daysFromToday(7), customerId: 7 } as any,
+      5,
+    );
+
+    expect(result.userId).toBe(5);
+    expect(mockRepo.save).toHaveBeenCalled();
+  });
+
+  it('rejects a second plan for the same customer in the same week', async () => {
+    mockRepo.findOne.mockResolvedValue({ id: 2 });
+
+    await expect(
+      service.create(
+        { title: 'x', status: 'planned', visitDate: daysFromToday(3), customerId: 7 } as any,
+        5,
+      ),
+    ).rejects.toThrow(ConflictException);
+    expect(mockRepo.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: 5, customerId: 7 }),
+      }),
+    );
+    expect(mockRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('accepts a plan when no same-week plan exists for that customer', async () => {
+    mockRepo.findOne.mockResolvedValue(null);
+    mockRepo.create.mockReturnValue({ id: 1, userId: 5 });
+
+    await service.create(
+      { title: 'x', status: 'planned', visitDate: daysFromToday(3), customerId: 7 } as any,
+      5,
+    );
+
+    expect(mockRepo.save).toHaveBeenCalled();
   });
 });
