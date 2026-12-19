@@ -1,0 +1,4 @@
+visit_id,title,visit_date,note,status,customer_ref,attachments_json,amount_money
+V-9001,复访华东区重点客户,2026-12-22,确认续约意向,planned,C-1024,"{""files"":[""quote.pdf""]}",0
+V-9002,新客户首次拜访,2026-12-23,介绍产品与报价,planned,C-2056,"{""files"":[]}",0
+V-9003,季度回访,2026-12-24,检查上次问题闭环,done,C-1024,"{""files"":[""checklist.pdf""]}",0
