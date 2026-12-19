@@ -65,7 +65,9 @@ describe('ShareTokenService（P2-2 share token）', () => {
     const token = svc.issue({ objectType: 'event', objectId: 1, issuerId: 1 })!.token;
     const parts = token.split('.');
     const last = parts[3];
-    parts[3] = last.slice(0, -1) + (last.endsWith('A') ? 'B' : 'A');
+    const idx = Math.floor(last.length / 2);
+    const ch = last[idx];
+    parts[3] = last.slice(0, idx) + (ch === 'A' ? 'B' : 'A') + last.slice(idx + 1);
     expect(svc.verify(parts.join('.'))).toBeNull();
   });
 
