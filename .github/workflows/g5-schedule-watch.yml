@@ -29,7 +29,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          since="$(date -u +%Y-%m-%dT21:43:00Z)"
+          # The watch runs at 23:50 UTC, but GitHub may delay it past midnight. Use the most recent
+          # 21:43 slot that is already past, so a delayed watch still looks at yesterday's slot
+          # instead of asking for today's (not yet due) one.
+          #
+          # 看门计划在 23:50 UTC，但可能被延迟过午夜。取「已经过去的最近一个 21:43」，于是延迟的看门
+          # 仍在查昨天那一档，而不是今天尚未到点的档。
+          now="$(date -u +%s)"
+          slot="$(date -u -d "$(date -u +%Y-%m-%d) 21:43" +%s)"
+          if [ "$slot" -gt "$now" ]; then slot=$((slot - 86400)); fi
+          since="$(date -u -d "@$slot" +%Y-%m-%dT%H:%M:%SZ)"
           echo "looking for a scheduled G5 run created at or after $since"
           found="$(gh run list --workflow "G5 artifact contract (advisory)" --event schedule \
                     --limit 20 --json createdAt \
