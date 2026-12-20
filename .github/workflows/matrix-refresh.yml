@@ -64,12 +64,35 @@ jobs:
             echo "changed=1" >> "$GITHUB_OUTPUT"
           fi
 
+      # When main was corrected by hand, an older refresh PR would undo it if merged.
+      # 若 main 已被人工修正，遗留的刷新 PR 合并后会把旧值带回去。
+      - name: Close a stale refresh pull request when the rows already match
+        if: steps.diff.outputs.changed == '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          number="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh pr close "$number" --comment 'Matrix already matches the tags on main.'
+          else
+            echo "No open refresh PR to close."
+          fi
+
       - name: Commit the refreshed rows on the refresh branch
         if: steps.diff.outputs.changed == '1'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git fetch origin "$BRANCH" || true
+          # Never force-push over commits a person put on the refresh branch.
+          # 若刷新分支上有人为提交，拒绝强推覆盖。
+          if git rev-parse --verify --quiet "origin/$BRANCH" >/dev/null; then
+            foreign="$(git log --format=%an "origin/$BRANCH" --not HEAD | sort -u | grep -v '^github-actions\[bot\]$' || true)"
+            if [ -n "$foreign" ]; then
+              echo "Refusing to overwrite commits by: $foreign" >&2
+              exit 1
+            fi
+          fi
           git checkout -B "$BRANCH"
           git add -- README.md README.zh-CN.md
           git commit -F - <<'MSG'
