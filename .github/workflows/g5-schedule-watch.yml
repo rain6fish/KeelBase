@@ -1,0 +1,41 @@
+# G5 schedule watch — fail when the daily G5 run has not started within two hours of its 21:43 UTC slot.
+# GitHub's scheduled dispatcher can delay a run by hours; this watch turns "still no run by 23:50 UTC"
+# into a red run of its own, instead of silence. It never reruns G5 and never changes G5's state.
+#
+# G5 定时看门 —— 计划时刻 21:43 UTC 之后两小时仍没有 G5 run 时，让本工作流红掉。
+# GitHub 的定时调度可能迟数小时；这条看门把「23:50 UTC 仍无 run」变成一次红的 run，而不是沉默。
+# 它不重跑 G5、不改 G5 的任何状态。
+name: G5 schedule watch (advisory)
+
+on:
+  schedule:
+    # 23:50 UTC — 2h07m after the 21:43 UTC slot, leaving the watch itself room to be delayed.
+    # 23:50 UTC —— 21:43 计划时刻后 2 小时 07 分，给看门自身留出被延迟的余量。
+    - cron: '50 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  no-run-within-two-hours:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: G5 has a scheduled run after today's 21:43 UTC slot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          since="$(date -u +%Y-%m-%dT21:43:00Z)"
+          echo "looking for a scheduled G5 run created at or after $since"
+          found="$(gh run list --workflow "G5 artifact contract (advisory)" --event schedule \
+                    --limit 20 --json createdAt \
+                    --jq "[.[] | select(.createdAt >= \"$since\")] | length")"
+          echo "matching runs: $found"
+          if [ "$found" -eq 0 ]; then
+            echo "::error::G5 scheduled run missing: no run created at or after $since (slot 21:43 UTC, watch at 23:50 UTC)"
+            exit 1
+          fi
