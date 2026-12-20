@@ -1,0 +1,92 @@
+# G5 lateness watch — advisory alert for the daily G5 artifact-contract run.
+#
+# GitHub creates scheduled runs hours after their cron time; the G5 run itself takes 10–20 seconds,
+# so the useful signal is "no run exists yet", not "the run was slow". This workflow runs two hours
+# after the G5 schedule: when no G5 run has been created since that schedule, it opens an issue;
+# while the run is still missing it comments on the open issue; once a run appears, the next watch
+# closes the issue. Advisory only — it never reruns G5 and never fails a build.
+#
+# ── 中文 ──
+# G5 迟到守望 —— 每日 G5 产物契约检查的告警。
+#
+# GitHub 会在 cron 时刻之后数小时才创建定时 run；G5 本身只跑 10–20 秒，所以有用的信号是「此刻还没有
+# run」，不是「run 跑得慢」。本 workflow 在 G5 计划时刻后两小时运行：自该计划时刻起没有 G5 run 就开
+# 一个 issue；仍缺就在该 issue 上追加评论；run 出现后，下一次守望关闭它。只告警——不重跑 G5、不弄红构建。
+
+name: G5 lateness watch (advisory)
+
+on:
+  schedule:
+    # 07:47 Asia/Shanghai (23:47 UTC), two hours after the G5 schedule at 21:43 UTC. Off the hour on
+    # purpose: the :00 mark is where every scheduled job lands.
+    # 07:47（北京时间；UTC 23:47），在 G5 的 21:43 UTC 之后两小时。有意避开整点。
+    - cron: '47 23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: g5-lateness-watch
+  cancel-in-progress: true
+
+env:
+  G5_WORKFLOW: 'G5 artifact contract (advisory)'
+  G5_SCHEDULE_UTC: '21:43'
+
+jobs:
+  watch:
+    name: Alert when the G5 run has not been created
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Check today's G5 run and open or close the lateness issue
+        run: |
+          set -euo pipefail
+          schedule="${G5_SCHEDULE_UTC}"
+          today="$(date -u +%F)"
+          count_since() {
+            local since_date="$1" since_ts="$2"
+            gh run list --repo "$REPO" --workflow "$G5_WORKFLOW" \
+              --created ">=${since_date}" --limit 30 --json createdAt \
+              | SINCE="$since_ts" python3 -c 'import json,os,sys; s=os.environ["SINCE"]; d=json.load(sys.stdin); print(sum(1 for r in d if r["createdAt"] >= s))'
+          }
+
+          # Close any open alert whose G5 run has since appeared. The title carries the watch day;
+          # a run created after midnight still belongs to that day's 21:43 schedule.
+          gh issue list --repo "$REPO" --state open \
+            --search 'G5 advisory run missing for in:title' --limit 20 \
+            --json number,title \
+            | python3 -c 'import json,sys; [print("%s\t%s" % (i["number"], i["title"])) for i in json.load(sys.stdin)]' \
+            | while IFS=$'\t' read -r num issue_title; do
+                [ -n "$num" ] || continue
+                issue_date="${issue_title##* }"
+                issue_since="${issue_date}T${schedule}:00Z"
+                if [ "$(count_since "$issue_date" "$issue_since")" -gt 0 ]; then
+                  gh issue close "$num" --repo "$REPO" \
+                    --comment "G5 run appeared at $(date -u +%FT%TZ); closing the lateness alert. / G5 run 已出现，关闭迟到告警。"
+                fi
+              done
+
+          today_since="${today}T${schedule}:00Z"
+          if [ "$(count_since "$today" "$today_since")" -gt 0 ]; then
+            echo "G5 run(s) created since ${today_since}; nothing to alert."
+            exit 0
+          fi
+
+          title="G5 advisory run missing for ${today}"
+          open_issue="$(gh issue list --repo "$REPO" --state open \
+            --search "\"${title}\" in:title" --json number,title \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d[0]["number"] if d else "")')"
+          body="No ${G5_WORKFLOW} run has been created since the scheduled ${schedule} UTC on ${today}. The G5 run itself takes 10–20 seconds, so this is GitHub's scheduler/queue delay, not a workflow failure. Advisory only: it does not rerun G5 and does not block anything; the next watch closes this issue once a run appears. / 自 ${today} 的计划时刻 ${schedule} UTC 起没有创建任何 G5 run；G5 本身只跑 10–20 秒，属 GitHub 调度/队列延迟，不是 workflow 失败。只告警：不重跑 G5、不拦任何东西；run 出现后下一次守望会自动关闭本 issue。"
+          if [ -n "$open_issue" ]; then
+            gh issue comment "$open_issue" --repo "$REPO" \
+              --body "Still missing at $(date -u +%FT%TZ); scheduled ${schedule} UTC. / 仍未出现。"
+          else
+            gh issue create --repo "$REPO" --title "$title" --body "$body"
+          fi
