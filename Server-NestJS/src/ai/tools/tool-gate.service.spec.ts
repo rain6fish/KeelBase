@@ -454,4 +454,56 @@ describe('Trust-grade denial guidance（explanation 的单一来源）', () => {
     await expect(gate.assertToolAllowed('query_events', '7')).resolves.toBeUndefined();
     expect(metrics.toolGateRefusalsTotal.inc).not.toHaveBeenCalled();
   });
+
+  /**
+   * AUTHZ-1 used to throw from the executor, so this refusal was the one gate with no series on
+   * `tool_gate_refusals_total`. These two pin it to the same counter and the same refusal exit.
+   *
+   * AUTHZ-1 此前由执行器直接抛出，是唯一在 `tool_gate_refusals_total` 上没有序列的闸门。
+   * 这两条把它钉到同一计数器与同一拒绝出口上。
+   */
+  it('目的地绑定不一致 → reason=destination_binding，且消息/检查项/denial 与执行器原样一致', () => {
+    const { gate, metrics } = makeGate({ riskLevel: 'R1' });
+    (gate as unknown as { toolRegistry: { getTool: jest.Mock } }).toolRegistry.getTool = jest.fn(
+      () => ({ name: 'create_invoice', audience: 'legacy-crm' }),
+    );
+
+    let err: any;
+    try {
+      gate.assertDestinationBinding('create_invoice', 'legacy-erp', '7');
+    } catch (e) {
+      err = e;
+    }
+
+    expect(err).toMatchObject({
+      message:
+        'Tool "create_invoice" destination changed since the confirmation was issued (confirmed for "legacy-erp", now "legacy-crm")',
+      reasons: [
+        expect.objectContaining({
+          name: 'destination_binding',
+          ok: false,
+          note: '确认绑定目的地 legacy-erp，当前 legacy-crm —— 跨目标复用被拒',
+        }),
+      ],
+      denial: {
+        kind: 'destination_changed',
+        params: { tool: 'create_invoice', confirmedFor: 'legacy-erp', current: 'legacy-crm' },
+      },
+    });
+
+    expect(metrics.toolGateRefusalsTotal.inc).toHaveBeenCalledWith({
+      reason: 'destination_binding',
+      source: 'production',
+    });
+  });
+
+  it('目的地绑定一致 → 放行且不计拒绝', () => {
+    const { gate, metrics } = makeGate({ riskLevel: 'R1' });
+    (gate as unknown as { toolRegistry: { getTool: jest.Mock } }).toolRegistry.getTool = jest.fn(
+      () => ({ name: 'create_invoice', audience: 'legacy-erp' }),
+    );
+
+    expect(gate.assertDestinationBinding('create_invoice', 'legacy-erp', '7')).toBeUndefined();
+    expect(metrics.toolGateRefusalsTotal.inc).not.toHaveBeenCalled();
+  });
 });

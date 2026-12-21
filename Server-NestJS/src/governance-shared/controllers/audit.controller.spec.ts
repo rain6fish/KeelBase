@@ -121,6 +121,26 @@ describe('AuditController', () => {
     );
   });
 
+  it('B2：日志列表 outcome 过滤透传 service（通知链接的 ?outcome=refused）', async () => {
+    auditQuery.getLogs.mockResolvedValue([]);
+    await expect(
+      controller.getLogs({ limit: 50, offset: 0, outcome: 'refused' } as any, admin as any),
+    ).resolves.toEqual([]);
+    expect(auditQuery.getLogs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ limit: 50, offset: 0, outcome: 'refused' }),
+      { userId: 1, role: UserRole.ADMIN },
+    );
+
+    // 用户维度那条路同样保留它（两者取 AND）。
+    auditQuery.getUserLogs.mockResolvedValue([]);
+    await controller.getLogs({ userId: '42', outcome: 'refused' } as any, admin as any);
+    expect(auditQuery.getUserLogs).toHaveBeenLastCalledWith(
+      '42',
+      expect.objectContaining({ outcome: 'refused' }),
+      { userId: 1, role: UserRole.ADMIN },
+    );
+  });
+
   it('U1：对象 + 区间 → 索引给出的行 id 施加到列表查询上', async () => {
     auditQuery.getLogs.mockResolvedValue([]);
     objectIndex.auditRowIdsFor.mockResolvedValue([7, 9]);

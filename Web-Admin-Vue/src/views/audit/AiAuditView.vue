@@ -525,6 +525,19 @@ const userId = ref('')
 const agentId = ref('')
 const range = ref('all')
 const behaviorFilter = ref('')
+
+/**
+ * B2: the refusal notification links to `?outcome=refused`. Only a word from the frozen result
+ * vocabulary is accepted; anything else is ignored rather than sent as a filter that matches nothing.
+ *
+ * B2：拒绝通知链接到 `?outcome=refused`。只接受冻结结果词表中的词；其它取值忽略，而不是当成一个
+ * 匹配不到任何行的过滤发出去。
+ */
+const AUDIT_OUTCOME_QUERY_VALUES = new Set([
+  'attempted', 'executed', 'pending', 'blocked', 'refused', 'declined',
+  'failed', 'not_executed', 'approved', 'timeout', 'revoked',
+])
+const outcome = ref('')
 // U1: business object + a closed absolute window. The object type list comes from the server's
 // export vocabulary, so the picker and the CSV use the same words.
 // U1：业务对象 + 闭合的绝对区间。对象类型清单来自服务端的导出词表，故选择器与 CSV 用的是同一套词。
@@ -705,6 +718,8 @@ async function load() {
         objectId: object.objectId,
         // A-8 越权专门视图：选「越权/被拒」时走服务端 denied 过滤（is_error + authorization 非空），而非仅过滤已加载的 50 行
         denied: behaviorFilter.value === 'denied' ? 'true' : undefined,
+        // B2：通知链接带来的结果码过滤（如 refused）；没有链接参数时不传。
+        outcome: outcome.value || undefined,
       }),
       auditApi.stats(since.value),
       auditApi.verify().catch(() => null),
@@ -1015,6 +1030,13 @@ async function onExport() {
 onMounted(() => {
   const q = route.query.agentId
   if (typeof q === 'string' && q) agentId.value = q
+  // B2: read the result-code filter the refusal notification carries. An unknown word is ignored —
+  // sending it would open a list that quietly matches nothing.
+  // B2：读取拒绝通知携带的结果码过滤。未知词忽略 —— 发出去只会打开一个悄悄匹配不到任何行的列表。
+  const outcomeQuery = route.query.outcome
+  if (typeof outcomeQuery === 'string' && AUDIT_OUTCOME_QUERY_VALUES.has(outcomeQuery)) {
+    outcome.value = outcomeQuery
+  }
   // The picker's words come from the export's own vocabulary; a failed fetch leaves it empty rather
   // than inventing labels the CSV would not use.
   // 选择器的词来自导出自己的词表；取不到就留空，而不是编一套 CSV 不用的标签。

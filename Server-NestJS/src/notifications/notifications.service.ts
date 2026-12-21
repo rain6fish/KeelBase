@@ -231,6 +231,26 @@ export class NotificationsService {
     await this.notificationsRepository.delete(notification.id);
   }
 
+  /**
+   * Whether a notification with this exact identity already exists. The title is part of the key
+   * because one target may legitimately produce more than one event (for example, one confirmation
+   * refused for two different destination pairs). Callers use it to keep retries idempotent;
+   * concurrency is not serialised here.
+   *
+   * 是否已存在同一身份的通知。标题是键的一部分，因为同一目标可能合法地产生多个事件（例如同一张确认
+   * 因两个不同的目的地对被拒）。调用方据此让重试保持幂等；这里不做并发串行化。
+   */
+  async hasTargetNotification(data: {
+    userId: number;
+    type: string;
+    targetType: string;
+    targetId: string;
+    title: string;
+  }): Promise<boolean> {
+    const count = await this.notificationsRepository.count({ where: data });
+    return count > 0;
+  }
+
   private async findOwned(id: number, userId: number): Promise<Notification> {
     const notification = await this.notificationsRepository.findOne({
       where: { id },

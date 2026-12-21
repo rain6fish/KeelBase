@@ -257,8 +257,8 @@ describe('auditApi', () => {
 
   it('logs 带过滤参数', async () => {
     api.get.mockResolvedValue([])
-    await auditApi.logs({ userId: 'u1', limit: 10, offset: 20, since: '2026-01-01' })
-    expect(api.get).toHaveBeenCalledWith('/audit/logs', { userId: 'u1', limit: 10, offset: 20, since: '2026-01-01' })
+    await auditApi.logs({ userId: 'u1', limit: 10, offset: 20, since: '2026-01-01', outcome: 'refused' })
+    expect(api.get).toHaveBeenCalledWith('/audit/logs', { userId: 'u1', limit: 10, offset: 20, since: '2026-01-01', outcome: 'refused' })
   })
 
   it('stats 无 since 不带参数', async () => {

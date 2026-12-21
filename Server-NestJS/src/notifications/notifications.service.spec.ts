@@ -334,4 +334,43 @@ describe('NotificationsService', () => {
       await expect(service.remove(999, 1)).rejects.toThrow(NotFoundException);
     });
   });
+
+  describe('hasTargetNotification', () => {
+    it('counts by user + type + target + title, so retries of one event stay idempotent', async () => {
+      mockRepository.count.mockResolvedValue(1);
+
+      const exists = await service.hasTargetNotification({
+        userId: 7,
+        type: 'ai.destination_refused',
+        targetType: 'ai_confirmation',
+        targetId: 'abc',
+        title: 'Destination write refused',
+      });
+
+      expect(exists).toBe(true);
+      expect(mockRepository.count).toHaveBeenCalledWith({
+        where: {
+          userId: 7,
+          type: 'ai.destination_refused',
+          targetType: 'ai_confirmation',
+          targetId: 'abc',
+          title: 'Destination write refused',
+        },
+      });
+    });
+
+    it('returns false when no matching row exists', async () => {
+      mockRepository.count.mockResolvedValue(0);
+
+      await expect(
+        service.hasTargetNotification({
+          userId: 7,
+          type: 'ai.destination_refused',
+          targetType: 'ai_confirmation',
+          targetId: 'abc',
+          title: 'Destination write refused',
+        }),
+      ).resolves.toBe(false);
+    });
+  });
 });

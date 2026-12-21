@@ -4,6 +4,28 @@ import { IsOptional, IsString, IsInt, Min, Max, IsDateString, IsIn, MaxLength } 
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
+/**
+ * The frozen result words, unioned across actions from the contract vocabulary
+ * (`specs/protocol/ai-audit-log-outcome-v3-vector.json`). `@IsIn` keeps an arbitrary value from
+ * reaching the query — an unknown word would silently match nothing and read as "no such row".
+ *
+ * 冻结的结果码，跨动作取并集，来自契约词表（`specs/protocol/ai-audit-log-outcome-v3-vector.json`）。
+ * `@IsIn` 拦住任意取值，避免它进入查询 —— 未知词会静默匹配不到任何行，被读成「没有这样的行」。
+ */
+export const AUDIT_OUTCOME_VALUES = [
+  'attempted',
+  'executed',
+  'pending',
+  'blocked',
+  'refused',
+  'declined',
+  'failed',
+  'not_executed',
+  'approved',
+  'timeout',
+  'revoked',
+] as const;
+
 export class AuditQueryDto {
   @ApiPropertyOptional({ description: '按用户 ID 过滤' })
   @IsOptional()
@@ -19,6 +41,14 @@ export class AuditQueryDto {
   @IsOptional()
   @IsIn(['true'])
   denied?: 'true';
+
+  @ApiPropertyOptional({
+    description: '按结果码过滤（B2：如 refused；取值限冻结词表）',
+    enum: [...AUDIT_OUTCOME_VALUES],
+  })
+  @IsOptional()
+  @IsIn([...AUDIT_OUTCOME_VALUES])
+  outcome?: (typeof AUDIT_OUTCOME_VALUES)[number];
 
   @ApiPropertyOptional({ description: '按 Agent 过滤（D4 agent_id，Agent Registry → 审计联动）' })
   @IsOptional()

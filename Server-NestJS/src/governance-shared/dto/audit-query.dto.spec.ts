@@ -38,4 +38,13 @@ describe('AuditQueryDto', () => {
     expect(fields).toContain('offset');
     expect(fields).toContain('since');
   });
+
+  it('B2：outcome 只接受冻结词表中的值', async () => {
+    const ok = plainToInstance(AuditQueryDto, { outcome: 'refused' });
+    await expect(validate(ok)).resolves.toEqual([]);
+
+    const bad = plainToInstance(AuditQueryDto, { outcome: 'not-a-result-word' });
+    const errors = await validate(bad);
+    expect(errors.map((e) => e.property)).toContain('outcome');
+  });
 });

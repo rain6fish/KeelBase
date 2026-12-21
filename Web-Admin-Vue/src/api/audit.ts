@@ -46,7 +46,7 @@ export interface ActionReportExport {
 }
 
 export const auditApi = {
-  logs(params: { userId?: string; agentId?: string; limit?: number; offset?: number; since?: string; until?: string; isError?: 'true' | 'false'; denied?: 'true'; objectType?: string; objectId?: number } = {}): Promise<AuditLog[]> {
+  logs(params: { userId?: string; agentId?: string; limit?: number; offset?: number; since?: string; until?: string; isError?: 'true' | 'false'; denied?: 'true'; outcome?: string; objectType?: string; objectId?: number } = {}): Promise<AuditLog[]> {
     const query: Record<string, string | number> = {}
     if (params.userId) query.userId = params.userId
     if (params.agentId) query.agentId = params.agentId
@@ -56,6 +56,7 @@ export const auditApi = {
     if (params.until) query.until = params.until
     if (params.isError) query.isError = params.isError
     if (params.denied) query.denied = params.denied
+    if (params.outcome) query.outcome = params.outcome
     if (params.objectType) query.objectType = params.objectType
     if (params.objectId != null) query.objectId = params.objectId
     return api.get<AuditLog[]>('/audit/logs', query)
