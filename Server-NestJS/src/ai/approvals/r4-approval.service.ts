@@ -287,6 +287,10 @@ export class R4ApprovalService {
       detail: `${req.toolName}(${req.args}) → ${decision}`,
       outcome: decision === 'approve' ? 'approved' : 'declined',
       tool: req.toolName,
+      // R-20: the decision row stores the token the console holds on its own record, so the two can
+      // be joined on an exact key instead of on approver id plus timestamp.
+      // R-20：裁决行记下治理台在自己记录上握着的那个 token —— 两边的连接改成精确键，不再靠批准人加时间。
+      confirmationToken: token,
       isError: decision !== 'approve',
     });
 
@@ -421,6 +425,12 @@ export class R4ApprovalService {
       // 且经由对话那条**同一个** helper 点名，两端才不会把同一个结局写成两个词。
       outcome: toolCallOutcome(result),
       tool: req.toolName,
+      // R-20: the execution row is what the business system reports; storing the token here lets it
+      // be joined to the console's decision on an exact key. The token is not a secret in this row —
+      // it is the same value the console already records — and it stays out of the hash payload.
+      // R-20：执行行就是业务系统上报的那一行；把 token 存这里，才能按精确键连到治理台的决定。
+      // 该值原本就记在治理台那边，本行不额外泄露什么；且它不入 hash payload。
+      confirmationToken: req.token,
     });
     // 0-B: no model saw the result on this path, so `model_text` stays null; the body is retained.
     // 0-B：R4 这条路上没有模型看到结果，故 `model_text` 为空；完整正文照留。

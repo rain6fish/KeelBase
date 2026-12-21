@@ -172,6 +172,23 @@ export class AiAuditLog {
   @Column({ type: 'integer', nullable: true, name: 'write_claim_id' })
   writeClaimId?: number | null;
 
+  /**
+   * R-20: the confirmation token this row executed or decided, as a stored key. The governance
+   * console holds that token on its own decision record; the business-side execution row carried it
+   * only in prose, so a reader had to pair the two on approver id plus timestamp — a key that is not
+   * unique and cannot be verified. Written on the R4 decision row and on the execution row it
+   * releases, both of which have the token in hand. `null` is an honest state: rows written before
+   * this column existed, and rows from other doors, stay unlinked. Off-chain column — **not part of
+   * the hash payload**, and deliberately absent from the six-answer export and the evidence package.
+   *
+   * R-20：本行执行或裁决的确认 token，作为一列已存储的键。治理台在自己那份决定记录上握着这个 token；
+   * 业务侧的执行行此前只把它写在散文里，读者只能按批准人 id 加时间戳去配对 —— 既不唯一、也无法验证。
+   * R4 裁决行与它释放的执行行都写入（两处手上都有 token）。`null` 是**如实**状态：本列之前写下的行、
+   * 以及其它入口的行，都保持不链。链外列 —— **不入 hash payload**，并**有意**不出现在六问导出与证据包里。
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true, name: 'confirmation_token' })
+  confirmationToken?: string | null;
+
   @Column({ nullable: true, name: 'prompt_tokens' })
   promptTokens?: number;
 

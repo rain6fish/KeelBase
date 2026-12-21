@@ -635,6 +635,67 @@ describe('R4ApprovalService（R4 双人审批域）', () => {
   });
 
   /**
+   * R-20 (F-163): the console joins its decision record to the business-side row on this token. Only
+   * the two rows this callback writes have it in hand — the decision row and the execution row it
+   * releases — so both must store it; a reader no longer has to pair on approver id plus timestamp.
+   *
+   * R-20（F-163）：治理台用这个 token 把决定记录连到业务侧行。只有这次回调写的两行手上握有它 ——
+   * 裁决行与它释放的执行行 —— 两行都要存；读者不再需要按批准人 id 加时间戳配对。
+   */
+  describe('R-20 确认 token 作为连接键', () => {
+    it('裁决行记下 token（治理台侧同一值）', async () => {
+      const repo = {
+        findOne: jest.fn().mockResolvedValue({
+          token: 't-r20-decision',
+          operatorId: '1',
+          status: 'pending',
+          toolName: 'create_event',
+          args: '{}',
+          conversationId: 'c',
+          approverId: null,
+          decidedAt: null,
+        }),
+        update: jest.fn().mockResolvedValue({ affected: 1 }),
+      };
+      r4 = makeService(repo);
+      mockToolRegistry.execute.mockClear();
+
+      await r4.decideApproval('t-r20-decision', '9', 'decline');
+
+      expect(mockAuditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'tool_confirmation', confirmationToken: 't-r20-decision' }),
+      );
+    });
+
+    it('执行行记下 token（业务系统上报的那一行）', async () => {
+      const repo = { findOne: jest.fn(), update: jest.fn().mockResolvedValue({ affected: 1 }) };
+      r4 = makeService(repo);
+      mockToolRegistry.execute.mockResolvedValue({ success: true, data: { id: 5 } });
+
+      await r4.executeApprovedTool(
+        {
+          token: 't-r20-exec',
+          operatorId: '1',
+          status: 'approved',
+          toolName: 'create_event',
+          args: '{"title":"x"}',
+          conversationId: 'c',
+          approverId: '9',
+          decidedAt: new Date(),
+          executionClaimedAt: null,
+          executedAt: null,
+          executionError: null,
+        } as never,
+        'note',
+      );
+
+      expect(mockAuditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'tool_call', confirmationToken: 't-r20-exec' }),
+      );
+    });
+  });
+
+  /**
    * 0-B retention wiring: the R4 executor is its own door into tool execution, so it has to hand
    * the retention surface the audit row **it** wrote. A service-level test of the retention module
    * cannot see this junction; removing the `capture` call here must turn this red.

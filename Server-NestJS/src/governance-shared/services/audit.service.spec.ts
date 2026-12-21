@@ -154,6 +154,23 @@ describe('AuditService', () => {
       expect(payload).not.toHaveProperty('tool');
     });
 
+    it('R-20: confirmationToken 随行落库，且不入 hash payload（链外连接键）', async () => {
+      await service.log({
+        userId: '1',
+        action: 'tool_call',
+        confirmationToken: 'c0ffee00-0000-4000-8000-000000000000',
+      });
+
+      expect(runner.manager.save).toHaveBeenCalledWith(
+        AiAuditLog,
+        expect.objectContaining({ confirmationToken: 'c0ffee00-0000-4000-8000-000000000000' }),
+      );
+      // Out of chain: the token is a join key, not a fact the hash attests.
+      // 链外：token 是连接键，不是哈希所要背书的事实。
+      const payload = (chain.computeHash as jest.Mock).mock.calls.at(-1)![1];
+      expect(payload).not.toHaveProperty('confirmationToken');
+    });
+
     it('R-16: 四个角色默认写全，未知为 unknown，且不入 hash payload', async () => {
       await service.log({ userId: '1', action: 'chat' });
 

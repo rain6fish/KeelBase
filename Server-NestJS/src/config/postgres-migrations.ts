@@ -163,6 +163,9 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   // R-16 2b: executor identity and owner as columns of their own (additive, off-chain).
   // R-16 2b：执行方身份与归属各自成列（加性、链外）。
   '*AddAuditRoleIdentityColumns*',
+  // R-20: the confirmation token as a join key on the audit row (additive, off-chain).
+  // R-20：审计行上的确认 token 连接键（加性、链外）。
+  '*AddAuditConfirmationToken*',
 ];
 
 /** 有意排除于 postgres 的迁移（仅 sqlite；postgres 由 PostgresInitialSchema / PostgresIncrementalSchema 基线覆盖） */

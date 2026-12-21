@@ -97,6 +97,15 @@ export interface AuditEntry {
    * 写入；自 R-15 起 `claim_release` 决定行也写入它，故 claims 读面无需解析 `detail` 即可找到冻结陈述。
    */
   writeClaimId?: number;
+  /**
+   * R-20: the confirmation token this row executed or decided, as an off-chain join key to the
+   * governance console's own decision record. Written where the token is in hand (the R4 decision
+   * row and the execution row it releases); absent elsewhere. Never enters the hash payload.
+   *
+   * R-20：本行执行或裁决的确认 token，作为链外连接键，与治理台自己的决定记录对上。在手上握有 token
+   * 的写入点写（R4 裁决行与它释放的执行行），别处不写。永不入 hash payload。
+   */
+  confirmationToken?: string;
 }
 
 
@@ -234,6 +243,10 @@ export class AuditService {
       // columns above; putting it in the payload would fork the chain.
       // R-15：从释放决定回到其占位的已存储边 —— 链外，与上面两列同一立场；入链会把链劈叉。
       writeClaimId: entry.writeClaimId,
+      // R-20: the join key to the console's decision — off-chain, like the columns above. Putting it
+      // in the payload would fork the chain.
+      // R-20：与治理台决定的连接键 —— 链外，与上面各列同一立场；入链会把链劈叉。
+      confirmationToken: entry.confirmationToken,
       payloadVersion: 2,
     };
 
