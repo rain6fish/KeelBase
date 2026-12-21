@@ -169,13 +169,22 @@ export class DecisionTraceService {
         });
       } else if (log.action === 'tool_confirmation') {
         const parsed = parseConfirmation(log.detail);
+        // A single-tool confirmation row now carries its own `tool` and `outcome` columns (C-3;
+        // contract `ai-audit-log-row` v5). Prefer them; the parser stays only for rows written before
+        // the columns existed, and `args`/`trusted` remain parsed until structured confirmation args
+        // are decided (R3). A run-level row leaves `tool` null on purpose and keeps the raw detail as
+        // its label.
+        //
+        // 单工具确认行如今自带 `tool` 与 `outcome` 两列（C-3；契约 `ai-audit-log-row` v5）。优先读列；
+        // 解析器只服务列之前写下的旧行，`args`/`trusted` 在确认参数结构化裁定前（R3）仍取自解析。
+        // run 级行的 `tool` 有意留空，仍以原文充当标签。
         steps.push({
           id: `conf-${log.id}`,
           type: 'confirmation',
           time: log.createdAt.toISOString(),
-          toolName: parsed.toolName,
+          toolName: log.tool ?? parsed.toolName,
           args: parsed.args,
-          outcome: parsed.outcome,
+          outcome: confirmationOutcomeFromColumn(log.outcome) ?? parsed.outcome,
           trusted: parsed.trusted,
           agentId: log.agentId,
           callerAgentId: log.callerAgentId,
@@ -273,4 +282,29 @@ function parseConfirmation(
     return { toolName: parsed.toolName, args: parsed.args, outcome: parsed.outcome, trusted: parsed.trusted };
   }
   return { toolName: detail || '', outcome: parsed?.outcome ?? 'timeout', trusted: false };
+}
+
+/**
+ * The confirmation `outcome` column speaks the C-3 vocabulary (`approved` / `declined` / `pending` /
+ * `timeout`); the trace step speaks the detail grammar (`approve` / `decline` / `pending_approval` /
+ * `timeout`). Only the words the writers actually emit are mapped; an unknown or absent value returns
+ * null so the caller falls back to the detail parser instead of guessing.
+ *
+ * 确认行的 `outcome` 列用 C-3 词表（`approved` / `declined` / `pending` / `timeout`）；轨迹步用
+ * detail 文法（`approve` / `decline` / `pending_approval` / `timeout`）。只映射写入方实际会写的词；
+ * 未知或缺席返回 null，由调用方回落到 detail 解析，而不是猜一个。
+ */
+function confirmationOutcomeFromColumn(raw?: string | null): ConfirmationOutcome | null {
+  switch (raw) {
+    case 'approved':
+      return 'approve';
+    case 'declined':
+      return 'decline';
+    case 'pending':
+      return 'pending_approval';
+    case 'timeout':
+      return 'timeout';
+    default:
+      return null;
+  }
 }

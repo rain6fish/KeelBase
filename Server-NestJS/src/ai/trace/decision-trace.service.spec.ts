@@ -174,6 +174,57 @@ describe('DecisionTraceService', () => {
     expect(steps[0]).toMatchObject({ type: 'confirmation', toolName: 'create_event', outcome: 'pending_approval' });
   });
 
+  // C-3 R1：单工具确认行自带 `tool`/`outcome`（契约 v5）。`detail` 换成另一种文法、解析不出时，
+  // 轨迹必须读列；对旧实现为红（工具名会变成整句原文、outcome 塌成 timeout）。
+  it('C-3 R1：确认行优先读 `tool`/`outcome` 列，detail 不可解析也显示列值', async () => {
+    convService.getConversation.mockResolvedValue(makeConv());
+    auditRepo.find.mockResolvedValue([
+      log({
+        id: 17,
+        action: 'tool_confirmation',
+        detail: 'create_event approved from the console',
+        tool: 'create_event',
+        outcome: 'approved',
+      }),
+    ]);
+
+    const { steps } = await service.getConversationTrace('conv-1', '42', ability);
+    expect(steps[0]).toMatchObject({
+      type: 'confirmation',
+      toolName: 'create_event',
+      outcome: 'approve',
+      trusted: false,
+    });
+  });
+
+  // 旧行：两列都为空，仍按 detail 解析；不凭 source 猜工具名。
+  it('C-3 R1：旧行两列为空时仍按 detail 解析，不猜工具名', async () => {
+    convService.getConversation.mockResolvedValue(makeConv());
+    auditRepo.find.mockResolvedValue([
+      log({
+        id: 18,
+        action: 'tool_confirmation',
+        detail: 'create_todo({"text":"x"}) → decline',
+      }),
+    ]);
+
+    const { steps } = await service.getConversationTrace('conv-1', '42', ability);
+    expect(steps[0]).toMatchObject({ type: 'confirmation', toolName: 'create_todo', outcome: 'decline' });
+  });
+
+  // run 级确认的 `tool` 列必须为空；`outcome` 列仍生效，且不得把 `run` 当工具名。
+  it('C-3 R1：run 级确认读 outcome 列，工具名仍回落原文', async () => {
+    const detail = 'run(3f2a1c8e-0b7d-4a11-9c3e-2f5b6a7d8e9f) 3 items → approve';
+    convService.getConversation.mockResolvedValue(makeConv());
+    auditRepo.find.mockResolvedValue([
+      log({ id: 19, action: 'tool_confirmation', detail, outcome: 'approved' }),
+    ]);
+
+    const { steps } = await service.getConversationTrace('conv-1', '42', ability);
+    expect(steps[0]).toMatchObject({ type: 'confirmation', toolName: detail, outcome: 'approve' });
+    expect(steps[0].toolName).not.toBe('run');
+  });
+
   it('effect 步骤：透传富化后的副作用信息', async () => {
     convService.getConversation.mockResolvedValue(makeConv());
     effectsService.listForConversation.mockResolvedValue([
