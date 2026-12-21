@@ -45,12 +45,13 @@ export class AuditAnswersQueryDto {
   limit?: number = 500;
 
   /**
-   * R-16: append the two role columns (Approver, Executor). Off by default so every existing
-   * download keeps its six columns; `1` / `true` turns it on.
+   * R-16 / R-19: append the opt-in columns (Approver, Executor, Authority). Off by default so every
+   * existing download keeps its six columns; `1` / `true` turns it on.
    *
-   * R-16：追加两列角色（批准人、执行方）。默认关，故每一份已有下载仍是六列；`1` / `true` 打开。
+   * R-16 / R-19：追加可选列（批准人、执行方、权限）。默认关，故每一份已有下载仍是六列；`1` / `true`
+   * 打开。
    */
-  @ApiPropertyOptional({ description: '追加两列角色（Approver / Executor）', default: false })
+  @ApiPropertyOptional({ description: '追加可选列（Approver / Executor / Authority）', default: false })
   @IsOptional()
   @Transform(({ value }) => value === true || value === '1' || value === 'true')
   @IsBoolean()

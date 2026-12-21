@@ -16,8 +16,10 @@ import {
 } from './audit-query.service';
 import { explainState, releaseRowState, settleRowState } from './audit-explanation-state';
 import {
+  ANSWER_AUTHORITY_HEADER,
   ANSWER_HEADERS,
   ANSWER_ROLE_HEADERS,
+  productAuthorityCell,
   productExecutorLabel,
   productActionLabel,
   productAuthorizationLabel,
@@ -36,10 +38,12 @@ export interface AnswerExportOptions {
   until?: Date;
   limit?: number;
   /**
-   * R-16: append the two role columns (Approver, Executor) to every row. Off by default — the six
-   * answers are the product's fixed set; the roles are for a caller who asks for them.
+   * R-16 / R-19: append the opt-in columns (Approver, Executor, Authority) to every row. Off by
+   * default — the six answers are the product's fixed set; the roles and the authority are for a
+   * caller who asks for them.
    *
-   * R-16：给每一行追加两列角色（批准人、执行方）。默认关 —— 六问是产品固定集合；角色是给开口要的人。
+   * R-16 / R-19：给每一行追加可选列（批准人、执行方、权限）。默认关 —— 六问是产品固定集合；角色与
+   * 权限是给开口要的人。
    */
   includeRoles?: boolean;
 }
@@ -166,7 +170,7 @@ export class AuditAnswersService {
 
     return {
       headers: options.includeRoles
-        ? [...ANSWER_HEADERS, ...ANSWER_ROLE_HEADERS]
+        ? [...ANSWER_HEADERS, ...ANSWER_ROLE_HEADERS, ANSWER_AUTHORITY_HEADER]
         : [...ANSWER_HEADERS],
       rows: answers,
       match: {
@@ -380,10 +384,14 @@ export class AuditAnswersService {
       //
       // R-16：两列角色，只在被索取时出现。批准人是从他自己裁决行上的快照解析出的姓名；执行方是写入侧
       // 写下的种类。缺名字或缺种类都说「Not recorded」，不退回任何推导。
+      // R-19: the Authority column reads the revision frozen in this row's allow snapshot — not the
+      // current policy, which may be a later revision.
+      // R-19：权限列读这一行放行快照里冻结的修订号 —— 不读当前策略，它可能已经是更晚的一版。
       ...(includeRoles
         ? [
             this._approverCell(row, evidence.approverNames, evidence.roles),
             productExecutorLabel(evidence.roles?.get(row.id)?.executorKind ?? null),
+            productAuthorityCell(row.authorization),
           ]
         : []),
     ];

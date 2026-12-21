@@ -152,7 +152,7 @@ export class AuditController {
   @ApiQuery({
     name: 'includeRoles',
     required: false,
-    description: '追加两列角色（Approver / Executor）；默认六列',
+    description: '追加可选列（Approver / Executor / Authority）；默认六列',
   })
   async getAnswers(@Query() query: AuditAnswersQueryDto, @CurrentUser() user: JwtPayload) {
     const ids = await this._objectRowIds(query.objectType, query.objectId);

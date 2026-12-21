@@ -693,10 +693,10 @@ describe('AuditAnswersService', () => {
   });
 
   /**
-   * R-16: the two role columns are opt-in. The default download stays six cells — the product's
+   * R-16: the role columns are opt-in. The default download stays six cells — the product's
    * fixed question set — and asks for the roles only when the caller does.
    *
-   * R-16：两列角色是可选带上的。默认下载仍是六格 —— 产品固定的问题集 —— 只有调用方索取时才带。
+   * R-16：角色列是可选带上的。默认下载仍是六格 —— 产品固定的问题集 —— 只有调用方索取时才带。
    */
   it('R-16: includeRoles appends Approver and Executor; the default stays six cells', async () => {
     const { service } = build(
@@ -727,11 +727,55 @@ describe('AuditAnswersService', () => {
     const six = await service.export({ limit: 500 }, undefined, reader);
     expect(six.headers).toHaveLength(6);
     expect(six.rows[0]).toHaveLength(6);
-    const eight = await service.export({ limit: 500, includeRoles: true }, undefined, reader);
-    expect(eight.headers).toHaveLength(8);
-    expect(eight.headers.slice(6)).toEqual(['Approver', 'Executor']);
-    expect(eight.rows[0].slice(6)).toEqual(['approver-zhao', 'Service callback']);
-    expect(scanForInternalNames(eight.rows.flat())).toEqual([]);
+    const nine = await service.export({ limit: 500, includeRoles: true }, undefined, reader);
+    expect(nine.headers).toHaveLength(9);
+    expect(nine.headers.slice(6)).toEqual(['Approver', 'Executor', 'Authority']);
+    expect(nine.rows[0].slice(6)).toEqual([
+      'approver-zhao',
+      'Service callback',
+      'Not recorded',
+    ]);
+    expect(scanForInternalNames(nine.rows.flat())).toEqual([]);
+  });
+
+  /**
+   * R-19: the third opt-in column answers «under which authority did this run» from the revision
+   * frozen in the row's own allow snapshot. A row without one says «Not recorded» — it does not
+   * borrow the current policy's revision, which may be a later one.
+   *
+   * R-19：第三列可选列从该行自己放行快照里冻结的修订号回答「这是按哪一版权限跑的」。没有修订号的
+   * 行说「Not recorded」—— 不借用当前策略的修订号，它可能已经是更晚的一版。
+   */
+  it('R-19: Authority reads the frozen policy revision; the default six cells are unchanged', async () => {
+    const snapshot = JSON.stringify({
+      allowed: true,
+      checks: [],
+      policy: { revision: 'a1b2c3d4e5f6' },
+    });
+    const { service } = build([
+      { id: 61, action: 'tool_call', authorization: snapshot },
+      { id: 62, action: 'tool_call', authorization: null },
+      { id: 63, action: 'tool_call', authorization: JSON.stringify([{ name: 'denied' }]) },
+    ]);
+
+    const six = await service.export({ limit: 500 }, undefined, reader);
+    expect(six.headers).toHaveLength(6);
+    expect(six.rows.every((cells) => cells.length === 6)).toBe(true);
+
+    const nine = await service.export({ limit: 500, includeRoles: true }, undefined, reader);
+    expect(nine.headers).toHaveLength(9);
+    expect(nine.headers[8]).toBe('Authority');
+    expect(nine.rows.map((cells) => cells[8])).toEqual([
+      'policy a1b2c3d4e5f6',
+      'Not recorded',
+      'Not recorded',
+    ]);
+    // The first six cells are identical with and without the opt-in projection.
+    // 头六格在带不带可选投影时完全相同。
+    expect(nine.rows.map((cells) => cells.slice(0, 6))).toEqual(
+      six.rows.map((cells) => cells.slice(0, 6)),
+    );
+    expect(scanForInternalNames(nine.rows.flat())).toEqual([]);
   });
 
   /**
