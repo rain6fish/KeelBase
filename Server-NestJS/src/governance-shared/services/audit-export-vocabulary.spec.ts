@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+  ANSWER_AUTHORITY_HEADER,
   ANSWER_HEADERS,
   ANSWER_ROLE_HEADERS,
+  productAuthorityCell,
   productExecutorLabel,
   objectTypeOptions,
   productActionLabel,
@@ -586,6 +588,51 @@ describe('audit export vocabulary', () => {
         ...['person', 'agent', 'service', 'scheduler', null, 'mystery'].map((k) =>
           productExecutorLabel(k),
         ),
+      ]),
+    ).toEqual([]);
+  });
+
+  /**
+   * R-19: the authority a row ran under is the revision frozen in its own allow snapshot — never
+   * the current policy, which may since have moved on, and never anything that merely sits in a
+   * field called `revision`.
+   *
+   * R-19：一行运行时所依据的权限，是它自己的放行快照里冻结的修订号 —— 绝不读当前策略（它可能早已
+   * 变过），也绝不因为某个字段叫 `revision` 就把它印出来。
+   */
+  it('R-19: the Authority cell names the frozen policy revision, or says «Not recorded»', () => {
+    expect(ANSWER_AUTHORITY_HEADER).toBe('Authority');
+    const snapshot = (revision: unknown) =>
+      JSON.stringify({ allowed: true, checks: [], policy: { revision } });
+    const cells = [
+      productAuthorityCell(snapshot('a1b2c3d4e5f6')),
+      productAuthorityCell(snapshot(undefined)),
+      // A malformed or non-hex value is not a revision; it is never echoed.
+      // 畸形或非十六进制的值不是修订号，绝不回显。
+      productAuthorityCell(snapshot('user:42')),
+      productAuthorityCell(snapshot('../../../etc/passwd')),
+      productAuthorityCell(snapshot('A1B2C3D4E5F6')),
+      // Deny rows carry an array of reasons; rows without a snapshot carry nothing.
+      // 拒绝行带的是理由数组；没有快照的行什么都没有。
+      productAuthorityCell(JSON.stringify([{ name: 'denied' }])),
+      productAuthorityCell(null),
+      productAuthorityCell('not json'),
+    ];
+    expect(cells).toEqual([
+      'policy a1b2c3d4e5f6',
+      'Not recorded',
+      'Not recorded',
+      'Not recorded',
+      'Not recorded',
+      'Not recorded',
+      'Not recorded',
+      'Not recorded',
+    ]);
+    expect(
+      scanForInternalNames([
+        ANSWER_AUTHORITY_HEADER,
+        ...cells,
+        ...[...ANSWER_HEADERS, ...ANSWER_ROLE_HEADERS, ANSWER_AUTHORITY_HEADER],
       ]),
     ).toEqual([]);
   });

@@ -16,8 +16,10 @@ import {
 } from './audit-query.service';
 import { explainState, releaseRowState, settleRowState } from './audit-explanation-state';
 import {
+  ANSWER_AUTHORITY_HEADER,
   ANSWER_HEADERS,
   ANSWER_ROLE_HEADERS,
+  productAuthorityCell,
   productExecutorLabel,
   productActionLabel,
   productAuthorizationLabel,
@@ -36,19 +38,23 @@ export interface AnswerExportOptions {
   until?: Date;
   limit?: number;
   /**
-   * R-16: append the two role columns (Approver, Executor) to every row. Off by default — the six
-   * answers are the product's fixed set; the roles are for a caller who asks for them.
+   * R-16 / R-19: append the opt-in columns (Approver, Executor, Authority) to every row. Off by
+   * default — the six answers are the product's fixed set; the roles and the authority are for a
+   * caller who asks for them.
    *
-   * R-16：给每一行追加两列角色（批准人、执行方）。默认关 —— 六问是产品固定集合；角色是给开口要的人。
+   * R-16 / R-19：给每一行追加可选列（批准人、执行方、权限）。默认关 —— 六问是产品固定集合；角色与
+   * 权限是给开口要的人。
    */
   includeRoles?: boolean;
 }
 
 /**
- * What a reader asks the export for: the six column headers, one row of six product words per
- * record, and one plain sentence about whether anything matched.
+ * What a reader asks the export for: the six column headers (plus the opt-in columns when the
+ * caller asks), one row of product words per record, and one plain sentence about whether anything
+ * matched.
  *
- * 读者向导出要的东西：六个列头、每条记录一行六个产品词，以及一句白话说明有没有匹配。
+ * 读者向导出要的东西：六个列头（调用方索取时再加可选列）、每条记录一行产品词，以及一句白话说明
+ * 有没有匹配。
  */
 export interface AnswerMatrix {
   headers: string[];
@@ -143,9 +149,11 @@ export class AuditAnswersService {
     // R-16：角色列**直接读表**，不走列表投影 —— 投影的键集与契约 schema 绑定（v9，`additionalProperties:
     // false`），在那里透出新列就是 wire 契约变更。导出只为自己的可选列需要它们，故直接问表。
     // R-16 slice 2a: the trigger column is also needed by the fixed Initiated-by cell, so the role
-    // read happens for every export; `includeRoles` only decides whether the two extra cells appear.
+    // read happens for every export; `includeRoles` only decides whether the opt-in cells (the two
+    // roles and Authority) appear.
     // Old rows keep NULL here, and the label falls back to the source derivation it used before.
-    // R-16 分段 2a：固定的发起人格也要 trigger 列，故每次导出都读角色；`includeRoles` 只决定是否多出两列。
+    // R-16 分段 2a：固定的发起人格也要 trigger 列，故每次导出都读角色；`includeRoles` 只决定是否多出
+    // 可选格（两列角色与权限）。
     // 旧行在这里仍是 NULL，标签回落到此前使用的 source 推导。
     const roles = await this._loadRoleColumns(rows);
     const evidence = await this._loadEvidence(rows);
@@ -166,7 +174,7 @@ export class AuditAnswersService {
 
     return {
       headers: options.includeRoles
-        ? [...ANSWER_HEADERS, ...ANSWER_ROLE_HEADERS]
+        ? [...ANSWER_HEADERS, ...ANSWER_ROLE_HEADERS, ANSWER_AUTHORITY_HEADER]
         : [...ANSWER_HEADERS],
       rows: answers,
       match: {
@@ -380,10 +388,14 @@ export class AuditAnswersService {
       //
       // R-16：两列角色，只在被索取时出现。批准人是从他自己裁决行上的快照解析出的姓名；执行方是写入侧
       // 写下的种类。缺名字或缺种类都说「Not recorded」，不退回任何推导。
+      // R-19: the Authority column reads the revision frozen in this row's allow snapshot — not the
+      // current policy, which may be a later revision.
+      // R-19：权限列读这一行放行快照里冻结的修订号 —— 不读当前策略，它可能已经是更晚的一版。
       ...(includeRoles
         ? [
             this._approverCell(row, evidence.approverNames, evidence.roles),
             productExecutorLabel(evidence.roles?.get(row.id)?.executorKind ?? null),
+            productAuthorityCell(row.authorization),
           ]
         : []),
     ];

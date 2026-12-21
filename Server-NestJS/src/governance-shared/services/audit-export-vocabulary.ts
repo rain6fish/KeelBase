@@ -568,6 +568,51 @@ export function productInitiatorLabel(row: {
  */
 export const ANSWER_ROLE_HEADERS: readonly string[] = ['Approver', 'Executor'];
 
+/**
+ * R-19: a third opt-in column, also under `includeRoles=1`: the authority the row ran under — the
+ * governance-policy revision frozen in the row's allow snapshot. A reader holding only a CSV could
+ * not answer «under which rules did this run»; the revision was in the data but on no column. It is
+ * not part of the six answers for the same reason the roles are not.
+ *
+ * R-19：第三列可选列，同样在 `includeRoles=1` 之下：这一行运行时所依据的权限 —— 冻结在放行快照里的
+ * 治理策略修订号。只拿着一份 CSV 的读者无法回答「这是按哪一版规则跑的」；修订号本就在数据里，却不
+ * 在任何一列上。它不属于六问，理由与角色列相同。
+ */
+export const ANSWER_AUTHORITY_HEADER = 'Authority';
+
+/**
+ * The shape `policyRevisionOf` writes: twelve lowercase hex. Anything else is not echoed — the cell
+ * says «Not recorded» instead of trusting a field called `revision` to be one.
+ *
+ * `policyRevisionOf` 写出的形状：12 位小写十六进制。其余一律不回显 —— 那一格说「Not recorded」，
+ * 而不是因为字段名叫 `revision` 就相信它真的是修订号。
+ */
+const POLICY_REVISION_PATTERN = /^[0-9a-f]{12}$/;
+
+/**
+ * The Authority cell: `policy <revision>` when the row's allow snapshot froze one, else
+ * «Not recorded». Read as JSON data from the `authorization` column — never as prose, and never
+ * from the current policy (which may be a later revision than the one that authorized this row).
+ *
+ * 权限列：行的放行快照冻结了修订号时写 `policy <revision>`，否则「Not recorded」。从 `authorization`
+ * 列按 JSON 数据读 —— 绝不读散文，也绝不读**当前**策略（它可能早已不是授权这一行的那一版）。
+ */
+export function productAuthorityCell(authorization: string | null | undefined): string {
+  if (!authorization) return 'Not recorded';
+  try {
+    const parsed: unknown = JSON.parse(authorization);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'Not recorded';
+    const policy = (parsed as { policy?: unknown }).policy;
+    if (!policy || typeof policy !== 'object') return 'Not recorded';
+    const revision = (policy as { revision?: unknown }).revision;
+    return typeof revision === 'string' && POLICY_REVISION_PATTERN.test(revision)
+      ? `policy ${revision}`
+      : 'Not recorded';
+  } catch {
+    return 'Not recorded';
+  }
+}
+
 /** What carried the row out, as a product word. Unknown stays «Not recorded», never a guess. */
 const EXECUTOR_LABELS: Record<string, string> = {
   person: 'Person',
