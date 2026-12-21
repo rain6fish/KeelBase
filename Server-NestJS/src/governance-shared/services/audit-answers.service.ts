@@ -49,10 +49,12 @@ export interface AnswerExportOptions {
 }
 
 /**
- * What a reader asks the export for: the six column headers, one row of six product words per
- * record, and one plain sentence about whether anything matched.
+ * What a reader asks the export for: the six column headers (plus the opt-in columns when the
+ * caller asks), one row of product words per record, and one plain sentence about whether anything
+ * matched.
  *
- * 读者向导出要的东西：六个列头、每条记录一行六个产品词，以及一句白话说明有没有匹配。
+ * 读者向导出要的东西：六个列头（调用方索取时再加可选列）、每条记录一行产品词，以及一句白话说明
+ * 有没有匹配。
  */
 export interface AnswerMatrix {
   headers: string[];
@@ -147,9 +149,11 @@ export class AuditAnswersService {
     // R-16：角色列**直接读表**，不走列表投影 —— 投影的键集与契约 schema 绑定（v9，`additionalProperties:
     // false`），在那里透出新列就是 wire 契约变更。导出只为自己的可选列需要它们，故直接问表。
     // R-16 slice 2a: the trigger column is also needed by the fixed Initiated-by cell, so the role
-    // read happens for every export; `includeRoles` only decides whether the two extra cells appear.
+    // read happens for every export; `includeRoles` only decides whether the opt-in cells (the two
+    // roles and Authority) appear.
     // Old rows keep NULL here, and the label falls back to the source derivation it used before.
-    // R-16 分段 2a：固定的发起人格也要 trigger 列，故每次导出都读角色；`includeRoles` 只决定是否多出两列。
+    // R-16 分段 2a：固定的发起人格也要 trigger 列，故每次导出都读角色；`includeRoles` 只决定是否多出
+    // 可选格（两列角色与权限）。
     // 旧行在这里仍是 NULL，标签回落到此前使用的 source 推导。
     const roles = await this._loadRoleColumns(rows);
     const evidence = await this._loadEvidence(rows);
