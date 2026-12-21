@@ -31,6 +31,12 @@ regexes = [
   '''delegation-secret-0123456789abcdef''',
   '''wrong-key-123''',
   '''eyJhbGciOiJSUzI1NiIs''',
+  # R-20 (F-163) test fixtures in r4-approval.service.spec.ts: the join-key assertions use these
+  # literal values, not real credentials; generic-api-key flags them on sight.
+  # R-20（F-163）r4-approval.service.spec.ts 的测试夹具：连接键断言用的字面值，不是真实凭证；
+  # generic-api-key 规则会按其字面值误报。
+  '''t-r20-decision''',
+  '''t-r20-exec''',
   # 公开演示账号（各环境一致，见 README / CLAUDE.md §12）
   '''Alex@2026\$Demo''',
   '''Admin@2026\$KeelBase''',
