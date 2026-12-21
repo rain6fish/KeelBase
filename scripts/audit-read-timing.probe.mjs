@@ -225,7 +225,8 @@ dump('PENDING — evidence not joined yet:', pending)
 dump('SETTLED — same row, joins complete:', settled)
 
 assert.match(cell(pending, 'who').text, /name not recorded/i)
-assert.match(cell(pending, 'who').text, /account #1/)
+assert.equal(cell(pending, 'who').account, '1')
+assert.doesNotMatch(cell(pending, 'who').text, /#1/)
 assert.equal(cell(pending, 'object').text, 'not recorded — this call wrote no record')
 assert.equal(cell(pending, 'change').text, 'nothing was changed — no write happened')
 
@@ -236,13 +237,13 @@ assert.match(cell(settled, 'change').text, /After/)
 assert.match(cell(settled, 'change').text, /修\*{4}/)
 assert.doesNotMatch(cell(settled, 'change').text, /nothing was changed/)
 
-const SHAPE = ['answered', 'key', 'label', 'text']
+const SHAPE = ['account', 'answered', 'key', 'label', 'text']
 for (const answer of [...pending, ...settled]) {
   assert.deepEqual(Object.keys(answer).sort(), SHAPE)
 }
 
 console.log('GREEN: the same row reads the conservative text while evidence is out, then fills in place.')
-console.log('GREEN: the reading carries no pending/settled marker — the cells are {key,label,text,answered} only.')
+console.log('GREEN: the reading carries no pending/settled marker — the cells are {account,key,label,text,answered} only.')
 
 // --- 2. Concurrent writer: the read-side gap ------------------------------------------------
 
