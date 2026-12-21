@@ -188,14 +188,24 @@ describe('U1: search by business object + export the six answers', () => {
       { orgId: org.id, userId: userA.id, deptId: null, role: 'member' },
     ]);
 
-    // Customer #9005, executed and self-confirmed by the operator.
-    // 客户 #9005：已执行，由操作人本人确认。
+    // Customer #9005, executed and self-confirmed by the operator. Its allow snapshot froze the
+    // policy revision the run was authorized under (R-19) — the value the opt-in Authority column
+    // must read back.
+    // 客户 #9005：已执行，由操作人本人确认。它的放行快照冻结了这次运行所依据的策略修订号（R-19）——
+    // 可选「权限」列必须读回的值。
     inObjectId = await insertAuditRow({
       userId: userA.id,
       username: 'u1_user',
       createdAt: new Date('2026-11-05T10:30:00Z'),
       tool: 'create_event',
       outcome: 'executed',
+      authorization: JSON.stringify({
+        allowed: true,
+        tool: 'create_event',
+        riskLevel: 'R3',
+        checks: [],
+        policy: { revision: 'a1b2c3d4e5f6', updatedAt: '2026-11-05T09:00:00.000Z' },
+      }),
     });
     const effect1 = await insertEffect({
       key: `u1-effect-${Date.now()}-1`,
@@ -452,8 +462,44 @@ describe('U1: search by business object + export the six answers', () => {
     }
   });
 
-  it('a query with no match says so in words', async () => {
-    const res = await answersAs(auditor.token, 12345).expect(200);
+  /**
+   * R-19: the opt-in projection adds a ninth column, Authority, that names the revision frozen in
+   * the row's own allow snapshot. A row without one says «Not recorded»; the default six cells are
+   * byte-identical with and without the flag.
+   *
+   * R-19：可选投影多出第九列「权限」，写出该行自己放行快照里冻结的修订号。没有修订号的行写
+   * 「Not recorded」；带不带开关，头六格逐字节相同。
+   */
+  it('R-19: includeRoles=1 adds a ninth Authority column; the default six cells are unchanged', async () => {
+    const plain = await answersAs(auditor.token, 9005).expect(200);
+    const plainMatrix = plain.body.data as AnswerMatrix;
+
+    const res = await request(app.getHttpServer())
+      .get(
+        `/api/v1/audit/answers?objectType=crm_customer&objectId=9005` +
+          `&since=${SINCE}&until=${UNTIL}&includeRoles=1`,
+      )
+      .set(authHeader(auditor.token))
+      .expect(200);
+    const matrix = res.body.data as AnswerMatrix;
+
+    expect(plainMatrix.headers).toHaveLength(6);
+    expect(matrix.headers).toHaveLength(9);
+    expect(matrix.headers.slice(6)).toEqual(['Approver', 'Executor', 'Authority']);
+    expect(matrix.rows.every((row) => row.length === 9)).toBe(true);
+    expect(matrix.rows.map((row) => row.slice(0, 6))).toEqual(
+      plainMatrix.rows.map((row) => row.slice(0, 6)),
+    );
+
+    const authorityByTime = Object.fromEntries(matrix.rows.map((row) => [row[0], row[8]]));
+    expect(authorityByTime['2026-11-05 10:30:00 UTC']).toBe('policy a1b2c3d4e5f6');
+    expect(authorityByTime['2026-11-05 10:45:00 UTC']).toBe('Not recorded');
+    expect(
+      scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['u1_user', 'u1_admin'] }),
+    ).toEqual([]);
+  });
+
+  it('a query with no match says so in words', async () => {    const res = await answersAs(auditor.token, 12345).expect(200);
     const matrix = res.body.data as AnswerMatrix;
     expect(matrix.rows).toEqual([]);
     expect(matrix.match).toMatchObject({ found: false, count: 0 });
