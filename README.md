@@ -249,18 +249,22 @@ The core is UI-framework-agnostic; Flutter / Vue / React are Renderers ([archite
 
 ---
 
-<!-- BEGIN keelbase-family:en sha256:aed694b448c84bebfff1900d68c48f799065575a6bfe8e28ce458c130fd953dc -->
+<!-- BEGIN keelbase-family:en sha256:2743226df85f7500d6e30d910db375b8c9e34cabc72b6e86a56952052e32273d -->
 ## 🧬 The KeelBase family
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rain6fish/KeelBase/main/docs/branding/keelbase-family-en.svg" alt="The KeelBase family — a host adapter, two runtimes that are peers, the bridge, and the contract all of them consume" width="880">
+  <img src="https://raw.githubusercontent.com/rain6fish/KeelBase/main/docs/branding/keelbase-family-en.svg" alt="The KeelBase family — a delivery kit, a host adapter, two runtimes that are peers, the bridge, and the contract all of them consume" width="880">
 </p>
 
 > KeelBase is **one protocol with several implementations and hosts** — not a set of competing
 > products. The contract is the source of truth; runtimes and hosts consume it, and none of them
-> owns it. Every repository here is **Apache-2.0**.
+> owns it. On top of them sits the private delivery kit that carries the same protocol into
+> customer projects. Every public repository here is **Apache-2.0**.
 
 ```text
+  delivery kit    KeelBase-Delivery-Kit (KDK, private)
+                  └ AI-agent-driven engineering and delivery toolchain — Business Spec in, gated project out
+
   host adapters   KeelBase-Vue-Pro
                   └ governance added to a mature enterprise platform (yudao)
 
@@ -281,6 +285,7 @@ The core is UI-framework-agnostic; Flutter / Vue / React are Renderers ([archite
 | [`KeelBase-java-starter`](https://github.com/rain6fish/KeelBase-java-starter) | Wire an existing Java/Spring system in as governed AI tools | Maven · Gradle | 0.1.x |
 | [`KeelBase-Vue-Pro`](https://github.com/rain6fish/KeelBase-Vue-Pro) | Host adapter — the governance layer on a yudao platform | Java · Vue 3 | active |
 | [`keelbase-contract`](https://github.com/rain6fish/keelbase-contract) | The protocol itself — schemas, vectors, the version line | JSON Schema | v1.x |
+| `KeelBase-Delivery-Kit` (KDK) | AI-agent-driven engineering and delivery toolchain — private | Node.js · Vue 3 · Electron | v0.1 |
 
 **Where to start** — see it run: [`KeelBase`](https://github.com/rain6fish/KeelBase) (60-second
 Docker) · make an existing Java system AI-capable:

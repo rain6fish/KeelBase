@@ -79,6 +79,13 @@ const TARGETS = [
     regions: ['zh'],
     anchor: '## 试用征集（0.1.7）',
   },
+  { dir: path.resolve(ROOT, '..', 'KeelBase-Delivery-Kit'), file: 'README.md', regions: ['en'], anchor: '## What this is' },
+  {
+    dir: path.resolve(ROOT, '..', 'KeelBase-Delivery-Kit'),
+    file: 'README.zh-CN.md',
+    regions: ['zh'],
+    anchor: '## 这是什么',
+  },
 ];
 
 /**
@@ -90,6 +97,10 @@ const MIRRORS = [
   { dir: path.resolve(ROOT, '..', 'KeelBase4J'), file: 'scripts/check-family-block.mjs' },
   { dir: path.resolve(ROOT, '..', 'KeelBase-Vue-Pro'), file: 'scripts/check-family-block.mjs' },
   { dir: path.resolve(ROOT, '..', 'KeelBase-java-starter'), file: 'scripts/check-family-block.mjs' },
+  {
+    dir: path.resolve(ROOT, '..', 'KeelBase-Delivery-Kit'),
+    file: 'scripts/check-family-block.mjs',
+  },
 ];
 
 const lf = (s) => s.replace(/\r\n/g, '\n');
@@ -150,10 +161,10 @@ const notes = [];
 let written = 0;
 
 // Every asset the block points at must actually exist in this repository, at the path its URL names.
-// Nothing else gates an image URL, and a rename would leave a broken picture in five repositories at
+// Nothing else gates an image URL, and a rename would leave a broken picture in six repositories at
 // once — the failure would be silent everywhere, including here.
 // 块里点到的每个资源，都必须真的存在于本仓、且路径与 URL 说的那个一致。图片 URL 没有别的门禁，
-// 一次改名会让五个仓同时挂掉同一张图——而那个失败在哪都是静默的，包括这里。
+// 一次改名会让六个仓同时挂掉同一张图——而那个失败在哪都是静默的，包括这里。
 const ASSET_RE = /https:\/\/raw\.githubusercontent\.com\/rain6fish\/KeelBase\/main\/([^\s")]+)/g;
 for (const region of REGIONS) {
   for (const m of bodies[region].matchAll(ASSET_RE)) {

@@ -242,17 +242,21 @@ node scripts/keelbase-init.mjs --spec specs/invoices.json
 
 ---
 
-<!-- BEGIN keelbase-family:zh sha256:2fca82b630125b02af1bb0f762f35c35effc94635209f5f5453231790c5f1259 -->
+<!-- BEGIN keelbase-family:zh sha256:211e6fa0c9c5f3e11591357d6db3d63e01637ee0f55416a71ee00e51ef8fb9b3 -->
 ## 🧬 KeelBase 家族
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/rain6fish/KeelBase/main/docs/branding/keelbase-family-zh.svg" alt="KeelBase 家族架构图——宿主适配、两个互为平行的 runtime、桥接，以及它们共同消费的契约" width="880">
+  <img src="https://raw.githubusercontent.com/rain6fish/KeelBase/main/docs/branding/keelbase-family-zh.svg" alt="KeelBase 家族架构图——交付工具链、宿主适配、两个互为平行的 runtime、桥接，以及它们共同消费的契约" width="880">
 </p>
 
 > KeelBase 是**一套协议、多个实现与多种宿主**——不是几个互相竞争的产品。契约是唯一真源，
-> 各 runtime 与各宿主消费它，**谁也不拥有它**。这里每个仓都是 **Apache-2.0**。
+> 各 runtime 与各宿主消费它，**谁也不拥有它**。在这之上是私有交付工具链，把同一套协议带进
+> 客户项目。这里每个公开仓都是 **Apache-2.0**。
 
 ```text
+  交付工具链 KeelBase-Delivery-Kit（KDK，私有）
+             └ AI Agent 主导的研发与交付工具链——从 Business Spec 到受门禁约束的工程骨架
+
   宿主适配   KeelBase-Vue-Pro
              └ 在成熟企业平台上补治理层（芋道）
 
@@ -273,6 +277,7 @@ node scripts/keelbase-init.mjs --spec specs/invoices.json
 | [`KeelBase-java-starter`](https://github.com/rain6fish/KeelBase-java-starter) | 把存量 Java/Spring 系统接成受治理的 AI 工具 | Maven · Gradle | 0.1.x |
 | [`KeelBase-Vue-Pro`](https://github.com/rain6fish/KeelBase-Vue-Pro) | 宿主适配——芋道平台上的治理层 | Java · Vue 3 | 活跃 |
 | [`keelbase-contract`](https://github.com/rain6fish/keelbase-contract) | 协议本体——schema、向量、版本线 | JSON Schema | v1.x |
+| `KeelBase-Delivery-Kit`（KDK） | AI Agent 主导的研发与交付工具链——私有仓 | Node.js · Vue 3 · Electron | v0.1（私有） |
 
 **从哪里开始** —— 想看它跑起来：[`KeelBase`](https://github.com/rain6fish/KeelBase)（60 秒
 Docker）· 想让存量 Java 系统具备 AI 能力：
