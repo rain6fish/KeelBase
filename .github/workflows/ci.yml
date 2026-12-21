@@ -227,6 +227,12 @@ jobs:
   # AW-11 判据 #6：图级「走不到的 row type」清单，只有能把回归打红才有用。播种脚本在真 PostgreSQL
   # 上写固定夹具（45 条链上、14 条没有正向边的历史行、4 条下游行缺失、3 条 dry-run/自动写），
   # 断言钉住缺口计数。走查若悄悄少报一种 row type、或开始猜边，这里会红，而不是数字悄悄变了。
+  #
+  # Boundary: green means the walker reports this synthetic fixture's gaps. It does not prove real
+  # audit rows carry `write_claim_id` (that is the night reading task), and it does not exercise the
+  # write path (the seed writes through TypeORM directly).
+  # 边界：绿只证明走查器能报出这份合成夹具的缺口；不证明真实审计行带 `write_claim_id`（那是夜间
+  # 读数任务），也不覆盖写路径（播种是 TypeORM 直接写）。
   aw11-reachability-postgres:
     runs-on: ubuntu-latest
     defaults:
@@ -267,9 +273,11 @@ jobs:
         run: npm run migration:run
       - name: seed the AW-11 fixture / 播种 AW-11 夹具
         run: npx ts-node scripts/seed-aw11-reachability.ts
+      - name: prove the assert can fail / 证明断言会失败（负向自测）
+        run: node scripts/assert-aw11-reachability.mjs --self-test
       - name: take the reading / 取读数
         run: npx ts-node scripts/measure-audit-reachability.ts --since 7d --limit 200 --json > /tmp/aw11-reachability.json
-      - name: assert the gap list / 断言缺口清单
+      - name: assert the sentinel reading and gap list / 断言哨兵读数与缺口清单
         run: node scripts/assert-aw11-reachability.mjs /tmp/aw11-reachability.json
 
   # An entity whose table no migration creates. The `migration-consistency` jobs above do catch this,

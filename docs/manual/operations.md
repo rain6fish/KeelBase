@@ -263,6 +263,29 @@ CI runs on **GitHub Actions** (repo mirrored to GitHub). Triggered by push to `m
 - Admin console build
 - Flutter analyze + test
 - Migration consistency check
+- AW-11 audit-reachability lane (`aw11-reachability-postgres`): seeds a synthetic fixture into a real PostgreSQL, walks it, and asserts the exact gap counts plus `coverage.matched`, the 7d window and a sentinel-parsed reading; a negative self-test proves the assertion can fail.
+
+**Boundary / 边界.** Green in the AW-11 lane means the walker reports the synthetic fixture's gaps. It does not prove real audit rows carry `write_claim_id` (that is the night reading task), and it does not exercise the write path (the seed writes through TypeORM directly).
+
+**AW-11 lane 绿只证明走查器能报出合成夹具的缺口**；不证明真实审计行带 `write_claim_id`（那是夜间读数任务），也不覆盖写路径（播种是 TypeORM 直接写）。
+
+The assertion can be exercised without Docker: `node Server-NestJS/scripts/assert-aw11-reachability.mjs --self-test`. / 断言可脱离 Docker 自检：`node Server-NestJS/scripts/assert-aw11-reachability.mjs --self-test`。
+
+### 6.1.1 Required Status Check for the AW-11 Lane / AW-11 lane 的必需状态检查
+
+The lane only blocks merges when GitHub branch protection lists it as a required status check. That is repository configuration, not a file in this repo; set it once per repository, and again if the job is renamed.
+
+1. Repository → Settings → Branches → edit the protection rule for `main`.
+2. Enable **Require status checks to pass before merging**.
+3. Search for and select `aw11-reachability-postgres`.
+4. Save, then open a deliberately failing run (or re-run a red one) and confirm the merge button is blocked.
+
+该 lane 只有在 GitHub 分支保护把它列为必需状态检查时才会阻止合并。这属于仓库设置，不在本仓文件里；每个仓设置一次，job 改名后需重设。
+
+1. 仓库 → Settings → Branches → 编辑 `main` 的保护规则。
+2. 勾选 **Require status checks to pass before merging**。
+3. 搜索并选中 `aw11-reachability-postgres`。
+4. 保存，然后拿一次故意失败的运行（或重跑一次红的）确认合并按钮被挡住。
 
 ### 6.2 Dual-Remote Push / 双远程推送
 
