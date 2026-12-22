@@ -44,6 +44,10 @@ Two audit tables each gain two columns:
 
 Migration: `AddAuditHashChain` (purely additive columns, sqlite primary chain; postgres baseline updated with the baseline later).
 
+**Off-chain display columns.** The chain covers `prev_hash` and `hash`; annotation columns stay outside the payload. Since R-21 (F-164), `operation_audit_logs` also carries the editor's `username` as it was at write time, and the read face prefers that snapshot over a users-table join — a rename or deletion must not rewrite history. Rows written before the column existed keep `NULL` and fall back to the join.
+
+**链外展示列。** 链覆盖的是 `prev_hash` 与 `hash`；注解列始终在 payload 之外。自 R-21（F-164）起，`operation_audit_logs` 另带写入当时的操作者 `username` 快照，读面优先用它而不是 users 表联查 —— 改名或删号不得改写历史。该列存在之前写下的行保持 `NULL`，回落到联查。
+
 ---
 
 ## 3. 接口规格 / 3. API Specification
