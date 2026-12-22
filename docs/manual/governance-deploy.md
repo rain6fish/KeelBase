@@ -7,29 +7,40 @@
 
 ## 一、治理台部署 / Deploy the Control Plane
 
-### 本地 / Local
+### 1.1 本地 / Local
 
 ```bash
 cd Server-NestJS
 GOVERNANCE_PORT=3100 npm run start:governance
-# 独立治理库（sqlite）：data/governance.sqlite（自动建表）；端口默认 3100
+# 独立治理库（sqlite）：data/governance.sqlite（开发/暂存：synchronize 建表；生产不建，见 §1.3）；端口默认 3100
 ```
 
-### Docker / Compose
+### 1.2 Docker / Compose
 
 ```bash
 # 一键：治理控制平面 + sidecar（零代码接入网关）
 docker compose up governance sidecar
-# governance：复用 Dockerfile server target，独立容器连 postgres 的 governance 库（自动建表）；健康 GET /api/v1/ai/health
+# governance：复用 Dockerfile server target，独立容器连 postgres 的 governance 库；健康 GET /api/v1/ai/health
+#   ⚠ 这条命令只起进程，不建治理库的表 —— NODE_ENV=production 时 synchronize 是关的（见 §1.3）
 # sidecar：业务系统 LLM base_url → http://sidecar:3200/v1 即零代码接入（审计 + 工具门控）；健康 GET /v1/health
 #   env 覆盖：SIDECAR_UPSTREAM_URL/KEY（转发真实 LLM）、SIDECAR_TOOLS（工具风险级清单，默认全 R1 自动）
 ```
 
 > 治理库连接配置：`GOVERNANCE_DB_PATH`（sqlite）或 `GOVERNANCE_DB_HOST/PORT/NAME`（postgres，默认库名 `governance`）。未配置时回落主库连接信息，但**库名/路径独立**（避免治理台连业务库）。
 
-### 升级既有的治理库 / Upgrading an Existing Governance Database
+### 1.3 全新生产治理库：没有谁替你建表 / A Fresh Production Governance Database: Nothing Creates Its Tables
 
-The control plane owns its own database but **has no migration runner**. `src/config/governance-data-source.ts` declares entities and `synchronize` only, and `synchronize` is off when `NODE_ENV=production`. A **fresh** database is created either by a development run or by the business-side migrations; an **existing** production governance database is not altered by any KeelBase upgrade. The seven tables it shares with the business database — `ai_audit_logs`, `ai_daily_usage`, `ai_tool_side_effects`, `ai_agents`, `ai_confirmation_requests`, `ai_governance_policy`, `ai_governance_policy_history` — must therefore be brought forward by hand whenever a release changes one of them. Running the business migration is not enough: the console reads those tables through the same entity classes, so a column the business database has and the governance database does not is a runtime failure (`column "write_claim_id" does not exist`), not a degraded read.
+A reachable connection is not a schema. `docker/init/002-create-governance-db.sql` creates the empty `governance` database on a first `pgdata` init and creates no tables in it. The console's own data source sets `synchronize: nodeEnv !== 'production'` (`src/config/governance-data-source.ts:58`), so one development or staging run against that database creates its eight tables and any number of production runs creates none. Before the first production start, either run the console once against the database out of process with `NODE_ENV=development` (or `staging`) and stop it once the tables exist, or create the eight tables by hand, mirroring the entities at `src/config/governance-data-source.ts:46-55`: `ai_audit_logs`, `ai_daily_usage`, `ai_tool_side_effects`, `ai_agents`, `ai_confirmation_requests`, `ai_governance_policy`, `ai_governance_policy_history`, `audit_chain_lock`. The business-side migrations do not help: they create the same-named tables in the **business** database, not in the governance one.
+
+A missing schema does **not** stop the process. `GET /api/v1/ai/health` answers `{ok: true}` without touching the database (`src/governance/governance.controller.ts:23-29`), so the container is reported healthy, the `sidecar` service starts through `depends_on: service_healthy`, and the first governance endpoint that reads a table fails with `relation "ai_audit_logs" does not exist` (postgres) or `no such table: ai_audit_logs` (sqlite). Writes fail the same way — `external/audit` locks `audit_chain_lock` inside its transaction (`src/governance-shared/services/audit.service.ts:263`). A green health check is not readiness. Verified 2026-12-23 by initializing `GovernanceDataSource` with `NODE_ENV=production` against a fresh sqlite file: zero tables created, both probes failed as above; the same probe with `NODE_ENV=development` created all eight.
+
+连接通了不等于表在了。`docker/init/002-create-governance-db.sql` 只在 `pgdata` 首次初始化时建出**空的** `governance` 库，库里一张表都不建。治理台自己的数据源写死 `synchronize: nodeEnv !== 'production'`（`src/config/governance-data-source.ts:58`）：开发/暂存对它跑一次会建出八张表，生产跑多少次都不建。首次生产启动之前，二选一 —— 用 `NODE_ENV=development`（或 `staging`）对这个库把治理台跑一次、看到表建好后停掉；或者按 `src/config/governance-data-source.ts:46-55` 的实体手工建这八张表：`ai_audit_logs`、`ai_daily_usage`、`ai_tool_side_effects`、`ai_agents`、`ai_confirmation_requests`、`ai_governance_policy`、`ai_governance_policy_history`、`audit_chain_lock`。业务侧迁移帮不上忙：它建的是**业务库**里的同名表，不是治理库里的。
+
+缺表**不会**让进程停住。`GET /api/v1/ai/health` 不碰数据库、直接回 `{ok: true}`（`src/governance/governance.controller.ts:23-29`），于是容器被报成健康，`sidecar` 顺着 `depends_on: service_healthy` 起来，而第一个读表的治理端点会以 `relation "ai_audit_logs" does not exist`（postgres）或 `no such table: ai_audit_logs`（sqlite）失败。写侧同样死：`external/audit` 在事务里要锁 `audit_chain_lock`（`src/governance-shared/services/audit.service.ts:263`）。**健康检查绿不等于能用**。2026-12-23 实测：以 `NODE_ENV=production` 对一份全新 sqlite 文件初始化 `GovernanceDataSource`，建出 0 张表、两次查询按上述报错；同一探针换 `NODE_ENV=development` 建齐八张表。
+
+### 1.4 升级既有的治理库 / Upgrading an Existing Governance Database
+
+The control plane owns its own database but **has no migration runner**. `src/config/governance-data-source.ts` declares entities and `synchronize` only, and `synchronize` is off when `NODE_ENV=production`. A **fresh** database is exactly the case §1.3 covers — a development run creates its tables, a production run does not, and the business-side migrations fill only the business database. An **existing** production governance database is not altered by any KeelBase upgrade. The eight tables it shares with the business database — `ai_audit_logs`, `ai_daily_usage`, `ai_tool_side_effects`, `ai_agents`, `ai_confirmation_requests`, `ai_governance_policy`, `ai_governance_policy_history`, `audit_chain_lock` — must therefore be brought forward by hand whenever a release changes one of them. Running the business migration is not enough: the console reads those tables through the same entity classes, so a column the business database has and the governance database does not is a runtime failure (`column "write_claim_id" does not exist`), not a degraded read.
 
 Check the two schemas against each other and apply the difference to the governance database **before** starting the console. Since the console's release notes name the change, the statement is one line — for example, the statement added with the audit → claim forward edge (`1845000000000-AddAuditWriteClaimLink`):
 
@@ -38,7 +49,7 @@ Check the two schemas against each other and apply the difference to the governa
 ALTER TABLE "ai_audit_logs" ADD "write_claim_id" integer;
 ```
 
-这段要单独写成一条规矩：**治理库没有迁移运行器**。`src/config/governance-data-source.ts` 只声明实体与 `synchronize`，而 `NODE_ENV=production` 时 `synchronize` 是关的。**全新**的库由开发态启动或业务侧迁移建出来；**既有的**生产治理库**不会**被任何 KeelBase 升级改动。因此，只要某个版本改了它与业务库共用的七张表（`ai_audit_logs`、`ai_daily_usage`、`ai_tool_side_effects`、`ai_agents`、`ai_confirmation_requests`、`ai_governance_policy`、`ai_governance_policy_history`），就必须**手工**把它们补到同一个形状。只跑业务侧迁移**不够**：治理台读的是同一批实体类，业务库有、治理库没有的那一列不是「降级读」，而是运行时失败（`column "write_claim_id" does not exist`）。
+这段要单独写成一条规矩：**治理库没有迁移运行器**。`src/config/governance-data-source.ts` 只声明实体与 `synchronize`，而 `NODE_ENV=production` 时 `synchronize` 是关的。**全新**的库正是 §1.3 说的那种情况 —— 开发态启动建得出表，生产态建不出，业务侧迁移只填业务库；**既有的**生产治理库**不会**被任何 KeelBase 升级改动。因此，只要某个版本改了它与业务库共用的八张表（`ai_audit_logs`、`ai_daily_usage`、`ai_tool_side_effects`、`ai_agents`、`ai_confirmation_requests`、`ai_governance_policy`、`ai_governance_policy_history`、`audit_chain_lock`），就必须**手工**把它们补到同一个形状。只跑业务侧迁移**不够**：治理台读的是同一批实体类，业务库有、治理库没有的那一列不是「降级读」，而是运行时失败（`column "write_claim_id" does not exist`）。
 
 启动治理台**之前**，先把两边 schema 对一遍，把差集应用到治理库。因为发布说明会点名这一处，语句通常只有一行 —— 例如随「审计行 → 占位行正向边」一起加的那条（`1845000000000-AddAuditWriteClaimLink`）：
 
