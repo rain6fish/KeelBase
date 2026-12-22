@@ -11,7 +11,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { ToolExposureService } from '../ai/tools/tool-exposure.service';
 import { AuditService } from '../governance-shared/services/audit.service';
-import { boundedToolArgs, toolCallOutcome } from '../ai/audit/tool-call-audit';
+import { boundedToolArgs, redactArguments, toolCallOutcome } from '../ai/audit/tool-call-audit';
 import { ToolResultRetentionService } from '../ai/audit/tool-result-retention.service';
 import { ConfirmationStore } from '../ai/confirmation/confirmation.store';
 import { R4ApprovalService } from '../ai/approvals/r4-approval.service';
@@ -179,6 +179,10 @@ export class McpExportController {
     const toolName = parsed.params?.name ?? '';
     const toolArgs = (parsed.params?.arguments ?? {}) as Record<string, unknown>;
     const userId = String(user.sub);
+    // The row keeps the caller's own argument string, but a credential field never lands verbatim.
+    // Same helper the chat paths use, so the two ends cannot drift apart.
+    // 行里保留调用方自己的参数串，但凭证字段绝不以原文落库。与对话那条路共用同一个助手，两端不会各写一套。
+    const argsJson = redactArguments(JSON.stringify(toolArgs));
 
     let out;
     try {
@@ -190,7 +194,7 @@ export class McpExportController {
           userId,
           username: user.username,
           action: 'tool_call',
-          detail: `${toolName}(${JSON.stringify(toolArgs).slice(0, 500)}) — authorization denied`,
+          detail: `${toolName}(${argsJson.slice(0, 500)}) — authorization denied`,
           provider: 'mcp',
           source: 'mcp',
           isError: true,
@@ -208,7 +212,7 @@ export class McpExportController {
           // P0-19: a refused row answers "what was done" too — in its own column, not only in the
           // truncated `detail`.
           // P0-19：被拒的行同样要答「做了什么」—— 参数一列，不再只躺在被截断的 detail 里。
-          toolArgs: boundedToolArgs(JSON.stringify(toolArgs)),
+          toolArgs: boundedToolArgs(argsJson),
         });
         // JSON-RPC `data` is free-form: carry the same `explanation` shape as the HTTP 403 / SSE
         // tool_end, so an MCP client can render why + the next step without parsing prose.
@@ -258,7 +262,7 @@ export class McpExportController {
       username: user.username,
       action: 'tool_call',
       // T5：确认门控（未执行）在 detail 标注，可被审计辨识（区别于普通读/成功写）
-      detail: `${toolName}(${JSON.stringify(toolArgs).slice(0, 500)})${out.executed ? '' : ' — requiresConfirmation, not executed'}`,
+      detail: `${toolName}(${argsJson.slice(0, 500)})${out.executed ? '' : ' — requiresConfirmation, not executed'}`,
       provider: 'mcp',
       source: 'mcp',
       isError: out.executed ? !out.result?.success : false,
@@ -270,7 +274,7 @@ export class McpExportController {
       // P0-19: the same arguments in a machine-shaped column — `detail` cuts them at 500 characters,
       // and reading that is prose parsing.
       // P0-19：同一份参数另存一列机器可读的（`detail` 那份截到 500 字符，读它就是在解析散文）。
-      toolArgs: boundedToolArgs(JSON.stringify(toolArgs)),
+      toolArgs: boundedToolArgs(argsJson),
       // C-4: the row answers its own outcome. Held for confirmation (`!executed`) is `pending`; an
       // execution answers `toolCallOutcome` — the one spelling the chat path and the R4 executor
       // share, so the three ends cannot word one outcome three ways.
