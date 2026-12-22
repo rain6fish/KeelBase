@@ -46,16 +46,23 @@ describe('query-intent（A3 查询助手的确定性路由）', () => {
     });
   });
 
-  it('严格口径：无 id 一律拒；有 id 但工具没有实体参数也拒', () => {
-    // 列表型问法没有点名实体 ⇒ 拒绝
-    expect(routeQuery('查一下客户')).toEqual({ refuse: 'no_entity' });
-    // 点名了 id，但 query_customers 没有实体参数可装 ⇒ 首版不路由
-    expect(routeQuery('客户 12')).toEqual({ refuse: 'no_tool' });
-    // 有实体参数的工具照常路由
+  it('两种放行形状：带 id 的子查询；带筛选的列表查询', () => {
     expect(routeQuery('客户 12 的订单')).toEqual({
       tool: 'query_customer_orders',
       args: { customerId: 12 },
     });
+    expect(routeQuery('查一下潜在客户')).toEqual({ tool: 'query_customers', args: { status: 'lead' } });
+    expect(routeQuery('高风险客户')).toEqual({ tool: 'query_customers', args: { riskLevel: 'high' } });
+    expect(routeQuery('关键词 阿里 的供应商')).toEqual({
+      tool: 'query_suppliers',
+      args: { keyword: '阿里' },
+    });
+  });
+
+  it('无筛选的列表查询一律拒：不变成全表导出', () => {
+    expect(routeQuery('查一下客户')).toEqual({ refuse: 'no_filter' });
+    expect(routeQuery('有哪些事件')).toEqual({ refuse: 'no_filter' });
+    expect(routeQuery('客户 12')).toEqual({ refuse: 'no_filter' });
   });
 
   it('回答话术固定且不含 SQL 关键字', () => {

@@ -68,17 +68,66 @@ export const QUERY_FAILED = {
  */
 export type QueryRoute =
   | { tool: QueryToolName; args: Record<string, unknown> }
-  | { refuse: 'out_of_set' | 'no_tool' | 'ambiguous' | 'no_entity' };
+  | { refuse: 'out_of_set' | 'no_tool' | 'ambiguous' | 'no_entity' | 'no_filter' };
 
 interface Rule {
   tool: QueryToolName;
   pattern: RegExp;
   /** Higher wins when several patterns match; equal top weight across tools is ambiguity. */
   weight: number;
+  /** Recognized filters for list tools; returning `{}` means "nothing recognized" ⇒ refuse. */
+  filters?: (text: string) => Record<string, unknown> | undefined;
 }
 
 const WRITE_OR_SQL =
   /(删除|删掉|新增|创建|修改|更新|插入|写入|清空|\bdrop\b|\bdelete\b|\binsert\b|\bupdate\b|\balter\b|\btruncate\b|\bselect\b[\s\S]*\bfrom\b|\bsql\b)/i;
+
+/**
+ * Recognized filters, kept tiny on purpose: each entry maps a word the user actually says onto a
+ * parameter the tool actually declares. A word we cannot map is not a filter — the request is
+ * refused rather than sent with a parameter we invented.
+ *
+ * 可识别的筛选条件，刻意做得极小：每条把用户真会说到的词映射到工具真声明的参数上。映射不上的词就不算
+ * 筛选条件 —— 宁可拒绝，也不带一个我们自己编的参数发出去。
+ */
+const CUSTOMER_STATUS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/潜在|\blead\b/i, 'lead'],
+  [/合作中|\bactive\b/i, 'active'],
+  [/流失|churn/i, 'churn_risk'],
+  [/停用|inactive/i, 'inactive'],
+];
+
+const RISK_LEVELS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/严重|critical/i, 'critical'],
+  [/高风险|\bhigh\b/i, 'high'],
+  [/中风险|\bmedium\b/i, 'medium'],
+  [/低风险|\blow\b/i, 'low'],
+];
+
+function pickFilter(text: string, pairs: ReadonlyArray<readonly [RegExp, string]>): string | undefined {
+  for (const [pattern, value] of pairs) if (pattern.test(text)) return value;
+  return undefined;
+}
+
+function keywordOf(text: string): string | undefined {
+  return /(?:关键词|关键字|名称|名字)[:：= ]?([^\s，。；;、]+)/.exec(text)?.[1];
+}
+
+function customerFilters(text: string): Record<string, unknown> | undefined {
+  const args: Record<string, unknown> = {};
+  const status = pickFilter(text, CUSTOMER_STATUS);
+  if (status) args.status = status;
+  const riskLevel = pickFilter(text, RISK_LEVELS);
+  if (riskLevel) args.riskLevel = riskLevel;
+  const keyword = keywordOf(text);
+  if (keyword) args.keyword = keyword;
+  return Object.keys(args).length > 0 ? args : undefined;
+}
+
+function keywordFilters(text: string): Record<string, unknown> | undefined {
+  const keyword = keywordOf(text);
+  return keyword ? { keyword } : undefined;
+}
 
 const RULES: readonly Rule[] = [
   // Specific child queries outrank the generic parent below, so "客户订单" lands on orders rather
@@ -88,12 +137,12 @@ const RULES: readonly Rule[] = [
   { tool: 'query_customer_opportunities', pattern: /商机|机会|opportunit/i, weight: 3 },
   { tool: 'query_customer_contacts', pattern: /联系人|contact/i, weight: 3 },
   { tool: 'query_project_tasks', pattern: /项目.{0,4}任务|project.{0,6}task/i, weight: 3 },
-  { tool: 'query_customers', pattern: /客户|customer/i, weight: 1 },
-  { tool: 'query_projects', pattern: /项目|project/i, weight: 1 },
+  { tool: 'query_customers', pattern: /客户|customer/i, weight: 1, filters: customerFilters },
+  { tool: 'query_projects', pattern: /项目|project/i, weight: 1, filters: keywordFilters },
   { tool: 'query_events', pattern: /事件|日程|event/i, weight: 1 },
-  { tool: 'query_reports', pattern: /报表|报告|report/i, weight: 1 },
+  { tool: 'query_reports', pattern: /报表|报告|report/i, weight: 1, filters: keywordFilters },
   { tool: 'query_approval_requests', pattern: /审批|approval/i, weight: 1 },
-  { tool: 'query_suppliers', pattern: /供应商|supplier/i, weight: 1 },
+  { tool: 'query_suppliers', pattern: /供应商|supplier/i, weight: 1, filters: keywordFilters },
   { tool: 'query_contracts', pattern: /合同|contract/i, weight: 1 },
   { tool: 'query_notes', pattern: /笔记|\bnotes?\b/i, weight: 1 },
   { tool: 'query_books', pattern: /图书|书籍|\bbooks?\b/i, weight: 1 },
@@ -111,15 +160,15 @@ const RULES: readonly Rule[] = [
 /**
  * Deterministic routing over the closed set.
  *
- * The contract is the design's, read strictly: intent plus entity maps to **at most one** tool, and
- * **an entity id is mandatory** — a request that names no id is refused even when a rule matched,
- * because a list query answers a question nobody asked precisely and the first version prefers
- * refusing over guessing. Requests carrying write verbs or SQL vocabulary are refused before any
- * rule runs.
+ * Two admissible shapes, and nothing else. A tool with an entity argument takes **only** an id, and
+ * a request without one is refused. A list tool is allowed only when the request carries a filter
+ * this module can map onto a parameter the tool actually declares; an unfiltered list request is
+ * refused rather than turned into a full-table dump. Requests carrying write verbs or SQL
+ * vocabulary are refused before any rule runs.
  *
- * 闭集上的确定性路由。契约按设计件的严格读法：意图加实体最多映射到**一个**工具，且**必须带实体 id** ——
- * 没点名 id 的请求即使命中了规则也拒绝：列表查询回答的是一个没人精确问过的问题，首版宁拒勿猜。带写动词
- * 或 SQL 词汇的请求在任何规则之前就被拒绝。
+ * 闭集上的确定性路由，只接受两种形状。带实体参数的工具**只**收 id，没点名就拒绝；列表工具只在请求带有
+ * 本模块能映射到真实参数的筛选条件时放行，无筛选的全量请求一律拒绝，而不是变成一次全表导出。带写动词或
+ * SQL 词汇的请求在任何规则之前就被拒绝。
  */
 export function routeQuery(message: string): QueryRoute {
   const text = message.trim();
@@ -134,16 +183,22 @@ export function routeQuery(message: string): QueryRoute {
   if (new Set(winners.map((r) => r.tool)).size > 1) return { refuse: 'ambiguous' };
 
   const rule = winners[0];
-  const id = /\d+/.exec(text)?.[0];
-  if (!id) return { refuse: 'no_entity' };
-
   const key = idArgument(rule.tool);
-  // A tool with no entity argument cannot carry the id the strict rule demands, so it is not
-  // routable in this version. Refusing beats attaching an id the tool would ignore.
-  // 没有实体参数的工具装不下这条严格规则要求的 id，故首版不路由它。拒绝好过塞一个工具会忽略的参数。
-  if (!key) return { refuse: 'no_tool' };
 
-  return { tool: rule.tool, args: { [key]: Number(id) } };
+  // Tools with an entity argument take the id and nothing else — the strict half of the rule.
+  // 带实体参数的工具只收 id —— 规则里严格的那一半。
+  if (key) {
+    const id = /\d+/.exec(text)?.[0];
+    if (!id) return { refuse: 'no_entity' };
+    return { tool: rule.tool, args: { [key]: Number(id) } };
+  }
+
+  // List tools are allowed only with a filter we can name a real parameter for; anything else is
+  // refused rather than sent as an unfiltered dump.
+  // 列表工具只在带一个能对上真实参数名的筛选条件时放行；其余一律拒绝，而不是发一次无筛选的全量导出。
+  const filters = rule.filters?.(text);
+  if (!filters) return { refuse: 'no_filter' };
+  return { tool: rule.tool, args: filters };
 }
 
 /** Which argument carries the entity id for tools that need one (verified against the tool args). */
