@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * 5-B at rest: pending confirmation arguments are sealed, and legacy plaintext rows still read.
+ *
+ * 5-B 静态存放：待确认参数加密落库，旧明文行仍可读。
+ */
+import { EncryptionService } from '../../common/utils/encryption';
+import {
+  SEALED_ARGS_PREFIX,
+  openPendingArgs,
+  parsePendingArgs,
+  sealPendingArgs,
+} from './pending-args';
+
+describe('pending-args（待确认参数的静态加密）', () => {
+  const encryption = new EncryptionService({
+    get: (key: string, fallback?: string) =>
+      key === 'ENCRYPTION_KEY' ? 'a'.repeat(64) : fallback,
+  } as never);
+
+  it('旧明文行仍可读（兼容）', () => {
+    expect(openPendingArgs(encryption, '{"a":1}')).toBe('{"a":1}');
+    expect(parsePendingArgs(encryption, '{"a":1}')).toEqual({ a: 1 });
+  });
+
+  it('新行是密文：带前缀、不含原文，可解回', () => {
+    const sealed = sealPendingArgs(encryption, { password: 'S3cr3t', city: 'sz' });
+    expect(sealed.startsWith(SEALED_ARGS_PREFIX)).toBe(true);
+    expect(sealed).not.toContain('S3cr3t');
+    expect(sealed).not.toContain('sz');
+    expect(parsePendingArgs(encryption, sealed)).toEqual({ password: 'S3cr3t', city: 'sz' });
+  });
+
+  it('没有加密服务时读到密文要报错，而不是把它当 JSON', () => {
+    const sealed = sealPendingArgs(encryption, { a: 1 });
+    expect(() => openPendingArgs(undefined, sealed)).toThrow(/EncryptionService/);
+  });
+
+  it('没有加密服务时写入保留旧形态（仅直接构造的单测 / 裁剪装配）', () => {
+    expect(sealPendingArgs(undefined, { a: 1 })).toBe('{"a":1}');
+  });
+});

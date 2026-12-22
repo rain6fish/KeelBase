@@ -22,6 +22,8 @@ import { ConfirmationStore, CONFIRMATION_STATUS, RunItem, isWithinOfflineWindow 
 import type { ConfirmationStatus } from './confirmation.store';
 import { ExecutionState, deriveExecutionState } from './execution-state';
 import { ConfirmationImpact, PresentationText, RevokeClass, ToolResult } from '../interfaces/tool.interface';
+import { parsePendingArgs } from './pending-args';
+import { EncryptionService } from '../../common/utils/encryption';
 import { ConversationService } from '../conversation/conversation.service';
 
 /**
@@ -69,6 +71,8 @@ export class MyConfirmationService {
      * CONF-6：迟到裁决的「回写对话」出口。`@Optional` 让裁剪装配 / 单测仍可省略。
      */
     @Optional() private readonly conversation?: ConversationService,
+    /** 5-B at rest: pending arguments are sealed; the global module supplies it at runtime. */
+    @Optional() private readonly encryption?: EncryptionService,
   ) {}
 
   /**
@@ -196,7 +200,7 @@ export class MyConfirmationService {
   private _toItem(row: AiConfirmationRequest): MyConfirmationItem {
     let args: Record<string, unknown> = {};
     try {
-      args = row.args ? (JSON.parse(row.args) as Record<string, unknown>) : {};
+      args = row.args ? parsePendingArgs(this.encryption, row.args) : {};
     } catch {
       args = {};
     }

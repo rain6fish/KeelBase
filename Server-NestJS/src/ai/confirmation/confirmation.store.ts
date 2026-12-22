@@ -32,6 +32,8 @@ import {
 } from './confirmation-render';
 import { SettingsService, SETTING_KEYS } from '../../settings/settings.service';
 import { MetricsService } from '../../metrics/metrics.service';
+import { EncryptionService } from '../../common/utils/encryption';
+import { openPendingArgs, sealPendingArgs } from './pending-args';
 
 export type ConfirmationOutcome = 'approve' | 'decline' | 'timeout';
 
@@ -159,6 +161,8 @@ export class ConfirmationStore {
     @Optional() private readonly settingsService?: SettingsService,
     /** CONF-1 可观测性：缺席（单测直接 new）时不记数，确认流照常 */
     @Optional() private readonly metrics?: MetricsService,
+    /** 5-B at rest: pending arguments are sealed; absent only in direct constructions. */
+    @Optional() private readonly encryption?: EncryptionService,
   ) {
     this.ttlMs = ttlMs ?? CONFIRMATION_DEFAULT_TTL_MS;
   }
@@ -225,7 +229,7 @@ export class ConfirmationStore {
     await this._persist({
       token,
       toolName,
-      args: JSON.stringify(args),
+      args: sealPendingArgs(this.encryption, args),
       operatorId: userId,
       riskLevel: 'R3',
       kind: 'single',
@@ -535,7 +539,7 @@ export class ConfirmationStore {
         token: row.token,
         operatorId: row.operatorId,
         toolName: row.toolName,
-        args: row.args,
+        args: openPendingArgs(this.encryption, row.args),
         conversationId: row.conversationId,
         authorization: row.authorization,
         decidedAt,

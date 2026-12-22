@@ -25,6 +25,8 @@ import { AuditService } from '../../governance-shared/services/audit.service';
 import { UNKNOWN_ROLE } from '../../governance-shared/audit-role';
 import { deriveAiBusinessEvent } from '../audit/ai-business-event';
 import { boundedToolArgs, redactArguments, toolCallOutcome } from '../audit/tool-call-audit';
+import { EncryptionService } from '../../common/utils/encryption';
+import { openPendingArgs, parsePendingArgs, sealPendingArgs } from '../confirmation/pending-args';
 import { ToolResultRetentionService } from '../audit/tool-result-retention.service';
 import { AiToolEffectsService } from '../../governance-shared/services/ai-tool-effects.service';
 import { AuthorizationDeniedError, PresentationText, ToolResult } from '../interfaces/tool.interface';
@@ -86,6 +88,8 @@ export class R4ApprovalService {
     // 0-B retention: optional so trimmed assemblies keep working exactly as before.
     // 0-B 留存：可选，使裁剪装配行为逐字不变。
     @Optional() private readonly toolResultRetention?: ToolResultRetentionService,
+    /** 5-B at rest: approval arguments are sealed; the global module supplies it at runtime. */
+    @Optional() private readonly encryption?: EncryptionService,
   ) {}
 
   /**
@@ -111,7 +115,7 @@ export class R4ApprovalService {
       this.approvalsRepo.create({
         token,
         toolName,
-        args: JSON.stringify(args),
+        args: sealPendingArgs(this.encryption, args),
         operatorId,
         riskLevel: 'R4',
         status: 'pending',
@@ -143,7 +147,7 @@ export class R4ApprovalService {
       id: row.id,
       token: row.token,
       toolName: row.toolName,
-      args: row.args,
+      args: openPendingArgs(this.encryption, row.args),
       operatorId: row.operatorId,
       conversationId: row.conversationId ?? null,
       riskLevel: row.riskLevel,
@@ -284,7 +288,7 @@ export class R4ApprovalService {
       // The same per-tool shape `ai.service.ts` writes for an inline decision, so the interpreter,
       // the decision trace and `deriveOutcome` read it without a second parser.
       // 与 `ai.service.ts` 内联裁决写出的单条形状相同，故解释器、决策轨迹与 `deriveOutcome` 无需第二个解析器。
-      detail: `${req.toolName}(${req.args}) → ${decision}`,
+      detail: `${req.toolName}(${redactArguments(openPendingArgs(this.encryption, req.args))}) → ${decision}`,
       outcome: decision === 'approve' ? 'approved' : 'declined',
       tool: req.toolName,
       // R-20: the decision row stores the token the console holds on its own record, so the two can
@@ -312,7 +316,7 @@ export class R4ApprovalService {
   ): Promise<ToolResult> {
     let args: Record<string, unknown> = {};
     try {
-      args = JSON.parse(req.args || '{}');
+      args = parsePendingArgs(this.encryption, req.args || '{}');
     } catch {
       args = {};
     }

@@ -13,9 +13,11 @@
  *
  * **行为与拆分前逐字一致**——搬迁不改逻辑（阶段 3 纪律：行为不变，测试作护栏）。
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { ToolRegistry } from './tool-registry';
 import { ToolExecutionService } from './tool-execution.service';
+import { EncryptionService } from '../../common/utils/encryption';
+import { parsePendingArgs } from '../confirmation/pending-args';
 import { AiConfirmationRequest } from '../../governance-shared/entities/ai-confirmation-request.entity';
 import { RunItem } from '../confirmation/confirmation.store';
 import {
@@ -79,6 +81,8 @@ export class ToolPresentationService {
   constructor(
     private readonly toolRegistry: ToolRegistry,
     private readonly toolExecution: ToolExecutionService,
+    /** 5-B at rest: pending arguments are sealed; the global module supplies it at runtime. */
+    @Optional() private readonly encryption?: EncryptionService,
   ) {}
 
   /**
@@ -132,7 +136,7 @@ export class ToolPresentationService {
   } {
     let args: Record<string, unknown> = {};
     try {
-      args = row.args ? (JSON.parse(row.args) as Record<string, unknown>) : {};
+      args = row.args ? parsePendingArgs(this.encryption, row.args) : {};
     } catch {
       args = {};
     }
