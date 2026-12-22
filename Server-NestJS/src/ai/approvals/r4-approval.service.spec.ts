@@ -452,6 +452,34 @@ describe('R4ApprovalService（R4 双人审批域）', () => {
       );
     });
 
+    it('执行行的 detail 与参数列都不落凭证原文（5-B）', async () => {
+      const repo = {
+        findOne: jest
+          .fn()
+          .mockResolvedValue(approvedRow({ args: '{"title":"x","password":"S3cr3t-Pass-9f2c"}' })),
+        update: jest.fn().mockResolvedValue({ affected: 1 }),
+      };
+      const audit = { log: jest.fn().mockResolvedValue({ id: 78 }) };
+      const toolEffects = { attachAuditRow: jest.fn().mockResolvedValue(undefined) };
+      r4 = new R4ApprovalService(
+        toolExecution,
+        audit as any,
+        repo as any,
+        undefined,
+        undefined,
+        undefined,
+        toolEffects as any,
+      );
+      mockToolRegistry.execute.mockResolvedValue({ success: true, data: { id: 5 } });
+
+      await r4.retryExecution('t-exec');
+
+      const row = audit.log.mock.calls.at(-1)![0] as { detail?: string; toolArgs?: string };
+      expect(row.detail ?? '').not.toContain('S3cr3t-Pass-9f2c');
+      expect(row.toolArgs ?? '').not.toContain('S3cr3t-Pass-9f2c');
+      expect(row.detail ?? '').toContain('[REDACTED]');
+    });
+
     it('已成功的行不可重试（不产生第二次执行）', async () => {
       const repo = {
         findOne: jest.fn().mockResolvedValue(approvedRow({ executedAt: new Date() })),

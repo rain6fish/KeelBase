@@ -24,7 +24,7 @@ import { ToolExecutionService } from '../tools/tool-execution.service';
 import { AuditService } from '../../governance-shared/services/audit.service';
 import { UNKNOWN_ROLE } from '../../governance-shared/audit-role';
 import { deriveAiBusinessEvent } from '../audit/ai-business-event';
-import { boundedToolArgs, toolCallOutcome } from '../audit/tool-call-audit';
+import { boundedToolArgs, redactArguments, toolCallOutcome } from '../audit/tool-call-audit';
 import { ToolResultRetentionService } from '../audit/tool-result-retention.service';
 import { AiToolEffectsService } from '../../governance-shared/services/ai-tool-effects.service';
 import { AuthorizationDeniedError, PresentationText, ToolResult } from '../interfaces/tool.interface';
@@ -413,12 +413,12 @@ export class R4ApprovalService {
       executorAgentId: UNKNOWN_ROLE,
       conversationId: req.conversationId,
       action: 'tool_call',
-      detail: `${req.toolName}(${JSON.stringify(args)})`,
+      detail: `${req.toolName}(${redactArguments(JSON.stringify(args))})`,
       // P0-19's machine-shaped arguments column, on this door too — the chat path and the MCP export
       // already write it; without it the same action loses its parseable arguments here.
       // P0-19 的机器可读参数列，这扇门也要写 —— 对话流与 MCP 出口都已写；缺了它，同一个动作在这里
       // 就没有可解析的参数。
-      toolArgs: boundedToolArgs(JSON.stringify(args)),
+      toolArgs: boundedToolArgs(redactArguments(JSON.stringify(args))),
       authorization:
         allowSnapshot ??
         (destinationRefusal ? JSON.stringify(destinationRefusal.reasons) : undefined),

@@ -186,6 +186,25 @@ describe('McpGatewayService (HS-10 入口)', () => {
       );
     });
 
+    it('审计行不落凭证原文（5-B）', async () => {
+      settings.get.mockResolvedValue(JSON.stringify([{ name: 'wx', url: 'http://x' }]));
+      jest.spyOn(service as any, '_listTools').mockResolvedValue(tools);
+      governance.requiresConfirmation.mockResolvedValue(false);
+      jest.spyOn(service as any, '_callRemote').mockResolvedValue(callResult);
+
+      await service.callExternalTool(
+        'wx',
+        'get_weather',
+        { city: 'sz', password: 'S3cr3t-Pass-9f2c' },
+        '1',
+      );
+
+      const logged = audit.log.mock.calls.at(-1)![0] as { detail?: string; toolArgs?: string };
+      expect(logged.detail ?? '').not.toContain('S3cr3t-Pass-9f2c');
+      expect(logged.toolArgs ?? '').not.toContain('S3cr3t-Pass-9f2c');
+      expect(logged.detail ?? '').toContain('[REDACTED]');
+    });
+
     it('非只读工具 → 默认需确认，不执行', async () => {
       settings.get.mockResolvedValue(JSON.stringify([{ name: 'wx', url: 'http://x' }]));
       jest.spyOn(service as any, '_listTools').mockResolvedValue(tools);

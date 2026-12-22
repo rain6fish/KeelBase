@@ -10,6 +10,7 @@ import { AuditService } from '../../governance-shared/services/audit.service';
 import { ToolExposureService } from '../../ai/tools/tool-exposure.service';
 import { ExternalToolProvider, ExternalToolDef, ExternalToolCall } from '../../ai/external-tool-provider.interface';
 import { ToolRiskLevel, RISK_STRATEGY } from '../../ai/interfaces/tool.interface';
+import { redactArguments } from '../../ai/audit/tool-call-audit';
 import { MCP_TOOL_PREFIX, mcpToolKey, parseMcpToolKey } from '../../governance-core/tool-destination';
 
 export interface McpServerConfig {
@@ -247,7 +248,7 @@ export class McpGatewayService implements ExternalToolProvider, OnModuleInit {
     // C-4：这条 `tool_call` 行在结局已知之后才写，故能用真实结局答那两列链外归因列。**有意**不写在调用
     // 之前：执行前的行只能写 `attempted`，而那个词点名一条本路径从不写的后续行 —— 读者会去找一个永远
     // 不来的结局。
-    const detail = `mcp:${serverName}:${toolName}(${JSON.stringify(args).slice(0, 500)})`;
+    const detail = `mcp:${serverName}:${toolName}(${redactArguments(JSON.stringify(args)).slice(0, 500)})`;
     let result: ExternalToolCallResult;
     try {
       result = await this._callRemote(server, toolName, args);
