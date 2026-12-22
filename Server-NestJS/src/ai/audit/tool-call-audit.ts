@@ -19,6 +19,7 @@
 import type { AuditEntry } from '../../governance-shared/services/audit.service';
 import { deriveAiBusinessEvent } from './ai-business-event';
 import { captureDecisionEvidence } from './decision-evidence';
+import { isSensitiveKey, redactSensitive } from '../../common/utils/mask';
 import { ToolResult } from '../interfaces/tool.interface';
 
 export interface ToolCallAuditInput {
@@ -119,6 +120,44 @@ export function boundedToolArgs(json: string | undefined | null): string | undef
   return json.length <= TOOL_ARGS_COLUMN_MAX ? json : undefined;
 }
 
+/** Whether any field name anywhere in the parsed arguments is one the platform masks. */
+function containsSensitiveField(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(containsSensitiveField);
+  if (value !== null && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).some(
+      ([key, nested]) => isSensitiveKey(key) || containsSensitiveField(nested),
+    );
+  }
+  return false;
+}
+
+/**
+ * The argument string as it may be written to the audit row.
+ *
+ * The row carries the caller's own string, not a re-serialization of it (see the file header), so the
+ * common case must stay byte-identical: the parse below exists only to ask whether any field name is
+ * one the platform masks, and the original string is returned untouched when none is. Only when a
+ * sensitive name is present does the shared `redactSensitive` walk run, which re-serializes — a
+ * formatting change is the price of not storing a credential, and it is paid on exactly those rows.
+ * Input that is not JSON goes to `redactSensitive` too, because its textual fallback masks
+ * `password=…` shapes and withholds documents it cannot vouch for.
+ *
+ * 写进审计行的参数串。行里落的是调用方手上那串、不是重新序列化的结果（见文件头），故常见情形必须逐字
+ * 不变：下面的解析只为问「有没有哪个字段名属于平台要掩的那一类」，一个都没有就原样返回。只有出现敏感
+ * 名时才走共用的 `redactSensitive`，它会重新序列化 —— 格式变化是不把凭证写进库的代价，且只在那几行上付。
+ * 非 JSON 的输入同样交给 `redactSensitive`：它的文本级兜底会掩 `password=…` 这类形状，无法担保完整的
+ * 整篇隐去。
+ */
+export function redactArguments(json: string): string {
+  if (!json) return json;
+  try {
+    if (!containsSensitiveField(JSON.parse(json))) return json;
+  } catch {
+    // Not JSON: let the shared redactor decide, it has a textual fallback.
+  }
+  return redactSensitive(json);
+}
+
 export function buildToolCallAudit(input: ToolCallAuditInput): AuditEntry {
   const { result } = input;
   // Order matters: the R4 path hands over both a `result` (a placeholder failure saying "submitted for
@@ -140,14 +179,15 @@ export function buildToolCallAudit(input: ToolCallAuditInput): AuditEntry {
         : input.deniedBy?.includes('risk_policy')
           ? 'blocked'
           : 'refused';
+  const argsJson = redactArguments(input.argsJson);
   return {
     userId: input.userId,
     conversationId: input.conversationId,
     action: 'tool_call',
-    detail: `${input.toolName}(${input.argsJson})`,
+    detail: `${input.toolName}(${argsJson})`,
     // P0-19: the same arguments, machine-shaped — "what was done" without parsing `detail`.
     // P0-19：同一份参数，机器可读 —— 不解析 `detail` 也能答「做了什么」。
-    toolArgs: boundedToolArgs(input.argsJson),
+    toolArgs: boundedToolArgs(argsJson),
     outcome,
     tool: input.toolName,
     isError: result ? !result.success && !input.pendingApproval : true,

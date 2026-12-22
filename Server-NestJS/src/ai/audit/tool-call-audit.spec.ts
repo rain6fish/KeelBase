@@ -136,4 +136,38 @@ describe('buildToolCallAudit（tool_call 审计行）', () => {
       buildToolCallAudit({ ...base, result: { success: true } }).parentActionId,
     ).toBeUndefined();
   });
+
+  it('参数含凭证字段：detail 与 toolArgs 都打码，原文不落行（含嵌套路径）', () => {
+    const probe = 'probe-5b-3f9a1c';
+    const row = buildToolCallAudit({
+      ...base,
+      argsJson: JSON.stringify({
+        customerId: 7,
+        password: probe,
+        authorization: `Bearer ${probe}`,
+        meta: { accessToken: probe },
+      }),
+    });
+
+    expect(row.detail).not.toContain(probe);
+    expect(String(row.toolArgs)).not.toContain(probe);
+    expect(row.detail).toContain('[REDACTED]');
+    // 非敏感字段原样保留，打码不吞掉整份参数
+    expect(row.detail).toContain('"customerId":7');
+  });
+
+  it('没有敏感字段：参数串逐字不变（正文里出现 password 字样也不打码）', () => {
+    const argsJson = '{"description":"the password lives in the vault"}';
+    const row = buildToolCallAudit({ ...base, argsJson });
+
+    expect(row.detail).toBe(`create_event(${argsJson})`);
+    expect(row.toolArgs).toBe(argsJson);
+  });
+
+  it('非 JSON 参数：文本兜底按字段名打码，不把 password=… 留在行里', () => {
+    const row = buildToolCallAudit({ ...base, argsJson: 'customerId=7&password=probe-5b-3f9a1c' });
+
+    expect(row.detail).not.toContain('probe-5b-3f9a1c');
+    expect(row.detail).toContain('customerId=7');
+  });
 });
