@@ -130,6 +130,9 @@ export class AiController {
       model: dto.model,
       conversationId: dto.conversationId,
       images: dto.images,
+      // Absent stays absent: the existing assistant sees exactly the request it saw before.
+      // 缺省即缺省：现有助手收到的请求与加字段之前完全一致。
+      mode: dto.mode,
     };
     // Only add the language argument when the request actually negotiated one, so the existing
     // two-argument call shape stays untouched for callers/tests that send no Accept-Language.
@@ -157,6 +160,16 @@ export class AiController {
     @Res() response: Response,
     @Headers('accept-language') acceptLanguage?: string,
   ) {
+    // Query mode runs a deterministic route and never calls a provider, which the streaming shape
+    // cannot express. Refuse it explicitly rather than let the request fall through to the normal
+    // assistant — a silent fall-through would be the query flag quietly doing nothing.
+    // 查询模式是确定性路由、不调 provider，流式形状表达不了。显式拒绝，而不是让请求落进普通助手 ——
+    // 静默回落等于这个开关悄悄失效。
+    if (dto.mode === 'query') {
+      throw new BadRequestException(
+        'mode "query" is only supported on POST /ai/chat; the streaming endpoint does not run the query assistant',
+      );
+    }
     // 设置 SSE 头部
     response.setHeader('Content-Type', 'text/event-stream');
     response.setHeader('Cache-Control', 'no-cache');

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { IsString, IsOptional, MinLength, MaxLength, IsArray, Matches } from 'class-validator';
+import { IsString, IsOptional, MinLength, MaxLength, IsArray, Matches, IsIn } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class ChatRequestDto {
@@ -9,6 +9,22 @@ export class ChatRequestDto {
   @MinLength(1)
   @MaxLength(4000)
   message!: string;
+
+  /**
+   * Whitelist, not a hint: the only accepted value is `'query'`, and anything else is a 400 rather
+   * than a silent fall-through. A typo must not quietly become the normal assistant, and must
+   * certainly not quietly become the query assistant either.
+   *
+   * 白名单而非提示：只接受 `'query'`，其它值一律 400，不静默回落。拼错既不能悄悄变成普通助手，更不能
+   * 悄悄变成查询助手。
+   */
+  @ApiPropertyOptional({
+    description: '请求模式；仅 `query` 表示只读查询助手（A3）',
+    enum: ['query'],
+  })
+  @IsOptional()
+  @IsIn(['query'])
+  mode?: 'query';
 
   @ApiPropertyOptional({
     description: 'LLM 供应商',

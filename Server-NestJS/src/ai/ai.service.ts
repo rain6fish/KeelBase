@@ -17,6 +17,7 @@ import { ToolExecutionService } from './tools/tool-execution.service';
 import { ToolPresentationService } from './tools/tool-presentation.service';
 import { ToolExposureService } from './tools/tool-exposure.service';
 import { PAGE_ROUTES, NAV_KEYWORDS } from './tools/navigate-page.tool';
+import { QUERY_REFUSAL, formatQueryReply, routeQuery } from './routing/query-intent';
 import { AuthorizationExplainerService, buildAllowSnapshot } from './authorization-explainer.service';
 import { ConversationService } from './conversation/conversation.service';
 import { AuditService } from '../governance-shared/services/audit.service';
@@ -81,6 +82,15 @@ export interface ChatRequest {
   systemPrompt?: string;
   /** System AI Assistant：跳过关键词导航短路，导航交给 LLM + navigate_admin_page 工具 */
   adminMode?: boolean;
+  /**
+   * `'query'` selects the read-only query assistant (A3): deterministic routing over the closed set,
+   * a fixed refusal otherwise, and no model call either way. Absent means the existing assistant —
+   * this field changes nothing when it is not set.
+   *
+   * `'query'` 选中只读查询助手（A3）：在闭集上做确定性路由，否则固定话术拒绝，两种情况都不调模型。
+   * 不传即现有助手 —— 这个字段在缺省时什么都不改。
+   */
+  mode?: 'query';
 }
 
 export interface ChatResponse {
@@ -671,6 +681,51 @@ export class AiService {
   }
 
   /** chat 实际实现（被 chat 的业务 span 包装；拆分便于单独加 span 而不影响外部调用方） */
+  /**
+   * A3 query mode: one deterministic route, at most one read-only tool, one audit row — or a fixed
+   * refusal. No provider is consulted on this path, which is the point: a request outside the closed
+   * set must not reach the model at all, and an ambiguous one must not be resolved by guessing.
+   *
+   * A3 查询模式：一次确定性路由、最多一个只读工具、一条审计行 —— 或者一句固定拒绝。这条路径不调用
+   * 任何 provider，这正是要点：闭集外的请求根本不该到达模型，有歧义的不该靠猜来消解。
+   */
+  private async _runQueryMode(
+    userId: string,
+    request: ChatRequest,
+    conversationId: string,
+    providerName: string,
+    lang: DenialLanguage,
+  ): Promise<ChatResponse> {
+    const replyLang = lang === 'zh' ? 'zh' : 'en';
+    const model = request.model ?? this.config.defaultModel;
+    const route = routeQuery(request.message);
+
+    if ('refuse' in route) {
+      const reply = QUERY_REFUSAL[replyLang];
+      await this.conversationService.appendMessage(conversationId, { role: 'assistant', content: reply });
+      return { conversationId, reply, provider: providerName, model, toolCalls: [] };
+    }
+
+    const result = await this.toolExecution.executeRead(route.tool, route.args, userId);
+    if (await this._shouldAudit('tool')) {
+      await this.auditService.log(
+        buildToolCallAudit({
+          userId,
+          conversationId,
+          provider: providerName,
+          toolName: route.tool,
+          argsJson: JSON.stringify(route.args),
+          bridge: this.toolExecution.isProxyTool(route.tool),
+          result,
+        }),
+      );
+    }
+
+    const reply = formatQueryReply(result, replyLang);
+    await this.conversationService.appendMessage(conversationId, { role: 'assistant', content: reply });
+    return { conversationId, reply, provider: providerName, model, toolCalls: [route.tool] };
+  }
+
   private async chatImpl(
     userId: string,
     request: ChatRequest,
@@ -687,6 +742,11 @@ export class AiService {
       role: 'user',
       content: request.message,
     });
+
+    // A3 查询模式：确定性路由 + 固定拒绝，全程不调模型。缺省路径不进入这里。
+    if (request.mode === 'query') {
+      return this._runQueryMode(userId, request, conversationId, providerName, lang);
+    }
 
     // 意图路由（Router Agent）：分类用户意图
     // Skill 短路：技能命中（且非写/导航请求）→ 直接委托子代理，零 LLM 成本
