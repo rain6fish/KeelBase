@@ -16,7 +16,9 @@
  * the code claim, the 25 leg is an environment reading.
  *
  * Exit codes: 0 = every required workflow is success at the pinned commit; 1 = at least one is not;
- * 2 = the reading could not be taken (network/API failure) — never read as a pass.
+ * 2 = the reading could not be taken (network/API failure) — never read as a pass; 3 = the reading
+ * could be taken but the pinned commit has no CI run (or a required workflow has none) — **not
+ * observed**, which is unverified, never red.
  *
  * 读三个活跃仓在各自钉住提交上的 CI 状态。
  *
@@ -29,9 +31,12 @@
  * 代码主张，25 腿是环境读数。
  *
  * 退出码：0 = 每个必需工作流在钉住的提交上都 success；1 = 至少一个不是；2 = 读不到（网络/API 失败）
- * —— 绝不当成通过。
+ * —— 绝不当成通过；3 = 读得到但钉住的提交没有 CI run（或某个必需工作流没有）—— **未观测**，
+ * 属未核，**不是红**。
  */
 import { writeFileSync } from 'node:fs';
+
+const API_BASE = process.env.GITHUB_API_BASE || 'https://api.github.com';
 
 const REPOS = [
   { name: 'KeelBase', repo: 'rain6fish/KeelBase', workflows: ['CI'] },
@@ -52,7 +57,7 @@ const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'keelbase
 if (token) headers.Authorization = `Bearer ${token}`;
 
 async function api(path) {
-  const res = await fetch(`https://api.github.com${path}`, { headers });
+  const res = await fetch(`${API_BASE}${path}`, { headers });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     throw new Error(`HTTP ${res.status} for ${path}: ${body.slice(0, 200)}`);
@@ -68,6 +73,7 @@ const lines = [];
 const readings = { takenAt: new Date().toISOString(), repos: [] };
 let failures = 0;
 let unreadable = 0;
+let unobserved = 0;
 
 for (const { name, repo, workflows } of REPOS) {
   const sha = shaFor(name);
@@ -90,18 +96,19 @@ for (const { name, repo, workflows } of REPOS) {
     continue;
   }
   if (runs.length === 0) {
-    lines.push('  no CI run exists for this commit — not green');
+    lines.push('  no CI run exists for this commit — not observed (unverified, not red)');
     entry.error = 'no CI run for this commit';
-    failures += 1;
+    entry.observed = false;
+    unobserved += 1;
     continue;
   }
   for (const wf of workflows) {
     const matches = runs.filter((r) => r.name === wf).sort((a, b) => b.id - a.id);
     const run = matches[0];
     if (!run) {
-      lines.push(`  ${wf}: no run — not green`);
-      entry.workflows.push({ workflow: wf, status: 'missing' });
-      failures += 1;
+      lines.push(`  ${wf}: no run — not observed (unverified, not red)`);
+      entry.workflows.push({ workflow: wf, status: 'missing', observed: false });
+      unobserved += 1;
       continue;
     }
     const state = run.status === 'completed' ? run.conclusion : run.status;
@@ -139,4 +146,6 @@ if (outFile) {
   writeFileSync(outFile, `${JSON.stringify(readings, null, 2)}\n`);
 }
 if (unreadable > 0) process.exit(2);
-process.exit(failures > 0 ? 1 : 0);
+if (failures > 0) process.exit(1);
+if (unobserved > 0) process.exit(3);
+process.exit(0);

@@ -243,6 +243,7 @@ ci_step() {
   case "$rc" in
     0) crit "ci" PASS "every required workflow is success at each pinned commit; JDK 25 legs reported, not counted" ;;
     1) crit "ci" FAIL "at least one required workflow is not success at its pinned commit (see logs/ci.txt)" ;;
+    3) crit "ci" UNVERIFIED "no CI run exists for one or more pinned commits — not observed, not red (see logs/ci.txt)" ;;
     *) crit "ci" UNVERIFIED "the CI reading could not be taken (see logs/ci.txt)" ;;
   esac
 }
