@@ -64,8 +64,8 @@ test('missing entry: the verifier fails', () => {
   const r = run(pkg);
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /验证结论：FAIL/);
-  assert.match(r.out, /rowRoles 与 chain 行数一致/);
-  assert.match(r.out, /rowRoles 与 chain 逐行对应/);
+  assert.match(r.out, /✗ rowRoles 与 chain 行数一致/);
+  assert.match(r.out, /✗ rowRoles 与 chain 逐行对应/);
 });
 
 test('duplicate auditRowId: the verifier fails', () => {
@@ -74,7 +74,7 @@ test('duplicate auditRowId: the verifier fails', () => {
   const r = run(pkg);
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /验证结论：FAIL/);
-  assert.match(r.out, /rowRoles 的 auditRowId 唯一/);
+  assert.match(r.out, /✗ rowRoles 的 auditRowId 唯一/);
 });
 
 test('extra entry: the verifier fails', () => {
