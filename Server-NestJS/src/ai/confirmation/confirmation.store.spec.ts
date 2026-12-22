@@ -10,6 +10,8 @@ import {
   isWithinOfflineWindow,
 } from './confirmation.store';
 import { CONFIRMATION_RENDER_VERSION } from './confirmation-render';
+import { SEALED_ARGS_PREFIX, openPendingPayload } from './pending-args';
+import { EncryptionService } from '../../common/utils/encryption';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -500,6 +502,29 @@ describe('ConfirmationStore', () => {
     expect(await store.resolve(token, '1', 'approve')).toBe(true);
     await expect(decision).resolves.toMatchObject({ outcome: 'approve' });
     expect(store.pendingCount).toBe(0);
+  });
+
+  it('createRun：注入加密服务后 run_items 以密文落库，可解回原数组', async () => {
+    const encryption = new EncryptionService({
+      get: (key: string, fallback?: string) =>
+        key === 'ENCRYPTION_KEY' ? 'a'.repeat(64) : fallback,
+    } as never);
+    const sealedStore = new ConfirmationStore(repo as any, 1000, undefined, undefined, encryption);
+    const items = [
+      {
+        toolName: 'create_event',
+        args: { title: 'A', password: 'S3cr3t-Pass-9f2c' },
+        summary: { key: 'ai.present.write.createEvent', fallback: 'A' },
+        riskLevel: 'R3',
+      },
+    ];
+
+    await sealedStore.createRun('1', items, 'R3');
+
+    const saved = repo.create.mock.calls.at(-1)![0] as { runItems: string };
+    expect(saved.runItems.startsWith(SEALED_ARGS_PREFIX)).toBe(true);
+    expect(saved.runItems).not.toContain('S3cr3t-Pass-9f2c');
+    expect(JSON.parse(openPendingPayload(encryption, saved.runItems))).toEqual(items);
   });
 
   it('createRun：拒绝整批（decline）', async () => {

@@ -33,7 +33,7 @@ import {
 import { SettingsService, SETTING_KEYS } from '../../settings/settings.service';
 import { MetricsService } from '../../metrics/metrics.service';
 import { EncryptionService } from '../../common/utils/encryption';
-import { openPendingArgs, sealPendingArgs } from './pending-args';
+import { openPendingArgs, sealPendingArgs, sealPendingPayload } from './pending-args';
 
 export type ConfirmationOutcome = 'approve' | 'decline' | 'timeout';
 
@@ -272,7 +272,7 @@ export class ConfirmationStore {
       operatorId: userId,
       riskLevel,
       kind: 'run',
-      runItems: JSON.stringify(items),
+      runItems: sealPendingPayload(this.encryption, JSON.stringify(items)),
       conversationId,
       expiresAt,
       renderProof,

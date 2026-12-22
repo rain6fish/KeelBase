@@ -17,7 +17,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { ToolRegistry } from './tool-registry';
 import { ToolExecutionService } from './tool-execution.service';
 import { EncryptionService } from '../../common/utils/encryption';
-import { parsePendingArgs } from '../confirmation/pending-args';
+import { openPendingPayload, parsePendingArgs } from '../confirmation/pending-args';
 import { AiConfirmationRequest } from '../../governance-shared/entities/ai-confirmation-request.entity';
 import { RunItem } from '../confirmation/confirmation.store';
 import {
@@ -169,7 +169,7 @@ export class ToolPresentationService {
   private parseRunItems(raw?: string | null): RunItem[] {
     if (!raw) return [];
     try {
-      const parsed = JSON.parse(raw) as RunItem[];
+      const parsed = JSON.parse(openPendingPayload(this.encryption, raw)) as RunItem[];
       if (!Array.isArray(parsed)) return [];
       // Rows written before the presentation text became `{key, fallback}` hold a plain string. Those
       // rows are TTL-bounded but not gone, so wrap the string rather than hand a renderer a shape it

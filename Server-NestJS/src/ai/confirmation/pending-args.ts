@@ -15,11 +15,10 @@ import { EncryptionService } from '../../common/utils/encryption';
 
 export const SEALED_ARGS_PREFIX = 'enc:v1:';
 
-export function sealPendingArgs(
+export function sealPendingPayload(
   encryption: EncryptionService | undefined,
-  args: Record<string, unknown>,
+  json: string,
 ): string {
-  const json = JSON.stringify(args);
   // Direct constructions (unit tests / trimmed assemblies) get the legacy form; every Nest assembly
   // injects the global EncryptionService, so runtime rows are sealed.
   // 直接构造（单测 / 裁剪装配）保留旧形态；每个 Nest 装配都注入全局 EncryptionService，故运行时行是密文。
@@ -27,7 +26,7 @@ export function sealPendingArgs(
   return SEALED_ARGS_PREFIX + encryption.encrypt(json);
 }
 
-export function openPendingArgs(
+export function openPendingPayload(
   encryption: EncryptionService | undefined,
   payload: string | null | undefined,
 ): string {
@@ -37,6 +36,20 @@ export function openPendingArgs(
     throw new Error('sealed confirmation arguments require EncryptionService');
   }
   return encryption.decrypt(payload.slice(SEALED_ARGS_PREFIX.length));
+}
+
+export function sealPendingArgs(
+  encryption: EncryptionService | undefined,
+  args: Record<string, unknown>,
+): string {
+  return sealPendingPayload(encryption, JSON.stringify(args));
+}
+
+export function openPendingArgs(
+  encryption: EncryptionService | undefined,
+  payload: string | null | undefined,
+): string {
+  return openPendingPayload(encryption, payload);
 }
 
 export function parsePendingArgs(

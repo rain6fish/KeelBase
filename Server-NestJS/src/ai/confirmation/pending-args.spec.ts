@@ -9,8 +9,10 @@ import { EncryptionService } from '../../common/utils/encryption';
 import {
   SEALED_ARGS_PREFIX,
   openPendingArgs,
+  openPendingPayload,
   parsePendingArgs,
   sealPendingArgs,
+  sealPendingPayload,
 } from './pending-args';
 
 describe('pending-args（待确认参数的静态加密）', () => {
@@ -39,5 +41,15 @@ describe('pending-args（待确认参数的静态加密）', () => {
 
   it('没有加密服务时写入保留旧形态（仅直接构造的单测 / 裁剪装配）', () => {
     expect(sealPendingArgs(undefined, { a: 1 })).toBe('{"a":1}');
+  });
+
+  it('runItems 载荷同样密封：旧数组明文可读，新载荷不含工具名与参数', () => {
+    const legacy = '[{"toolName":"create_event","args":{"password":"S3cr3t"}}]';
+    expect(openPendingPayload(encryption, legacy)).toBe(legacy);
+    const sealed = sealPendingPayload(encryption, legacy);
+    expect(sealed.startsWith(SEALED_ARGS_PREFIX)).toBe(true);
+    expect(sealed).not.toContain('create_event');
+    expect(sealed).not.toContain('S3cr3t');
+    expect(openPendingPayload(encryption, sealed)).toBe(legacy);
   });
 });

@@ -26,7 +26,7 @@ import { UNKNOWN_ROLE } from '../../governance-shared/audit-role';
 import { deriveAiBusinessEvent } from '../audit/ai-business-event';
 import { boundedToolArgs, redactArguments, toolCallOutcome } from '../audit/tool-call-audit';
 import { EncryptionService } from '../../common/utils/encryption';
-import { openPendingArgs, parsePendingArgs, sealPendingArgs } from '../confirmation/pending-args';
+import { openPendingArgs, openPendingPayload, parsePendingArgs, sealPendingArgs } from '../confirmation/pending-args';
 import { ToolResultRetentionService } from '../audit/tool-result-retention.service';
 import { AiToolEffectsService } from '../../governance-shared/services/ai-tool-effects.service';
 import { AuthorizationDeniedError, PresentationText, ToolResult } from '../interfaces/tool.interface';
@@ -153,7 +153,7 @@ export class R4ApprovalService {
       riskLevel: row.riskLevel,
       status: row.status,
       kind: row.kind === 'run' ? 'run' : 'single',
-      runItems: row.runItems ?? null,
+      runItems: row.runItems ? openPendingPayload(this.encryption, row.runItems) : null,
       approverId: row.approverId ?? null,
       decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
       createdAt: row.createdAt.toISOString(),
