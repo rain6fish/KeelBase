@@ -16,9 +16,12 @@ describe('buildToolCallAudit（tool_call 审计行）', () => {
     bridge: false,
   };
 
-  /** 有值的键（undefined 的键在落库时是 NULL，等于没写） */
-  const definedKeys = (o: Record<string, unknown>) =>
-    Object.keys(o).filter((k) => o[k] !== undefined).sort();
+  /** 有值的键（undefined 的键在落库时是 NULL，等于没写）。收 `object` 而非 `Record`，审计行实体不必在调用处强转。 */
+  const definedKeys = (o: object) =>
+    Object.entries(o)
+      .filter(([, value]) => value !== undefined)
+      .map(([key]) => key)
+      .sort();
 
   it('成功且放行：取结果里的用量 / 业务事件 / 决策证据，透传授权快照', () => {
     const row = buildToolCallAudit({
