@@ -64,6 +64,34 @@ describe('OperationAuditInterceptor', () => {
     );
   });
 
+  it('R-21：写入时快照 JWT 里的 username（不依赖读时联表）', async () => {
+    const req = {
+      method: 'POST',
+      originalUrl: '/api/v1/events',
+      url: '/api/v1/events',
+      body: { title: 'X' },
+      ip: '1.1.1.1',
+      headers: {},
+      params: {},
+      user: { sub: 5, username: 'alice' },
+    };
+
+    await firstValueFrom(await interceptor.intercept(mockContext(req), next));
+
+    expect(auditService.log).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 5, username: 'alice' }),
+    );
+
+    // A token without a name snapshots NULL, never a stale join result.
+    // token 里没有用户名时快照为 NULL，绝不回填联查结果。
+    auditService.log.mockClear();
+    const anonymous = { ...req, user: { sub: 5 } };
+
+    await firstValueFrom(await interceptor.intercept(mockContext(anonymous), next));
+
+    expect(auditService.log).toHaveBeenCalledWith(expect.objectContaining({ username: null }));
+  });
+
   it('A-1 captures field changes + business event on PATCH', async () => {
     const req = {
       method: 'PATCH',

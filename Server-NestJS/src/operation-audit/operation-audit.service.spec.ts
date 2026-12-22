@@ -11,15 +11,15 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 describe('OperationAuditService', () => {
-  // PC-2（CE-2 缺口）：行形状 == 冻结 wire 契约（实体列 + username 投影）
-  it('PC-2：OperationAuditLog 列集 + username == operation-audit-log-row 冻结契约', () => {
+  // PC-2（CE-2 缺口）：行形状 == 冻结 wire 契约（实体列集，username 现为实体列 R-21）
+  it('PC-2：OperationAuditLog 列集 == operation-audit-log-row 冻结契约', () => {
     const cols = getMetadataArgsStorage()
       .columns.filter((c) => c.target === OperationAuditLog)
       .map((c) => c.propertyName);
     const schema = JSON.parse(
       readFileSync(resolve(__dirname, '../../specs/protocol/schemas/v2/operation-audit-log-row.schema.json'), 'utf8'),
     ) as { properties: Record<string, unknown> };
-    expect([...cols, 'username'].sort()).toEqual(Object.keys(schema.properties).sort());
+    expect(cols.sort()).toEqual(Object.keys(schema.properties).sort());
   });
 
   // The "payload key set == the frozen operation-audit-payload schema" case moved to
@@ -167,6 +167,24 @@ describe('OperationAuditService', () => {
       expect(saved.hash).toBe('g1-hash');
     });
 
+    it('R-21：username 快照落库，但链外（不入 hash payload，防破链）', async () => {
+      chain.computeHash.mockReturnValue('r21-hash');
+      await service.log({
+        userId: 7,
+        username: 'alice',
+        action: 'UPDATE',
+        method: 'PATCH',
+        path: '/crm/customers/42',
+        statusCode: 200,
+      });
+
+      const saved = (service as any).__saved[0];
+      expect(saved.username).toBe('alice'); // 存库保留
+      const hashPayload = chain.computeHash.mock.calls[0][1] as Record<string, unknown>;
+      expect(hashPayload).not.toHaveProperty('username');
+      expect(saved.hash).toBe('r21-hash');
+    });
+
     it('log 截断 ip/userAgent/requestBody 至安全上限', async () => {
       await service.log({
         action: 'CREATE',
@@ -252,9 +270,9 @@ describe('OperationAuditService', () => {
       return qb;
     }
 
-    it('paginates and orders by createdAt desc, attaching username', async () => {
+    it('paginates and orders by createdAt desc, attaching the username snapshot', async () => {
       const qb = mockQueryBuilder([
-        { log_id: 1, log_user_id: 2, log_action: 'CREATE', log_method: 'POST', log_path: '/events', log_feature_key: 'events.create', log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: 201, log_prev_hash: 'prev-h', log_hash: 'cur-h', log_createdAt: new Date(), username: 'alex' },
+        { log_id: 1, log_user_id: 2, log_action: 'CREATE', log_method: 'POST', log_path: '/events', log_feature_key: 'events.create', log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: 201, log_prev_hash: 'prev-h', log_hash: 'cur-h', log_createdAt: new Date(), log_username: 'alex', joined_username: 'alex-renamed' },
       ]);
 
       const result = await service.getLogs(1, 20);
@@ -265,6 +283,8 @@ describe('OperationAuditService', () => {
         userId: 2,
         action: 'CREATE',
         featureKey: 'events.create',
+        // R-21: the row's own snapshot wins over whatever the users table says today.
+        // R-21：行内快照优先于 users 表现值。
         username: 'alex',
       });
       // HS-11: the chain position is part of the row, not a field the reader derives.
@@ -272,8 +292,30 @@ describe('OperationAuditService', () => {
       expect(result.items[0].prevHash).toBe('prev-h');
       expect(result.items[0].hash).toBe('cur-h');
       expect(qb.leftJoin).toHaveBeenCalledWith('users', 'u', 'u.id = log.userId');
+      expect(qb.addSelect).toHaveBeenCalledWith('log.username', 'log_username');
+      expect(qb.addSelect).toHaveBeenCalledWith('u.username', 'joined_username');
       expect(qb.skip).toHaveBeenCalledWith(0);
       expect(qb.take).toHaveBeenCalledWith(20);
+    });
+
+    it('R-21：快照为 NULL 的旧行仍回落到联查用户名', async () => {
+      mockQueryBuilder([
+        { log_id: 2, log_user_id: 9, log_action: 'CREATE', log_method: 'POST', log_path: '/events', log_feature_key: null, log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: 201, log_prev_hash: null, log_hash: null, log_createdAt: new Date(), log_username: null, joined_username: 'legacy-user' },
+      ]);
+
+      const result = await service.getLogs(1, 20);
+
+      expect(result.items[0].username).toBe('legacy-user');
+    });
+
+    it('R-21：删号后联查为空，行仍显示快照里的名字', async () => {
+      mockQueryBuilder([
+        { log_id: 3, log_user_id: 9, log_action: 'CREATE', log_method: 'POST', log_path: '/events', log_feature_key: null, log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: 201, log_prev_hash: null, log_hash: null, log_createdAt: new Date(), log_username: 'gone-user', joined_username: null },
+      ]);
+
+      const result = await service.getLogs(1, 20);
+
+      expect(result.items[0].username).toBe('gone-user');
     });
 
     it('filters by userId when provided', async () => {
@@ -343,7 +385,7 @@ describe('OperationAuditService', () => {
 
     it('maps rows with null userId/statusCode/username to null', async () => {
       mockQueryBuilder([
-        { log_id: 1, log_user_id: null, log_action: 'LOGIN', log_method: 'POST', log_path: '/auth/login', log_feature_key: null, log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: null, log_prev_hash: null, log_hash: null, log_createdAt: new Date(), username: null },
+        { log_id: 1, log_user_id: null, log_action: 'LOGIN', log_method: 'POST', log_path: '/auth/login', log_feature_key: null, log_feature_fallback: null, log_target_id: null, log_request_body: null, log_ip: null, log_user_agent: null, log_status_code: null, log_prev_hash: null, log_hash: null, log_createdAt: new Date(), log_username: null, joined_username: null },
       ]);
 
       const result = await service.getLogs(1, 20);

@@ -21,6 +21,8 @@ import {
 
 export interface OperationAuditEntry {
   userId?: number | null;
+  /** R-21（F-164）：写入当时的操作者用户名快照——链外注解列，不入 hash payload */
+  username?: string | null;
   action: string;
   method: string;
   path: string;
@@ -98,6 +100,9 @@ export class OperationAuditService {
     });
     const savePayload = {
       ...hashPayload,
+      // R-21（F-164）：操作者用户名快照——链外注解列（同 changes/businessEvent/authorization），不入
+      // hashPayload。写入即定格，日后改名或删号都不会改写这一行显示的名字。
+      username: entry.username ?? null,
       changes: entry.changes ? entry.changes.slice(0, 4000) : null,
       businessEvent: entry.businessEvent ?? null,
       authorization: entry.authorization ? entry.authorization.slice(0, 2000) : null,
@@ -211,7 +216,7 @@ export class OperationAuditService {
 
   /**
    * 分页查询审计日志（可按 userId 过滤）。
-   * 左联用户表带出 username（原则 3：审计显示用户名）。
+   * 用户名优先取行内快照（R-21/F-164）；只有快照为 NULL 的旧行才回落到 users 表联查。
    */
   async getLogs(
     page = 1,
@@ -237,7 +242,13 @@ export class OperationAuditService {
       this.logRepo
         .createQueryBuilder('log')
         .leftJoin('users', 'u', 'u.id = log.userId')
-        .addSelect('u.username', 'username')
+        // R-21 (F-164): the row's own snapshot wins; the join only fills legacy rows written before
+        // the column existed. Keeping the join here (rather than dropping it as the AI audit did) is
+        // what makes those old rows still show a name.
+        // R-21（F-164）：行内快照优先；联查只为那些本列存在之前写入的旧行补名。这里保留联查
+        // （而非像 AI 审计那样删掉）正是为了让旧行仍然显示得出名字。
+        .addSelect('log.username', 'log_username')
+        .addSelect('u.username', 'joined_username')
         // Offset paging over ties is undefined: two rows stamped in the same instant can split
         // differently between two identical requests, so a row repeats or vanishes. `id` decides, the
         // same tie-break the AI audit list applies.
@@ -284,7 +295,7 @@ export class OperationAuditService {
       prevHash: r.log_prev_hash ?? null,
       hash: r.log_hash ?? null,
       createdAt: r.log_createdAt,
-      username: r.username ?? null,
+      username: r.log_username ?? r.joined_username ?? null,
     }));
     return paginated(items, total, page, limit);
   }

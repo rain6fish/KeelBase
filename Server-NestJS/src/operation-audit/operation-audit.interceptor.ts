@@ -49,6 +49,11 @@ export class OperationAuditInterceptor implements NestInterceptor {
     const path = req.originalUrl || req.url;
     const user = (req as any).user;
     const userId = user?.sub ?? null;
+    // R-21 (F-164): the JWT already carries the name, so snapshot it here rather than joining the
+    // users table at read time — a later rename or deletion must not rewrite what history says.
+    // R-21（F-164）：JWT 本来就带着用户名，在此定格即可，不必读时联 users 表 —— 日后的改名或删号
+    // 不得改写历史显示的名字。
+    const username = (user as { username?: string } | undefined)?.username ?? null;
     const targetId = this._extractTargetId(req.params);
     const feature = deriveFeature(method, path);
     // approval 审批动作（decide/review）业务事件细分（decision 需读 body）——优先于纯 path+method 派生，避免误记 Created
@@ -102,6 +107,7 @@ export class OperationAuditInterceptor implements NestInterceptor {
         // 且失败已改为可见；门禁（ACT-11 第 ① 道）要求这个标记。
         this.auditService.log({
           userId,
+          username,
           action: this._deriveAction(method, path),
           method,
           path: path.split('?')[0],

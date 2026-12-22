@@ -166,6 +166,9 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   // R-20: the confirmation token as a join key on the audit row (additive, off-chain).
   // R-20：审计行上的确认 token 连接键（加性、链外）。
   '*AddAuditConfirmationToken*',
+  // R-21: the editor-name snapshot on the operation-audit row (additive, off-chain).
+  // R-21：操作审计行上的操作者用户名快照（加性、链外）。
+  '*AddOperationAuditUsername*',
 ];
 
 /** 有意排除于 postgres 的迁移（仅 sqlite；postgres 由 PostgresInitialSchema / PostgresIncrementalSchema 基线覆盖） */
