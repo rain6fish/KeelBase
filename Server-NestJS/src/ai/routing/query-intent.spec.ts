@@ -46,10 +46,16 @@ describe('query-intent（A3 查询助手的确定性路由）', () => {
     });
   });
 
-  it('泛查询映射到父工具，且只返回闭集内的名字', () => {
-    const route = routeQuery('查一下客户');
-    expect(route).toEqual({ tool: 'query_customers', args: {} });
-    if ('tool' in route) expect(QUERY_TOOL_NAMES).toContain(route.tool);
+  it('严格口径：无 id 一律拒；有 id 但工具没有实体参数也拒', () => {
+    // 列表型问法没有点名实体 ⇒ 拒绝
+    expect(routeQuery('查一下客户')).toEqual({ refuse: 'no_entity' });
+    // 点名了 id，但 query_customers 没有实体参数可装 ⇒ 首版不路由
+    expect(routeQuery('客户 12')).toEqual({ refuse: 'no_tool' });
+    // 有实体参数的工具照常路由
+    expect(routeQuery('客户 12 的订单')).toEqual({
+      tool: 'query_customer_orders',
+      args: { customerId: 12 },
+    });
   });
 
   it('回答话术固定且不含 SQL 关键字', () => {

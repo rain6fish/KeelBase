@@ -75,9 +75,6 @@ interface Rule {
   pattern: RegExp;
   /** Higher wins when several patterns match; equal top weight across tools is ambiguity. */
   weight: number;
-  /** Whether the request must name an entity id for the call to be well-formed. */
-  needsId?: boolean;
-  args?: (message: string) => Record<string, unknown>;
 }
 
 const WRITE_OR_SQL =
@@ -86,11 +83,11 @@ const WRITE_OR_SQL =
 const RULES: readonly Rule[] = [
   // Specific child queries outrank the generic parent below, so "客户订单" lands on orders rather
   // than being refused as ambiguous.
-  { tool: 'query_customer_orders', pattern: /订单|order/i, weight: 3, needsId: true },
-  { tool: 'query_customer_activities', pattern: /客户.{0,4}活动|activit/i, weight: 3, needsId: true },
-  { tool: 'query_customer_opportunities', pattern: /商机|机会|opportunit/i, weight: 3, needsId: true },
-  { tool: 'query_customer_contacts', pattern: /联系人|contact/i, weight: 3, needsId: true },
-  { tool: 'query_project_tasks', pattern: /项目.{0,4}任务|project.{0,6}task/i, weight: 3, needsId: true },
+  { tool: 'query_customer_orders', pattern: /订单|order/i, weight: 3 },
+  { tool: 'query_customer_activities', pattern: /客户.{0,4}活动|activit/i, weight: 3 },
+  { tool: 'query_customer_opportunities', pattern: /商机|机会|opportunit/i, weight: 3 },
+  { tool: 'query_customer_contacts', pattern: /联系人|contact/i, weight: 3 },
+  { tool: 'query_project_tasks', pattern: /项目.{0,4}任务|project.{0,6}task/i, weight: 3 },
   { tool: 'query_customers', pattern: /客户|customer/i, weight: 1 },
   { tool: 'query_projects', pattern: /项目|project/i, weight: 1 },
   { tool: 'query_events', pattern: /事件|日程|event/i, weight: 1 },
@@ -114,14 +111,15 @@ const RULES: readonly Rule[] = [
 /**
  * Deterministic routing over the closed set.
  *
- * The contract is the design's: intent plus entity maps to **at most one** tool, filling only that
- * tool's declared parameters; everything else is a refusal. Requests carrying write verbs or SQL
- * vocabulary are refused before any rule runs, because a query assistant that helpfully answered
- * "delete all customers" with a customer search would be worse than one that said no.
+ * The contract is the design's, read strictly: intent plus entity maps to **at most one** tool, and
+ * **an entity id is mandatory** — a request that names no id is refused even when a rule matched,
+ * because a list query answers a question nobody asked precisely and the first version prefers
+ * refusing over guessing. Requests carrying write verbs or SQL vocabulary are refused before any
+ * rule runs.
  *
- * 闭集上的确定性路由。契约来自设计件：意图加实体最多映射到**一个**工具，只填该工具已声明的参数；
- * 其余一律拒绝。带写动词或 SQL 词汇的请求在任何规则之前就被拒绝 —— 一个把「删掉所有客户」解释成
- * 「客户搜索」的助手，比一个直接说不的助手更糟。
+ * 闭集上的确定性路由。契约按设计件的严格读法：意图加实体最多映射到**一个**工具，且**必须带实体 id** ——
+ * 没点名 id 的请求即使命中了规则也拒绝：列表查询回答的是一个没人精确问过的问题，首版宁拒勿猜。带写动词
+ * 或 SQL 词汇的请求在任何规则之前就被拒绝。
  */
 export function routeQuery(message: string): QueryRoute {
   const text = message.trim();
@@ -137,14 +135,15 @@ export function routeQuery(message: string): QueryRoute {
 
   const rule = winners[0];
   const id = /\d+/.exec(text)?.[0];
-  if (rule.needsId && !id) return { refuse: 'no_entity' };
+  if (!id) return { refuse: 'no_entity' };
 
-  const args: Record<string, unknown> = { ...(rule.args?.(text) ?? {}) };
-  if (id) {
-    const key = idArgument(rule.tool);
-    if (key) args[key] = Number(id);
-  }
-  return { tool: rule.tool, args };
+  const key = idArgument(rule.tool);
+  // A tool with no entity argument cannot carry the id the strict rule demands, so it is not
+  // routable in this version. Refusing beats attaching an id the tool would ignore.
+  // 没有实体参数的工具装不下这条严格规则要求的 id，故首版不路由它。拒绝好过塞一个工具会忽略的参数。
+  if (!key) return { refuse: 'no_tool' };
+
+  return { tool: rule.tool, args: { [key]: Number(id) } };
 }
 
 /** Which argument carries the entity id for tools that need one (verified against the tool args). */

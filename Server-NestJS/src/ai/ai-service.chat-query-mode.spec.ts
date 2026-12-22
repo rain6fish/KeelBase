@@ -19,12 +19,12 @@ describe('AiService › chat({ mode: "query" })（A3 查询助手）', () => {
   it('命中的查询只走一个工具，且不调模型', async () => {
     mockToolRegistry.execute.mockResolvedValue({ success: true, data: { items: [{ id: 1 }], total: 1 } });
 
-    const result = await aiService.chat('1', { message: '查一下客户', mode: 'query' }, 'zh');
+    const result = await aiService.chat('1', { message: '客户 12 的订单', mode: 'query' }, 'zh');
 
     expect(mockToolRegistry.execute).toHaveBeenCalledTimes(1);
-    expect(mockToolRegistry.execute.mock.calls[0][0]).toBe('query_customers');
+    expect(mockToolRegistry.execute.mock.calls[0][0]).toBe('query_customer_orders');
     expect(mockProvider.generate).not.toHaveBeenCalled();
-    expect(result.toolCalls).toEqual(['query_customers']);
+    expect(result.toolCalls).toEqual(['query_customer_orders']);
   });
 
   it('缺省（不传 mode）仍走模型：默认路径未被改变', async () => {
