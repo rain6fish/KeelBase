@@ -21,6 +21,18 @@ export class OperationAuditLog {
   @Column({ type: 'int', name: 'user_id', nullable: true })
   userId?: number | null;
 
+  /**
+   * R-21 (F-164): the editor's name as it was at write time. Read-time joining the users table let a
+   * rename or deletion rewrite what history says, so the row carries its own snapshot and the join is
+   * only a fallback for rows written before this column existed. Off-chain, like the other annotation
+   * columns: it is display material, not a fact about the write itself.
+   *
+   * R-21（F-164）：写入当时的操作者用户名。读时联 users 表会让改名或删号改写历史，故本行自带快照，
+   * 联表只作为本列存在之前那些旧行的退路。链外列，同其它注解列：它是展示材料，不是写操作本身的事实。
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  username?: string | null;
+
   @Column({ length: 32 })
   action!: string;
 
