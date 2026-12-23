@@ -12,6 +12,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { dateArgError, firstDateArgError } from './date-arg';
 
 interface PmServiceLike {
   createProjectWithTasks(
@@ -100,6 +101,9 @@ export class CreateProjectWithTasksTool implements AiTool {
   }
 
   async execute(args: Record<string, unknown>, userId: string): Promise<ToolResult> {
+    const badProjectDate = firstDateArgError(args, ['startDate', 'endDate']);
+    if (badProjectDate) return { success: false, error: badProjectDate };
+
     try {
       const name = String(args.name ?? '').trim();
       if (!name) return { success: false, error: 'name 必填' };
@@ -111,13 +115,15 @@ export class CreateProjectWithTasksTool implements AiTool {
       }
       const rawTasks = args.tasks;
       const taskDtos: Array<{ title: string; description?: string; dueDate?: string }> = [];
-      for (const raw of rawTasks) {
+      for (const [index, raw] of rawTasks.entries()) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
           return { success: false, error: 'tasks 每一项都必须是对象' };
         }
         const t = raw as Record<string, unknown>;
         const title = String(t.title ?? '').trim();
         if (!title) return { success: false, error: 'tasks 每一项都需要 title' };
+        const badTaskDate = dateArgError(`tasks[${index}].dueDate`, t.dueDate);
+        if (badTaskDate) return { success: false, error: badTaskDate };
         taskDtos.push({
           title,
           ...(t.description !== undefined ? { description: String(t.description) } : {}),

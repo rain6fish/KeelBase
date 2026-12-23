@@ -8,6 +8,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { dateArgError } from './date-arg';
 
 interface FollowupPlansServiceLike {
   create(dto: any, userId: number): Promise<any>;
@@ -55,6 +56,9 @@ export class CreateFollowupPlanTool implements AiTool {
   }
 
   async execute(args: Record<string, unknown>, userId: string): Promise<ToolResult> {
+    const badDueDate = dateArgError('dueDate', args.dueDate);
+    if (badDueDate) return { success: false, error: badDueDate };
+
     try {
       const dto: Record<string, unknown> = {};
         if (args.title !== undefined) dto.title = args.title as any;

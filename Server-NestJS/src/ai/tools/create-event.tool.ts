@@ -9,6 +9,7 @@
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
 import { EventColorRole } from '../../events/event-color-role.enum';
+import { firstDateArgError } from './date-arg';
 
 interface EventsServiceLike {
   create(dto: any, userId: number): Promise<any>;
@@ -118,6 +119,11 @@ export class CreateEventTool implements AiTool {
     userId: string,
     signal?: AbortSignal,
   ): Promise<ToolResult> {
+    const badDate = firstDateArgError(args, ['startTime', 'endTime']);
+    if (badDate) {
+      return { success: false, error: badDate };
+    }
+
     try {
       if (signal?.aborted) {
         return { success: false, error: '已中止（aborted）：取消已到达，未写入' };

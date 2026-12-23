@@ -8,6 +8,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { dateArgError } from './date-arg';
 
 interface CrmServiceLike {
   createTask(
@@ -76,6 +77,9 @@ export class CreateFollowupTaskTool implements AiTool {
     args: Record<string, unknown>,
     userId: string,
   ): Promise<ToolResult> {
+    const badDueDate = dateArgError('dueDate', args.dueDate);
+    if (badDueDate) return { success: false, error: badDueDate };
+
     try {
       const customerId = args.customerId !== undefined ? Number(args.customerId) : undefined;
       if (customerId === undefined || !Number.isFinite(customerId)) {

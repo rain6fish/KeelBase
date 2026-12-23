@@ -63,14 +63,42 @@ describe('CreateEventTool', () => {
     const tool = new CreateEventTool(mockEventsService as any);
 
     await tool.execute(
-      { title: 'T', startTime: 'S', endTime: 'E', description: undefined },
+      {
+        title: 'T',
+        startTime: '2026-08-10T09:00:00Z',
+        endTime: '2026-08-10T10:00:00Z',
+        description: undefined,
+      },
       '1',
     );
 
     expect(mockEventsService.create).toHaveBeenCalledWith(
-      { title: 'T', startTime: 'S', endTime: 'E' },
+      {
+        title: 'T',
+        startTime: '2026-08-10T09:00:00Z',
+        endTime: '2026-08-10T10:00:00Z',
+      },
       1,
     );
+  });
+
+  it('should reject an unparseable startTime/endTime without calling the service', async () => {
+    const tool = new CreateEventTool(mockEventsService as any);
+
+    const badStart = await tool.execute(
+      { title: 'T', startTime: 'not-a-date', endTime: '2026-08-10T10:00:00Z' },
+      '1',
+    );
+    const badEnd = await tool.execute(
+      { title: 'T', startTime: '2026-08-10T09:00:00Z', endTime: '2026-13-45' },
+      '1',
+    );
+
+    expect(badStart.success).toBe(false);
+    expect(badStart.error).toContain('startTime');
+    expect(badEnd.success).toBe(false);
+    expect(badEnd.error).toContain('endTime');
+    expect(mockEventsService.create).not.toHaveBeenCalled();
   });
 
   it('should return error result when service throws', async () => {
@@ -78,7 +106,7 @@ describe('CreateEventTool', () => {
     const tool = new CreateEventTool(mockEventsService as any);
 
     const result = await tool.execute(
-      { title: 'T', startTime: 'S', endTime: 'E' },
+      { title: 'T', startTime: '2026-08-10T09:00:00Z', endTime: '2026-08-10T10:00:00Z' },
       '1',
     );
 

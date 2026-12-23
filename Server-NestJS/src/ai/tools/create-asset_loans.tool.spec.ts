@@ -33,6 +33,16 @@ describe('CreateAssetLoanTool', () => {
     expect(result).toEqual({ success: true, data: { id: 7, assetName: 'sample' } });
   });
 
+  it('should reject an invalid dueDate without calling the service', async () => {
+    const tool = new CreateAssetLoanTool(mockService as any);
+
+    const result = await tool.execute({ assetName: 'sample', dueDate: 'not-a-date' }, '1');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('dueDate');
+    expect(mockService.create).not.toHaveBeenCalled();
+  });
+
   it('should return error when service throws', async () => {
     mockService.create.mockRejectedValue(new Error('boom'));
     const tool = new CreateAssetLoanTool(mockService as any);

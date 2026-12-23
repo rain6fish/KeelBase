@@ -8,6 +8,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { dateArgError } from './date-arg';
 
 interface SiteVisitRequestsServiceLike {
   create(dto: any, userId: number): Promise<any>;
@@ -52,6 +53,9 @@ export class CreateSiteVisitRequestTool implements AiTool {
   }
 
   async execute(args: Record<string, unknown>, userId: string): Promise<ToolResult> {
+    const badVisitDate = dateArgError('visitDate', args.visitDate);
+    if (badVisitDate) return { success: false, error: badVisitDate };
+
     try {
       const dto: Record<string, unknown> = {};
         if (args.title !== undefined) dto.title = args.title as any;

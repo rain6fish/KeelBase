@@ -106,6 +106,11 @@ ${executeRead}
 export function createToolTemplate(ctx) {
   const { riskLevel: createRisk, confirm: createConfirm } = createToolMeta(ctx);
   const titleField = ctx.fields.length > 0 ? ctx.fields[0].name : 'id';
+  // Date fields get the same entry validation the hand-written write tools use: the AI entry has no
+  // class-validator behind it, so an unparseable value would otherwise reach a Date column as NaN.
+  // 日期字段与手写写工具使用同一套入口校验：AI 入口背后没有 class-validator，无法解析的值否则会以
+  // NaN 进入 Date 列。
+  const dateFields = ctx.fields.filter((f) => f.type === 'date').map((f) => f.name);
   const params = ctx.fields.map((f) => ({
     name: f.name,
     type: f.type === 'int' ? 'number' : f.type === 'bool' ? 'boolean' : 'string',
@@ -126,7 +131,7 @@ export function createToolTemplate(ctx) {
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
-
+${dateFields.length > 0 ? "import { firstDateArgError } from './date-arg';\n" : ''}
 interface ${ctx.pluralPascal}ServiceLike {
   create(dto: any, userId: number): Promise<any>;
 }
@@ -159,7 +164,7 @@ ${paramLines}
   }
 
   async execute(args: Record<string, unknown>, userId: string): Promise<ToolResult> {
-    try {
+${dateFields.length > 0 ? `    const badDate = firstDateArgError(args, [${dateFields.map((n) => `'${n}'`).join(', ')}]);\n    if (badDate) return { success: false, error: badDate };\n\n` : ''}    try {
       const dto: Record<string, unknown> = {};
 ${whitelistReads(ctx.fields)}
       const entity = await this.${ctx.plural}Service.create(dto, Number(userId));
@@ -272,11 +277,16 @@ ${filterTest}
 export function createToolSpecTemplate(ctx) {
   const { riskLevel: createRisk, confirm: createConfirm } = createToolMeta(ctx);
   const firstField = ctx.fields.length > 0 ? ctx.fields[0] : null;
-  const mockData = firstField ? `{ id: 7, ${firstField.name}: 'sample' }` : '{ id: 7 }';
-  const argsLiteral = firstField ? `{ ${firstField.name}: 'sample' }` : '{}';
+  // A date first field must carry a value the entry validation accepts, or the generated happy-path
+  // test would trip the very guard it is meant to sit beside.
+  // 首个字段若是日期，样例值必须能通过入口校验，否则生成的正例会撞上它旁边的这道闸。
+  const sampleValue = firstField && firstField.type === 'date' ? '2026-08-10T00:00:00Z' : 'sample';
+  const mockData = firstField ? `{ id: 7, ${firstField.name}: '${sampleValue}' }` : '{ id: 7 }';
+  const argsLiteral = firstField ? `{ ${firstField.name}: '${sampleValue}' }` : '{}';
   const expectDto = firstField
-    ? `expect.objectContaining({ ${firstField.name}: 'sample' })`
+    ? `expect.objectContaining({ ${firstField.name}: '${sampleValue}' })`
     : 'expect.any(Object)';
+  const dateFields = ctx.fields.filter((f) => f.type === 'date').map((f) => f.name);
   return `import { Create${ctx.singlePascal}Tool } from './create-${ctx.plural}.tool';
 
 describe('Create${ctx.singlePascal}Tool', () => {
@@ -310,7 +320,17 @@ ${createConfirm ? `    expect(tool.requiresConfirmation).toBe(true);` : `    exp
     expect(result).toEqual({ success: true, data: ${mockData} });
   });
 
-  it('should return error when service throws', async () => {
+${dateFields.length > 0 ? `  it('should reject an invalid ${dateFields[0]} without calling the service', async () => {
+    const tool = new Create${ctx.singlePascal}Tool(mockService as any);
+
+    const result = await tool.execute({ ${dateFields[0]}: 'not-a-date' }, '1');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('${dateFields[0]}');
+    expect(mockService.create).not.toHaveBeenCalled();
+  });
+
+` : ''}  it('should return error when service throws', async () => {
     mockService.create.mockRejectedValue(new Error('boom'));
     const tool = new Create${ctx.singlePascal}Tool(mockService as any);
 

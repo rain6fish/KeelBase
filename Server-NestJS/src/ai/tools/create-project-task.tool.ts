@@ -8,6 +8,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { dateArgError } from './date-arg';
 
 interface PmServiceLike {
   createTask(dto: { projectId: number; title: string; description?: string; dueDate?: string }, userId: number): Promise<{ id: number; title: string; projectId: number; dueDate?: Date | null }>;
@@ -70,6 +71,9 @@ export class CreateProjectTaskTool implements AiTool {
   }
 
   async execute(args: Record<string, unknown>, userId: string): Promise<ToolResult> {
+    const badDueDate = dateArgError('dueDate', args.dueDate);
+    if (badDueDate) return { success: false, error: badDueDate };
+
     try {
       const projectId = Number(args.projectId);
       if (!Number.isFinite(projectId)) {

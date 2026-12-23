@@ -8,6 +8,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { firstDateArgError } from './date-arg';
 
 interface LeaveRequestsServiceLike {
   create(dto: any, userId: number): Promise<any>;
@@ -54,6 +55,9 @@ export class CreateLeaveRequestTool implements AiTool {
   }
 
   async execute(args: Record<string, unknown>, userId: string): Promise<ToolResult> {
+    const badDate = firstDateArgError(args, ['startDate', 'endDate']);
+    if (badDate) return { success: false, error: badDate };
+
     try {
       const dto: Record<string, unknown> = {};
         if (args.requestNo !== undefined) dto.requestNo = args.requestNo as any;
