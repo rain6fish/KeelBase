@@ -176,7 +176,7 @@ export function installAiServiceTestbed(
 
   mockProviderFactory = {
     getProvider: jest.fn().mockReturnValue(mockProvider),
-    getAllProviders: jest.fn(),
+    getAllProviders: jest.fn().mockReturnValue([]),
     register: jest.fn(),
     registerCustom: jest.fn(),
   } as any;

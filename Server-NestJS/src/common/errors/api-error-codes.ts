@@ -80,11 +80,13 @@ export const API_ERROR_CODES: Record<string, ApiErrorCodeDef> = {
     nextStep: { zh: '次日 0 点自动恢复，或联系管理员调高每日限额', en: 'Resets at midnight, or ask an admin to raise the daily limit' },
   },
 
-  // NC-2：LLM 无可用 provider（未配置 / 全部调用失败）——原裸 Error 500 改可执行
+  // NC-2：LLM 调用失败（provider 已接入，这次没有应答）——原裸 Error 500 改可执行。
+  // 「没有配置模型」是另一句话，由助手在演示模式下直说（DemoProvider）：把两者合成一句
+  // 「未配置或全部调用失败」，用户既不知道找谁，也把一次连不上读成了没配。
   LLM_UNAVAILABLE: {
-    status: HttpStatus.BAD_GATEWAY, zh: 'AI 服务暂不可用', en: 'AI service temporarily unavailable',
-    reason: { zh: '没有可用的模型 provider（未配置或全部调用失败）', en: 'No available model provider (not configured or all calls failed)' },
-    impact: { zh: '本轮 AI 对话/评测无法生成回答', en: 'This AI request cannot produce a response' },
-    nextStep: { zh: '检查 AI_PROVIDER 与对应 API Key / Base URL 配置后重试', en: 'Check the AI_PROVIDER and its API key / base URL, then retry' },
+    status: HttpStatus.BAD_GATEWAY, zh: 'AI 服务暂时连不上，请稍后重试', en: 'The AI service is temporarily unreachable — please retry shortly',
+    reason: { zh: '已接入的模型服务这次没有应答（网络或上游服务异常）', en: 'The configured model service did not answer this time (network or upstream error)' },
+    impact: { zh: '本轮 AI 对话无法生成回答', en: 'This AI turn cannot produce an answer' },
+    nextStep: { zh: '稍后重试；持续出现请联系管理员检查模型服务的连通性', en: 'Retry shortly; if it persists, ask an administrator to check connectivity to the model service' },
   },
 };

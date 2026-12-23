@@ -77,18 +77,32 @@ describe('AllExceptionsFilter', () => {
     const body = response.json.mock.calls[0][0];
     expect(body.code).toBe(HttpStatus.BAD_GATEWAY);
     expect(body.errorCode).toBe('LLM_UNAVAILABLE');
-    expect(body.reason).toContain('模型 provider');
+    expect(body.reason).toContain('模型服务');
     expect(body.impact).toContain('无法生成');
-    expect(body.nextStep).toContain('API Key');
+    expect(body.nextStep).toContain('稍后重试');
+  });
+
+  // BL-126：调用失败这一支只说「连不上」；不得再声称「未配置」——那是另一句话，
+  // 由助手在演示模式（零配置）下说，用户据此才知道该找谁。
+  it('BL-126：LLM_UNAVAILABLE 的中英全文都不出现「未配置 / not configured」', () => {
+    for (const header of ['zh-CN', 'en-US']) {
+      const { response, host } = makeHost(header);
+      filter.catch(new BusinessException('LLM_UNAVAILABLE'), host);
+      const body = response.json.mock.calls[0][0];
+      const text = [body.message, body.reason, body.impact, body.nextStep].join(' ');
+      expect(text).not.toMatch(/未配置|没有配置|not configured/i);
+      // 也不能落进 m7 预检的「没配」词表 —— 一次连不上被归成 no_model_key 同样是误报。
+      expect(text).not.toMatch(/401|unauthori[sz]ed|api key|invalid_api_key|authentication fails/i);
+    }
   });
 
   it('NC-2：en 语言 → 英文 reason/impact/nextStep', () => {
     const { response, host } = makeHost('en-US,en;q=0.9');
     filter.catch(new BusinessException('LLM_UNAVAILABLE'), host);
     const body = response.json.mock.calls[0][0];
-    expect(body.message).toBe('AI service temporarily unavailable');
-    expect(body.reason).toContain('No available model provider');
-    expect(body.nextStep).toContain('API key');
+    expect(body.message).toContain('unreachable');
+    expect(body.reason).toContain('did not answer');
+    expect(body.nextStep).toContain('Retry');
   });
 
   it('NC-2：码未填 reason/impact/nextStep → 响应省略这些字段（不空串）', () => {

@@ -417,4 +417,30 @@ describe('DemoProvider', () => {
       expect(r.toolCalls?.[0]?.name).toBe('create_followup_task');
     });
   });
+
+  // BL-126：缺模型密钥与「连不上」是两句话。演示模式的引导语负责说「没配」——
+  // 不得出现连接类措辞，且必须给下一步；m7 预检认的就是这段里的 `API key`。
+  describe('缺模型密钥的引导语（BL-126）', () => {
+    it('零配置部署：直说没配 + 给下一步，不说「连不上」', async () => {
+      const r = await new DemoProvider({ zeroConfig: true }).generate({
+        messages: [{ role: 'user', content: '你好' }],
+      });
+      expect(r.content).toContain('演示模式');
+      expect(r.content).toContain('没有配置');
+      expect(r.content).toContain('API key');
+      expect(r.content).toContain('联系管理员');
+      expect(r.content).not.toMatch(/连不上|无法连接|unreachable|cannot connect/i);
+      // m7 预检按这段词表把「没配」归成 no_model_key；这句必须命中，否则它会被读成一次普通失败。
+      expect(r.content).toMatch(/401|unauthori[sz]ed|api key|invalid_api_key|authentication fails/i);
+    });
+
+    it('点名用 demo（部署已配真实模型）：只说本轮不调真实模型，不替部署下「没配」的诊断', async () => {
+      const r = await new DemoProvider({ zeroConfig: false }).generate({
+        messages: [{ role: 'user', content: '你好' }],
+      });
+      expect(r.content).toContain('演示模式');
+      expect(r.content).not.toContain('当前部署还没有配置');
+      expect(r.content).not.toMatch(/连不上|无法连接|unreachable|cannot connect/i);
+    });
+  });
 });
