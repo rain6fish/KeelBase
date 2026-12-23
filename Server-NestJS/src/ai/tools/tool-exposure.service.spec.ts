@@ -6,6 +6,7 @@ import { ToolExposureService } from './tool-exposure.service';
 import { ToolRegistry } from './tool-registry';
 import { ToolGateService } from './tool-gate.service';
 import { ExternalToolRegistry } from './external-tool-registry';
+import type { AiTool } from '../interfaces/tool.interface';
 
 /**
  * 工具对外面单测（阶段 3 第九刀从 `ai.service.spec.ts` 整段搬来，**断言一字未改**；
@@ -112,7 +113,7 @@ describe('ToolExposureService（工具对外面）', () => {
       });
 
       it('R5 风险级 → 阻断（不执行也不确认）', async () => {
-        mockToolRegistry.getTool.mockReturnValue({ name: 'irreversible_action', riskLevel: 'R5' });
+        mockToolRegistry.getTool.mockReturnValue({ name: 'irreversible_action', riskLevel: 'R5' } as unknown as AiTool);
         mockToolRegistry.riskLevel.mockReturnValue('R5');
         await expect(
           exposure.executeToolForExternal('irreversible_action', {}, '1'),
@@ -121,7 +122,7 @@ describe('ToolExposureService（工具对外面）', () => {
       });
 
       it('R5 阻断错误携带结构化拒绝原因（AuthorizationDeniedError）', async () => {
-        mockToolRegistry.getTool.mockReturnValue({ name: 'irreversible_action', riskLevel: 'R5' });
+        mockToolRegistry.getTool.mockReturnValue({ name: 'irreversible_action', riskLevel: 'R5' } as unknown as AiTool);
         mockToolRegistry.riskLevel.mockReturnValue('R5');
         const err = await exposure
           .executeToolForExternal('irreversible_action', {}, '1')
@@ -131,7 +132,7 @@ describe('ToolExposureService（工具对外面）', () => {
       });
 
       it('治理策略禁用 → 拒绝并携带 tool_enabled 失败原因', async () => {
-        mockToolRegistry.getTool.mockReturnValue({ name: 'create_event', requiresConfirmation: true });
+        mockToolRegistry.getTool.mockReturnValue({ name: 'create_event', requiresConfirmation: true } as unknown as AiTool);
         mockToolRegistry.riskLevel.mockReturnValue('R3');
         (mockToolGate as any).governancePolicy = {
           isToolEnabled: jest.fn().mockResolvedValue(false),

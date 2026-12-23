@@ -9,7 +9,7 @@
  * 工具被取消必须是 `abandoned` + 结局 `unknown`，绝不是 `aborted`；只有 `yes` 的工具才记 `aborted`。
  */
 
-import { ToolResult } from '../interfaces/tool.interface';
+import { ToolResult, type AiTool } from '../interfaces/tool.interface';
 import { ExternalToolRegistry } from './external-tool-registry';
 import { ToolExecutionService } from './tool-execution.service';
 import { ToolRegistry } from './tool-registry';
@@ -79,8 +79,8 @@ describe('AW-18 分类：工具怎么接受取消', () => {
   it('真实工具类按文件可复核：只读 yes / 写 unknown / 外部 no / 例外表', () => {
     const delegation = {} as never;
     // 本地只读（类别规则）
-    expect(new QueryEventsTool({} as never).abortable).toBeUndefined();
-    expect(resolveAbortability(new QueryEventsTool({} as never))).toBe('yes');
+    expect((new QueryEventsTool({} as never) as AiTool).abortable).toBeUndefined();
+    expect(resolveAbortability(new QueryEventsTool({} as never) as AiTool)).toBe('yes');
     // 本地写（类别规则）
     expect(resolveAbortability(new CreateEventTool({} as never))).toBe('unknown');
     // 外部代理（显式 no）
@@ -93,7 +93,7 @@ describe('AW-18 分类：工具怎么接受取消', () => {
     expect(proxy.abortable).toBe('no');
     // 例外表：进程内但离开本进程的读
     expect(new WebSearchTool({ get: () => '' } as never).abortable).toBe('no');
-    expect(new GenerateImageTool({} as never).abortable).toBe('no');
+    expect(new GenerateImageTool({} as never, 'deepseek').abortable).toBe('no');
     expect(new SummarizeCustomerTool({} as never).abortable).toBe('no');
     expect(new AnalyzeSalesPipelineTool({} as never).abortable).toBe('no');
     expect(new CreateModuleTool().abortable).toBe('unknown');
