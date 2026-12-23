@@ -14,7 +14,7 @@
  */
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, In } from 'typeorm';
 import { CrmCustomer, RiskLevel } from './crm-customer.entity';
 import { CrmOrder } from './crm-order.entity';
 import { CrmActivity } from './crm-activity.entity';
@@ -26,6 +26,7 @@ import { formatMoney } from '../common/utils/money';
 import { OrgService } from '../org/org.service';
 import { DataScopeService } from '../authz/data-scope.service';
 import { resolveScopeDescriptor } from '../common/scope/scope-resolution';
+import { buildScopeWhere } from '../common/scope/scope-where';
 
 export interface RiskAnalysis {
   /** 风险等级：与客户 riskLevel 同一词汇（`crm-customer.entity` 的 RISK_LEVELS 单一来源） */
@@ -65,23 +66,80 @@ export class CrmAnalyticsService {
     return resolveScopeDescriptor(userId, 'CrmCustomer', this.org, this.dataScope);
   }
 
-  /** 用户全部销售机会（AI Sales Agent 管道分析用，跨客户聚合） */
-  async listAllOpportunities(userId: number): Promise<CrmOpportunity[]> {
-    return this.opportunities.find({ where: { userId }, order: { expectedCloseDate: 'ASC' } });
+  /** 客户列表口径的范围分支；`null` = level `all`（无行级约束）。 */
+  private async _scopeArms(userId: number): Promise<Array<Record<string, unknown>> | null> {
+    return buildScopeWhere<Record<string, unknown>>(await this._scopeFor(userId), 'CrmCustomer');
   }
 
   /**
-   * AI Intelligence Dashboard（§10 P0）：聚合用户 CRM 业务全景——客户/风险/管道/逾期/跟进/风险。
+   * The customer ids the caller can see — the WHERE that every cross-customer aggregate must carry.
+   * `null` means "no row-level constraint" (level `all`), not "nothing".
+   *
+   * 调用方可见的客户 id —— 每一处跨客户聚合都必须带上的 WHERE。`null` 是「无行级约束」（level `all`），
+   * 不是「什么都没有」。
+   */
+  private async _visibleCustomerIds(
+    arms: Array<Record<string, unknown>> | null,
+  ): Promise<number[] | null> {
+    if (arms === null) return null;
+    const rows = await this.customers.find({ select: { id: true }, where: arms as never });
+    return rows.map((r) => r.id);
+  }
+
+  /** 用户可见客户的销售机会（AI Sales Agent 管道分析用，跨客户聚合） */
+  async listAllOpportunities(userId: number): Promise<CrmOpportunity[]> {
+    const ids = await this._visibleCustomerIds(await this._scopeArms(userId));
+    if (ids !== null && ids.length === 0) return [];
+    const where = ids === null ? {} : { customerId: In(ids) };
+    return this.opportunities.find({
+      where: where as never,
+      order: { expectedCloseDate: 'ASC' },
+    });
+  }
+
+  /**
+   * AI Intelligence Dashboard（§10 P0）：聚合调用方可见范围内的 CRM 业务全景——客户/风险/管道/逾期/跟进。
    * 供 Dashboard 卡片呈现（纯后端统计，无 LLM）。
+   *
+   * Aggregates run on the rows the caller can see — the scope condition is in the WHERE of every
+   * query, never applied after a full count. A denominator of "all customers in the company" would
+   * both leak the total and disagree with the list the same caller can open.
+   *
+   * 聚合跑在调用方可见的那批行上 —— 范围条件进每条查询的 WHERE，绝不是先全量再过滤。分母若是「全公司
+   * 客户」，既泄露总数、又与同一调用方能打开的列表对不上。
    */
   async getDashboard(userId: number) {
-    const [customers, opportunities, orders, tasks, risks] = await Promise.all([
-      this.customers.find({ where: { userId } }),
-      this.listAllOpportunities(userId),
-      this.orders.find({ where: { userId } }),
-      this.tasks.find({ where: { userId } }),
-      this.risks.find({ where: { userId } }),
-    ]);
+    const arms = await this._scopeArms(userId);
+    const ids = await this._visibleCustomerIds(arms);
+    const customers = await this.customers.find(
+      arms === null ? {} : { where: arms as never },
+    );
+
+    let opportunities: CrmOpportunity[] = [];
+    let orders: CrmOrder[] = [];
+    let tasks: CrmTask[] = [];
+    let risks: CrmRisk[] = [];
+    if (ids === null) {
+      [opportunities, orders, tasks, risks] = await Promise.all([
+        this.opportunities.find({ order: { expectedCloseDate: 'ASC' } }),
+        this.orders.find({}),
+        this.tasks.find({}),
+        this.risks.find({}),
+      ]);
+    } else {
+      // Child rows follow the parent customer. Standalone tasks (no `customerId`) stay the caller's
+      // own regardless of scope — they are personal follow-ups, not rows of a shared customer.
+      // 子行跟随父客户。无客户的任务（个人跟进）无论范围如何都仍归调用方本人 —— 它们不是共享客户的子行。
+      const childWhere = { customerId: In(ids) };
+      [opportunities, orders, tasks, risks] = await Promise.all([
+        ids.length ? this.opportunities.find({ where: childWhere }) : [],
+        ids.length ? this.orders.find({ where: childWhere }) : [],
+        this.tasks.find({
+          where: (ids.length ? [{ userId }, childWhere] : { userId }) as never,
+        }),
+        ids.length ? this.risks.find({ where: childWhere }) : [],
+      ]);
+    }
 
     const openStages = new Set(['qualification', 'proposal', 'negotiation']);
     const open = opportunities.filter((o) => openStages.has(o.stage));
@@ -215,10 +273,25 @@ export class CrmAnalyticsService {
     }>;
   }> {
     const cap = Math.min(Math.max(limit, 1), 50);
-    const [customers, activities] = await Promise.all([
-      this.customers.find({ where: { userId }, order: { createdAt: 'ASC' } }),
-      this.activities.find({ where: { userId } }),
-    ]);
+    // Only customers the caller can see are scanned, and last-contact is derived from activities on
+    // *those* customers — a teammate's call on a shared customer must count, or the alert would tell
+    // the caller to follow up on someone who was just contacted. "This customer went idle" is itself
+    // information about a customer, so an out-of-scope customer never enters the scan.
+    //
+    // 只扫调用方可见的客户，最近联系时间读自**这些**客户名下的跟进记录 —— 同事在共享客户上的联系必须
+    // 计入，否则会提示去跟进一个刚被联系过的客户。「某客户闲置」本身就是关于该客户的信息，故范围外的
+    // 客户根本不进入扫描。
+    const arms = await this._scopeArms(userId);
+    const customers = await this.customers.find(
+      arms === null ? { order: { createdAt: 'ASC' } } : { where: arms as never, order: { createdAt: 'ASC' } },
+    );
+    const ids = customers.map((c) => c.id);
+    const activities =
+      arms === null
+        ? await this.activities.find()
+        : ids.length
+          ? await this.activities.find({ where: { customerId: In(ids) } })
+          : [];
     const lastContactByCustomer = new Map<number, Date>();
     for (const a of activities) {
       const prev = lastContactByCustomer.get(a.customerId);

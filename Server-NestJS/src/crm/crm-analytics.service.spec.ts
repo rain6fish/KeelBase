@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { CrmAnalyticsService } from './crm-analytics.service';
 import { CrmCustomer } from './crm-customer.entity';
 
@@ -77,7 +77,7 @@ describe('CrmAnalyticsService（AI CRM 分析域）', () => {
   });
 
   describe('detectIdleCustomers（AI Follow-up Agent）', () => {
-    it('activity 旧/从未联系命中，30 天内未命中，按 userId 过滤', async () => {
+    it('activity 旧/从未联系命中，30 天内未命中，按调用方可见客户过滤', async () => {
       const old = new Date(Date.now() - 40 * 86400000);
       const recent = new Date(Date.now() - 10 * 86400000);
       // mock 模拟 repo 已按 userId=1 过滤（真实 find({where:{userId}}) 不含他人客户 id9）
@@ -91,9 +91,9 @@ describe('CrmAnalyticsService（AI CRM 分析域）', () => {
         { customerId: 3, happenedAt: recent },
       ]);
       const result = await service.detectIdleCustomers(1, 30);
-      // userId 范围查询参数正确传递（未联系内部按 createdAt 升序，稳定排序保持最早建立优先）
-      expect(customers.find).toHaveBeenCalledWith({ where: { userId: 1 }, order: { createdAt: 'ASC' } });
-      expect(activities.find).toHaveBeenCalledWith({ where: { userId: 1 } });
+      // 客户按范围分支取；跟进记录按可见客户集合取（同事在共享客户上的联系也要计入）
+      expect(customers.find).toHaveBeenCalledWith({ where: [{ userId: 1 }], order: { createdAt: 'ASC' } });
+      expect(activities.find).toHaveBeenCalledWith({ where: { customerId: In([1, 2, 3]) } });
       expect(result.count).toBe(2);
       expect(result.items[0].customerId).toBe(2); // 从未联系最优先
       expect(result.items[0].neverContacted).toBe(true);
@@ -143,7 +143,7 @@ describe('CrmAnalyticsService（AI CRM 分析域）', () => {
 
   describe('getDashboard（AI Intelligence Dashboard）', () => {
     it('聚合客户/风险/管道/逾期/跟进', async () => {
-      customers.find.mockResolvedValue([{ riskLevel: 'low' }, { riskLevel: 'high' }]);
+      customers.find.mockResolvedValue([{ id: 1, riskLevel: 'low' }, { id: 2, riskLevel: 'high' }]);
       opportunities.find.mockResolvedValue([
         { amount: 100000, stage: 'negotiation', probability: 70, expectedCloseDate: new Date(Date.now() + 5 * 86400000) },
         { amount: 50000, stage: 'won', probability: 100, expectedCloseDate: null },
@@ -164,15 +164,22 @@ describe('CrmAnalyticsService（AI CRM 分析域）', () => {
       expect(d.overdueOrders).toBe(1);
       expect(d.openTasks).toBe(1);
       expect(d.openRisks).toBe(1);
+      // 子行按可见客户集合取（WHERE 带范围，不是全量后过滤）
+      expect(orders.find).toHaveBeenCalledWith({ where: { customerId: In([1, 2]) } });
     });
   });
 
   describe('listAllOpportunities（AI 管道分析）', () => {
-    it('列出用户全部机会（跨客户聚合，AI 管道分析用）', async () => {
+    it('列出调用方可见客户的机会（跨客户聚合，AI 管道分析用）', async () => {
+      customers.find.mockResolvedValue([{ id: 1 }, { id: 2 }]);
       opportunities.find.mockResolvedValue([{ id: 1 }, { id: 2 }]);
       const r = await service.listAllOpportunities(1);
       expect(r).toHaveLength(2);
-      expect(opportunities.find).toHaveBeenCalledWith({ where: { userId: 1 }, order: { expectedCloseDate: 'ASC' } });
+      expect(customers.find).toHaveBeenCalledWith({ select: { id: true }, where: [{ userId: 1 }] });
+      expect(opportunities.find).toHaveBeenCalledWith({
+        where: { customerId: In([1, 2]) },
+        order: { expectedCloseDate: 'ASC' },
+      });
     });
 
   });
