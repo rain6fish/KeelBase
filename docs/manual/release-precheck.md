@@ -58,6 +58,9 @@
 | 契约成员性发版闸 | `npm run check:contract-release-gate` | pin 远端可达 · README=pin 的 tag · 由上一发布 tag 切出 · 声称的能力都有实现方（缺一样即红） |
 | Release Gate | `./scripts/release-gate.sh` | 确定性 Gate 全 PASS |
 | 发布镜像冒烟 | `bash scripts/image-smoke.test.sh`（自检）· CI job `smoke` 跑 `scripts/image-smoke.sh` | 空密钥与轮询超时两条负向控制各自 fail-loud；真实镜像 exit 0 |
+| 治理库迁移一致性 | `cd Server-NestJS && npx jest src/config/governance-migrations.spec.ts` | 本次 diff 若触及 `src/governance-shared/entities/*.ts` 或 `src/common/audit-chain/audit-chain-lock.entity.ts`，必须有对应的 `src/migrations-governance/` 迁移并在 `src/config/governance-migrations.ts` 登记，用例全绿；CHANGELOG 写明治理库迁移状态（当前 `migrationsRun: false` —— 迁移已具备、启动不自动执行） |
+
+> 治理库迁移链已接线但未启用（`migrationsRun: false`）：这一项证明的是「实体 ↔ 迁移链一致、SQLite 分支能在空库上跑」，**不是**生产启动会自动建表。开关打开须单独过 PG 窗口，见 [operations.md](operations.md) §3。
 
 #### 契约闸红的判读（硬规则）
 

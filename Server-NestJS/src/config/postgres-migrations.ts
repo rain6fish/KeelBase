@@ -103,9 +103,13 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   '*AddWriteClaimLinks*',
   // AW-11: the audit row → claim forward edge (postgres needs it too, or the entity's write_claim_id has no column there).
   // AW-11：审计行 → 占位行的正向边（postgres 侧同样需要，否则实体要的 write_claim_id 在 pg 上不存在）。
-  // Legacy note: the governance DB has no migration executor for the eight shared tables; on an existing
-  // PostgreSQL the column is added by hand (see docs/manual/operations.md §3).
-  // 旧库说明：治理库对八张共用表没有迁移执行器，既有 PostgreSQL 上该列需手工 DDL（见 operations.md §3）。
+  // The governance DB now owns a migration chain (`src/migrations-governance/`, listed in
+  // `src/config/governance-migrations.ts`), but `migrationsRun` is still off, so the governance database
+  // is not altered at startup: until that switch is opened, an existing PostgreSQL still gets this
+  // column by hand (see docs/manual/operations.md §3).
+  // 治理库现有自有迁移链（`src/migrations-governance/`，清单 `src/config/governance-migrations.ts`），
+  // 但 `migrationsRun` 仍为关：启动时治理库不会被改动，开关打开之前既有 PostgreSQL 上该列仍需手工 DDL
+  // （见 docs/manual/operations.md §3）。
   '*AddAuditWriteClaimLink*',
   // 版本列的默认值 + 六个示例模块补列：postgres 侧同样需要（否则实体要的 version 列在 pg 上不存在）
   '*AddVersionColumnDefault*',
