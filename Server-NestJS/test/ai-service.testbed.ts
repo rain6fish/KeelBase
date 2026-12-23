@@ -138,6 +138,13 @@ export let mockAuditService: {
   reserveDailyUsage: jest.Mock;
   releaseDailyUsage: jest.Mock;
 };
+/**
+ * Only the counter the specs assert on. Passing it keeps the optional metrics seam live for the
+ * query-mode gap reading; other AiService paths never touch it.
+ *
+ * 只放 spec 会断言的那个计数器。传入它让查询模式缺口读数的可选指标接缝保持真实；AiService 其它路径不碰它。
+ */
+export let mockMetrics: { queryModeRefusalsTotal: { inc: jest.Mock } };
 
 export const config = {
   defaultProvider: 'deepseek',
@@ -210,6 +217,7 @@ export function installAiServiceTestbed(
     reserveDailyUsage: jest.fn(),
     releaseDailyUsage: jest.fn(),
   };
+  mockMetrics = { queryModeRefusalsTotal: { inc: jest.fn() } };
   // 工具门控已拆到 ToolGateService（阶段 3「主战场」第一刀）。
   // 这里用**真实实例**而非替身：既有测试是**穿过 chat()** 验门控行为的，mock 掉就丢了被测对象。
   mockExternalTools = new ExternalToolRegistry();
@@ -298,5 +306,6 @@ export function installAiServiceTestbed(
     undefined, // contentSafety
     undefined, // toolEffectsService
     options.toolResultRetention as any,
+    mockMetrics as any,
   );
 }

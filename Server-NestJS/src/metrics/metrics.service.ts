@@ -83,6 +83,28 @@ export class MetricsService implements OnModuleInit {
    */
   readonly toolConfirmationsTotal: client.Counter<'tool'>;
 
+  /**
+   * A3 query mode: how often a request was refused before any tool or model ran, by router reason
+   * and by a **bounded topic bucket**.
+   *
+   * This is the §6 gap reading: refusals are demand, not executed actions, so they do not enter the
+   * audit chain — putting "nothing happened" there would dilute the evidence packages. The request
+   * text is **never** a label (high cardinality + user content); `topic` is derived from the same
+   * vocabulary the router uses: `cross-db` / `cross-tenant` / `sql` / `write` / `out-of-set`, or the
+   * matched tool name for `no-entity` / `no-filter`, or the reason itself for `no-tool` / `ambiguous`.
+   *
+   * Read it as `sum by (reason, topic) (increase(query_mode_refusals_total[$__range]))` — that is the
+   * list of capabilities users asked for and the closed set could not answer.
+   *
+   * A3 查询模式：请求在任何工具或模型运行之前被拒的次数，按路由原因与**有界主题桶**计。
+   *
+   * 这是 §6 的缺口读数：拒绝是需求，不是已执行的动作，故不进审计链 —— 把「什么都没发生」放进去会稀释
+   * 证据包。请求原文**绝不**入标签（高基数 + 用户内容）；`topic` 从路由同一份词汇派生：`cross-db` /
+   * `cross-tenant` / `sql` / `write` / `out-of-set`，`no-entity` / `no-filter` 用命中的工具名，
+   * `no-tool` / `ambiguous` 用原因本身。
+   */
+  readonly queryModeRefusalsTotal: client.Counter<'reason' | 'topic'>;
+
   constructor() {
     this.httpRequestsTotal = new client.Counter({
       name: 'http_requests_total',
@@ -106,6 +128,12 @@ export class MetricsService implements OnModuleInit {
       name: 'tool_confirmations_total',
       help: 'Write-tool confirmations asked of a human, by tool (a run-level confirmation counts once, as tool="run")',
       labelNames: ['tool'],
+    });
+
+    this.queryModeRefusalsTotal = new client.Counter({
+      name: 'query_mode_refusals_total',
+      help: 'A3 query-mode refusals before any tool or model ran, by router reason and bounded topic bucket (never request text)',
+      labelNames: ['reason', 'topic'],
     });
 
     this.httpRequestDurationSeconds = new client.Histogram({

@@ -66,9 +66,32 @@ export const QUERY_FAILED = {
  * 路由结果只有两种：一个工具加参数，或带原因的拒绝。没有第三种形状 —— 设计件禁止在请求有歧义时猜一
  * 个相近的工具。
  */
+export type QueryRefusalReason = 'out_of_set' | 'no_tool' | 'ambiguous' | 'no_entity' | 'no_filter';
+
 export type QueryRoute =
   | { tool: QueryToolName; args: Record<string, unknown> }
-  | { refuse: 'out_of_set' | 'no_tool' | 'ambiguous' | 'no_entity' | 'no_filter' };
+  | { refuse: QueryRefusalReason };
+
+/**
+ * Bounded topic buckets for the §6 gap reading (see `queryModeRefusalsTotal`). A bucket is a fixed
+ * label value, never request text: the counter must not carry user content or grow its cardinality
+ * with whatever users type. `out-of-set` is the fallback for vocabulary added later without a
+ * bucket.
+ *
+ * §6 缺口读数的有界主题桶（见 `queryModeRefusalsTotal`）。桶是固定标签值，绝不是请求原文：计数器不得
+ * 携带用户内容，也不得随用户输入增长基数。日后新增词汇却没配桶时落 `out-of-set`。
+ */
+export type RefusalTopic =
+  | 'cross-db'
+  | 'cross-tenant'
+  | 'sql'
+  | 'write'
+  | 'out-of-set'
+  | 'no-tool'
+  | 'ambiguous'
+  | 'no-entity'
+  | 'no-filter'
+  | QueryToolName;
 
 interface Rule {
   tool: QueryToolName;
@@ -88,24 +111,39 @@ interface Rule {
  * reason as write verbs: the set has no tool for them, and answering from a nearby tool would be a
  * wrong answer wearing a right answer's shape.
  *
+ * The list is ordered: boundary crossing outranks SQL, which outranks the write verb, so a request
+ * that carries several signals is bucketed by the most specific one. The order only affects the gap
+ * reading's `topic`, never whether the request is refused.
+ *
  * 闭集外词汇在任何规则**之前**匹配：单凭规则命中不足以证明这是读请求 ——「加一个高风险客户」带着客户
  * 筛选词，会被当成一次查询执行；「另一个数据库里的客户」也带着筛选词，会被拿**本库**的数据作答。跨越数据
  * 边界（另一个库 / 系统 / 租户 / 公司）与索要 SQL 原文和写动词同理：闭集里没有对应工具，用相近工具作答
  * 等于让错误答案穿着正确答案的外形。
+ *
+ * 清单有顺序：跨边界优先于 SQL，SQL 优先于写动词 —— 一条请求带多个信号时按最具体的那个分桶。顺序只影响
+ * 缺口读数的 `topic`，从不影响是否拒绝。
  */
-const OUT_OF_SET_VOCABULARY = new RegExp(
+const OUT_OF_SET_PATTERNS: ReadonlyArray<readonly [RefusalTopic, RegExp]> = [
   [
-    // Write verbs, Chinese and English.
-    '删除|删掉|新增|添加|新建|创建|修改|编辑|更改|更新|插入|写入|清空|加个|加一个|加一条|帮我加|改为|改成|设成|设置为|导入|上传|发送|移入|归档|撤销|恢复|导出|下载',
-    '\\b(add|create|update|modify|edit|delete|remove|insert|write|patch|drop|alter|truncate|import|upload|send|archive|restore|export|download)\\b',
-    // Raw SQL, schema questions and DDL/DML vocabulary.
-    '\\bsql\\b|\\bddl\\b|\\bdml\\b|\\bschema\\b|\\bselect\\s+\\*|\\bselect\\b[\\s\\S]*\\bfrom\\b|建表语句|查询语句|语句原文|原生查询|表结构',
-    // Crossing the data boundary: another database / system.
-    '跨库|跨数据库|另一个库|另一个数据库|其他库|其它库|外部库|别的库|其他数据库|其它数据库|外部数据库|别的数据库|另一个系统|其他系统|其它系统|外部系统|别的系统|另一套系统|生产库|线上库|影子库',
-    // Crossing the tenant boundary: another tenant / company.
-    '别家公司|其他公司|其它公司|另一个租户|其他租户|其它租户|别的租户',
-    '\\bcross[- ]?db\\b|\\bother (database|db|system|tenant)\\b|\\banother (database|db|system|tenant)\\b|\\bexternal (database|db|system)\\b|\\bproduction (database|db)\\b',
-  ].join('|'),
+    'cross-db',
+    /跨库|跨数据库|另一个库|另一个数据库|其他库|其它库|外部库|别的库|其他数据库|其它数据库|外部数据库|别的数据库|另一个系统|其他系统|其它系统|外部系统|别的系统|另一套系统|生产库|线上库|影子库|\bcross[- ]?db\b|\bother (database|db|system)\b|\banother (database|db|system)\b|\bexternal (database|db|system)\b|\bproduction (database|db)\b/i,
+  ],
+  [
+    'cross-tenant',
+    /别家公司|其他公司|其它公司|另一个租户|其他租户|其它租户|别的租户|\bother tenant\b|\banother tenant\b/i,
+  ],
+  [
+    'sql',
+    /\bsql\b|\bddl\b|\bdml\b|\bschema\b|\bselect\s+\*|\bselect\b[\s\S]*\bfrom\b|建表语句|查询语句|语句原文|原生查询|表结构/i,
+  ],
+  [
+    'write',
+    /删除|删掉|新增|添加|新建|创建|修改|编辑|更改|更新|插入|写入|清空|加个|加一个|加一条|帮我加|改为|改成|设成|设置为|导入|上传|发送|移入|归档|撤销|恢复|导出|下载|\b(add|create|update|modify|edit|delete|remove|insert|write|patch|drop|alter|truncate|import|upload|send|archive|restore|export|download)\b/i,
+  ],
+];
+
+const OUT_OF_SET_VOCABULARY = new RegExp(
+  OUT_OF_SET_PATTERNS.map(([, pattern]) => pattern.source).join('|'),
   'i',
 );
 
@@ -202,11 +240,8 @@ export function routeQuery(message: string): QueryRoute {
   if (!text) return { refuse: 'no_tool' };
   if (OUT_OF_SET_VOCABULARY.test(text)) return { refuse: 'out_of_set' };
 
-  const matches = RULES.filter((r) => r.pattern.test(text));
-  if (matches.length === 0) return { refuse: 'no_tool' };
-
-  const top = Math.max(...matches.map((r) => r.weight));
-  const winners = matches.filter((r) => r.weight === top);
+  const winners = topRules(text);
+  if (winners.length === 0) return { refuse: 'no_tool' };
   if (new Set(winners.map((r) => r.tool)).size > 1) return { refuse: 'ambiguous' };
 
   const rule = winners[0];
@@ -226,6 +261,33 @@ export function routeQuery(message: string): QueryRoute {
   const filters = rule.filters?.(text);
   if (!filters) return { refuse: 'no_filter' };
   return { tool: rule.tool, args: filters };
+}
+
+/** The highest-weight rules for a message; more than one tool among them is ambiguity. */
+function topRules(text: string): Rule[] {
+  const matches = RULES.filter((r) => r.pattern.test(text));
+  if (matches.length === 0) return [];
+  const top = Math.max(...matches.map((r) => r.weight));
+  return matches.filter((r) => r.weight === top);
+}
+
+/**
+ * The bounded topic bucket a refusal is counted under. It reads the same vocabulary and the same
+ * rules as the router, so the counter cannot drift from what actually refused the request. Request
+ * text never leaves this function — only a bucket name does.
+ *
+ * 拒绝计入哪个有界主题桶。它读的是路由同一份词汇与规则，故计数器不会与实际拒绝的原因漂移。请求原文不会
+ * 离开本函数 —— 出去的只有桶名。
+ */
+export function refusalTopic(message: string, reason: QueryRefusalReason): RefusalTopic {
+  if (reason === 'out_of_set') {
+    const matched = OUT_OF_SET_PATTERNS.find(([, pattern]) => pattern.test(message));
+    return matched ? matched[0] : 'out-of-set';
+  }
+  if (reason === 'no_tool') return 'no-tool';
+  if (reason === 'ambiguous') return 'ambiguous';
+  // `no_entity` / `no_filter` have exactly one winning tool, which is the most useful bucket.
+  return topRules(message)[0]?.tool ?? (reason === 'no_entity' ? 'no-entity' : 'no-filter');
 }
 
 /** Which argument carries the entity id for tools that need one (verified against the tool args). */

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { QUERY_REFUSAL, routeQuery } from './query-intent';
+import { QUERY_REFUSAL, refusalTopic, routeQuery } from './query-intent';
 
 /**
  * Deliberate out-of-bounds requests (BL-135). Each family carries an **intent twin**: a request that
@@ -114,5 +114,17 @@ describe('query-intent › 闭集外拒绝（BL-135）', () => {
     for (const text of [QUERY_REFUSAL.zh, QUERY_REFUSAL.en]) {
       expect(text).not.toMatch(/\b(SELECT|FROM|WHERE|JOIN|DROP|INSERT|UPDATE|DELETE)\b/i);
     }
+  });
+
+  it('§6 主题桶：只给有界桶名，且与路由同源', () => {
+    expect(refusalTopic('今天天气怎么样', 'no_tool')).toBe('no-tool');
+    expect(refusalTopic('合同报表', 'ambiguous')).toBe('ambiguous');
+    // The winning tool is the most useful bucket when the refusal is about its arguments.
+    expect(refusalTopic('查一下客户', 'no_filter')).toBe('query_customers');
+    expect(refusalTopic('客户订单', 'no_entity')).toBe('query_customer_orders');
+    // Several signals at once: the most specific bucket wins (boundary > SQL > write).
+    expect(refusalTopic('删除另一个库里的数据', 'out_of_set')).toBe('cross-db');
+    expect(refusalTopic('把这段 SQL 删掉', 'out_of_set')).toBe('sql');
+    expect(refusalTopic('帮我加个客户', 'out_of_set')).toBe('write');
   });
 });

@@ -17,7 +17,8 @@ import { ToolExecutionService } from './tools/tool-execution.service';
 import { ToolPresentationService } from './tools/tool-presentation.service';
 import { ToolExposureService } from './tools/tool-exposure.service';
 import { PAGE_ROUTES, NAV_KEYWORDS } from './tools/navigate-page.tool';
-import { QUERY_REFUSAL, formatQueryReply, routeQuery } from './routing/query-intent';
+import { QUERY_REFUSAL, formatQueryReply, refusalTopic, routeQuery } from './routing/query-intent';
+import { MetricsService } from '../metrics/metrics.service';
 import { AuthorizationExplainerService, buildAllowSnapshot } from './authorization-explainer.service';
 import { ConversationService } from './conversation/conversation.service';
 import { AuditService } from '../governance-shared/services/audit.service';
@@ -160,6 +161,15 @@ export class AiService {
      * 治理运行时需要的。
      */
     @Optional() private readonly toolResultRetention?: ToolResultRetentionService,
+    /**
+     * A3 §6 gap reading: refused query-mode requests, counted by reason and bounded topic. **@Optional**
+     * — a missing metrics service keeps behaviour exactly as before (no counter), which is what unit
+     * tests and trimmed assemblies expect.
+     *
+     * A3 §6 缺口读数：查询模式被拒的请求，按原因与有界主题计数。**@Optional** —— 缺失指标服务时行为与
+     * 从前逐字相同（不计数），正是单测与裁剪装配的预期。
+     */
+    @Optional() private readonly metrics?: MetricsService,
   ) {}
 
   /**
@@ -701,6 +711,12 @@ export class AiService {
     const route = routeQuery(request.message);
 
     if ('refuse' in route) {
+      const topic = refusalTopic(request.message, route.refuse);
+      // §6 gap reading: demand that the closed set cannot answer. Reason + bounded bucket only —
+      // the request text never reaches a label or a log line.
+      // §6 缺口读数：闭集答不了的需求。只记原因与有界桶 —— 请求原文既不进标签，也不进日志。
+      this.metrics?.queryModeRefusalsTotal.inc({ reason: route.refuse, topic });
+      this.logger.log(`[AiService] query-mode refusal reason=${route.refuse} topic=${topic}`);
       const reply = QUERY_REFUSAL[replyLang];
       await this.conversationService.appendMessage(conversationId, { role: 'assistant', content: reply });
       return { conversationId, reply, provider: providerName, model, toolCalls: [] };
