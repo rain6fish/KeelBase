@@ -28,6 +28,15 @@ const SHARED_TABLES = [
   'ai_governance_policy_history',
 ] as const;
 
+/**
+ * Every entity the governance DataSource registers: the 7 shared ai_* tables plus the audit-chain
+ * lock row. Pinning the total set keeps an entity that is not ai_*-prefixed from escaping the
+ * count (the prefix filter alone could never see `audit_chain_lock`).
+ * 治理 DataSource 注册的完整实体集：7 张共享 ai_* 表，加上审计链锁行。锁定总数，是为了让不带
+ * ai_* 前缀的实体无法从计数里溜走（只按前缀过滤永远数不到 `audit_chain_lock`）。
+ */
+const GOVERNANCE_TABLES = [...SHARED_TABLES, 'audit_chain_lock'] as const;
+
 interface ColumnShape {
   type: string;
   nullable: boolean;
@@ -94,6 +103,11 @@ describe('data source parity (governance vs business)', () => {
       buildMetadata(GovernanceDataSource),
       buildMetadata(AppDataSource),
     ]);
+  });
+
+  it('governance DataSource exposes exactly its 8 entity tables', () => {
+    const govTables = governanceMetadatas.map((m) => m.tableName).sort();
+    expect(govTables).toEqual([...GOVERNANCE_TABLES].sort());
   });
 
   it('governance DataSource exposes exactly the 7 shared ai_* tables', () => {
