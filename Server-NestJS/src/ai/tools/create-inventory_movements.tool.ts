@@ -8,6 +8,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { dateArgError } from './date-arg';
 
 interface InventoryMovementsServiceLike {
   create(dto: any, userId: number): Promise<any>;
@@ -60,6 +61,9 @@ export class CreateInventoryMovementTool implements AiTool {
   }
 
   async execute(args: Record<string, unknown>, userId: string): Promise<ToolResult> {
+    const badOccurredAt = dateArgError('occurredAt', args.occurredAt);
+    if (badOccurredAt) return { success: false, error: badOccurredAt };
+
     try {
       const dto: Record<string, unknown> = {};
         if (args.documentNo !== undefined) dto.documentNo = args.documentNo as any;

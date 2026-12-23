@@ -33,6 +33,16 @@ describe('CreateInventoryMovementTool', () => {
     expect(result).toEqual({ success: true, data: { id: 7, documentNo: 'sample' } });
   });
 
+  it('should reject an invalid occurredAt without calling the service', async () => {
+    const tool = new CreateInventoryMovementTool(mockService as any);
+
+    const result = await tool.execute({ documentNo: 'sample', occurredAt: 'not-a-date' }, '1');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('occurredAt');
+    expect(mockService.create).not.toHaveBeenCalled();
+  });
+
   it('should return error when service throws', async () => {
     mockService.create.mockRejectedValue(new Error('boom'));
     const tool = new CreateInventoryMovementTool(mockService as any);

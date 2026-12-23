@@ -33,6 +33,16 @@ describe('CreateSiteVisitRequestTool', () => {
     expect(result).toEqual({ success: true, data: { id: 7, title: 'sample' } });
   });
 
+  it('should reject an invalid visitDate without calling the service', async () => {
+    const tool = new CreateSiteVisitRequestTool(mockService as any);
+
+    const result = await tool.execute({ title: 'sample', visitDate: 'not-a-date' }, '1');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('visitDate');
+    expect(mockService.create).not.toHaveBeenCalled();
+  });
+
   it('should return error when service throws', async () => {
     mockService.create.mockRejectedValue(new Error('boom'));
     const tool = new CreateSiteVisitRequestTool(mockService as any);

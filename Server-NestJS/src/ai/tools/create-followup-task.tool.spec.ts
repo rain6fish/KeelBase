@@ -35,6 +35,16 @@ describe('CreateFollowupTaskTool', () => {
     expect(result.error).toContain('customerId');
   });
 
+  it('dueDate 非法 → success:false，不调用服务', async () => {
+    const result = await tool.execute(
+      { customerId: 1, title: '跟进', dueDate: 'not-a-date' },
+      '3',
+    );
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('dueDate');
+    expect(crmService.createTask).not.toHaveBeenCalled();
+  });
+
   it('服务异常 → success:false', async () => {
     crmService.createTask.mockRejectedValue(new Error('客户不存在'));
     const result = await tool.execute({ customerId: 99, title: 'x' }, '3');

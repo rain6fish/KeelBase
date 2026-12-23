@@ -107,6 +107,23 @@ describe('CreateProjectWithTasksTool（复合写：建项目 + 拆任务）', ()
     expect(svc.createProjectWithTasks).not.toHaveBeenCalled();
   });
 
+  it('非法日期不落库且错误点名字段：startDate / tasks[i].dueDate', async () => {
+    const svc = makeService();
+    const tool = new CreateProjectWithTasksTool(svc as never);
+
+    const badStart = await tool.execute({ name: 'P', startDate: 'nope', tasks: [] }, '42');
+    expect(badStart.success).toBe(false);
+    expect(badStart.error).toContain('startDate');
+
+    const badTask = await tool.execute(
+      { name: 'P', tasks: [{ title: 'T', dueDate: 'nope' }] },
+      '42',
+    );
+    expect(badTask.success).toBe(false);
+    expect(badTask.error).toContain('tasks[0].dueDate');
+    expect(svc.createProjectWithTasks).not.toHaveBeenCalled();
+  });
+
   it('业务异常（如校验失败）→ success=false 且带原因，不上抛', async () => {
     const svc = {
       createProjectWithTasks: jest.fn().mockRejectedValue(new Error('项目名称重复')),

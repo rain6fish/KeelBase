@@ -7,6 +7,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { dateArgError } from './date-arg';
 
 interface TodosServiceLike {
   create(dto: any, userId: number): Promise<any>;
@@ -72,6 +73,14 @@ export class CreateTodoTool implements AiTool {
     args: Record<string, unknown>,
     userId: string,
   ): Promise<ToolResult> {
+    // Reject bad input at the entry so the repository is never reached; sibling tools report input
+    // errors the same way (a readable failure result, not a thrown stack).
+    // 在入口拒绝坏输入，仓储因此不会被触达；兄弟工具对输入错误的报法相同（可读的失败结果，而非抛出的堆栈）。
+    const badDueDate = dateArgError('dueDate', args.dueDate);
+    if (badDueDate) {
+      return { success: false, error: badDueDate };
+    }
+
     try {
       const dto: Record<string, unknown> = {};
       for (const key of ['title', 'description', 'dueDate', 'completed'] as const) {

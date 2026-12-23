@@ -8,6 +8,7 @@
  */
 
 import { AiTool, ToolDefinition, ToolParameter, ToolResult } from '../interfaces/tool.interface';
+import { dateArgError } from './date-arg';
 
 interface AssetLoansServiceLike {
   create(dto: any, userId: number): Promise<any>;
@@ -52,6 +53,9 @@ export class CreateAssetLoanTool implements AiTool {
   }
 
   async execute(args: Record<string, unknown>, userId: string): Promise<ToolResult> {
+    const badDueDate = dateArgError('dueDate', args.dueDate);
+    if (badDueDate) return { success: false, error: badDueDate };
+
     try {
       const dto: Record<string, unknown> = {};
         if (args.assetName !== undefined) dto.assetName = args.assetName as any;
