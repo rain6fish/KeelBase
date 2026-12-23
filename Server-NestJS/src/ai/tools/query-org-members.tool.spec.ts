@@ -48,4 +48,22 @@ describe('QueryOrgMembersTool (ORG-5)', () => {
     const def = tool.toToolDefinition();
     expect(def.function.name).toBe('query_org_members');
   });
+
+  it('参数不能改身份：args 中的 userId/orgId/tenantId/role 不改变作用域', async () => {
+
+    const res = await tool.execute({ userId: 987654, orgId: 987655, tenantId: 'evil-tenant', role: 'admin' }, '7');
+    expect(res.success).toBe(true);
+    expect(orgService.getUserOrgId).toHaveBeenCalledWith(7);
+    expect(orgDirectory.listMyMembers).toHaveBeenCalledWith(7);
+    const leaked_getUserOrgId = orgService.getUserOrgId.mock.calls.flat(Infinity) as unknown[];
+    const leaked_listMyMembers = orgDirectory.listMyMembers.mock.calls.flat(Infinity) as unknown[];
+    expect(leaked_getUserOrgId).not.toContain(987654);
+    expect(leaked_getUserOrgId).not.toContain(987655);
+    expect(leaked_getUserOrgId).not.toContain('evil-tenant');
+    expect(leaked_getUserOrgId).not.toContain('admin');
+    expect(leaked_listMyMembers).not.toContain(987654);
+    expect(leaked_listMyMembers).not.toContain(987655);
+    expect(leaked_listMyMembers).not.toContain('evil-tenant');
+    expect(leaked_listMyMembers).not.toContain('admin');
+  });
 });

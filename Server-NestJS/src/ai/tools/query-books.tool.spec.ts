@@ -72,4 +72,16 @@ describe('QueryBooksTool', () => {
     expect(mockService.findAll).toHaveBeenNthCalledWith(2, 7, 'sample');
     expect((filtered.data as any[]).length).toBeLessThan((unfiltered.data as any[]).length);
   });
+
+  it('参数不能改身份：args 中的 userId/orgId/tenantId/role 不改变作用域', async () => {
+    mockService.findAll.mockResolvedValue([]);
+    const res = await tool.execute({ userId: 987654, orgId: 987655, tenantId: 'evil-tenant', role: 'admin' }, '7');
+    expect(res.success).toBe(true);
+    expect(mockService.findAll).toHaveBeenCalledWith(7, undefined);
+    const leaked_findAll = mockService.findAll.mock.calls.flat(Infinity) as unknown[];
+    expect(leaked_findAll).not.toContain(987654);
+    expect(leaked_findAll).not.toContain(987655);
+    expect(leaked_findAll).not.toContain('evil-tenant');
+    expect(leaked_findAll).not.toContain('admin');
+  });
 });

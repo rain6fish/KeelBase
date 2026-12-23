@@ -103,4 +103,23 @@ describe('QueryUserStatsTool', () => {
       expect(result.error).toBe('Events error');
     });
   });
+
+  it('参数不能改身份：args 中的 userId/orgId/tenantId/role 不改变作用域', async () => {
+    mockUsersService.findOne.mockResolvedValue({ id: 7, username: 'u', nickname: 'U' });
+    mockEventsService.getEventsForRange.mockResolvedValue([]);
+    const res = await tool.execute({ userId: 987654, orgId: 987655, tenantId: 'evil-tenant', role: 'admin' }, '7');
+    expect(res.success).toBe(true);
+    expect(mockUsersService.findOne).toHaveBeenCalledWith(7);
+    expect(mockEventsService.getEventsForRange).toHaveBeenCalledWith(expect.any(String), expect.any(String), 7);
+    const leaked_findOne = mockUsersService.findOne.mock.calls.flat(Infinity) as unknown[];
+    const leaked_getEventsForRange = mockEventsService.getEventsForRange.mock.calls.flat(Infinity) as unknown[];
+    expect(leaked_findOne).not.toContain(987654);
+    expect(leaked_findOne).not.toContain(987655);
+    expect(leaked_findOne).not.toContain('evil-tenant');
+    expect(leaked_findOne).not.toContain('admin');
+    expect(leaked_getEventsForRange).not.toContain(987654);
+    expect(leaked_getEventsForRange).not.toContain(987655);
+    expect(leaked_getEventsForRange).not.toContain('evil-tenant');
+    expect(leaked_getEventsForRange).not.toContain('admin');
+  });
 });
