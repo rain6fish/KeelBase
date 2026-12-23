@@ -217,7 +217,27 @@ beforeEach(installAiServiceTestbed);
       }
 
       expect(chunks[0].type).toBe('error');
-      expect((chunks[0] as any).error).toContain('All providers failed');
+      // BL-126：读者看到的是「连不上」，不是 provider 名 / 配置缺口 / 「没配」。
+      expect((chunks[0] as any).error).toContain('unreachable');
+      expect((chunks[0] as any).error).not.toMatch(/not configured|未配置|没有配置/);
+    });
+
+    it('BL-126：中文读者拿到的也是「连不上」这一句，且不提「没配」', async () => {
+      mockProvider.stream.mockReturnValue(
+        (async function* () {
+          yield { type: 'error' as const, error: 'boom' };
+        })(),
+      );
+
+      const chunks: StreamChunk[] = [];
+      for await (const chunk of aiService.chatStream('1', { message: 'Hi' }, 'zh')) {
+        chunks.push(chunk);
+      }
+
+      const first = chunks[0] as any;
+      expect(first.type).toBe('error');
+      expect(first.error).toContain('连不上');
+      expect(first.error).not.toMatch(/未配置|没有配置|not configured/);
     });
 
     it('should include conversationId in the done chunk', async () => {

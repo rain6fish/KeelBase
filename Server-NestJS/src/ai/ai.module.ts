@@ -407,6 +407,10 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
         // 1. 创建 Provider 工厂并注册 LLM 供应商
         const factory = new LlmProviderFactory(circuitBreaker);
         const defaultProvider = configService.get<string>('AI_PROVIDER', 'deepseek');
+        // 是否注册了真实云模型（有 Key 才算）。连同 AI_PROVIDER=ollama 一起构成「真实模型在用」的判据
+        //（与 readiness/capabilities 一致）；只看 OLLAMA_BASE_URL 不算 —— docker-compose 无条件注入它，
+        // 而 AI_PROVIDER 仍可能是 deepseek。
+        let hasCloudProvider = false;
 
         const registerProvider = (name: string, defaults: Partial<LlmProviderConfig> & { displayName: string }) => {
           const key = name.toUpperCase();
@@ -424,6 +428,7 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
             temperature: configService.get<number>('AI_TEMPERATURE', 0.7),
           };
           factory.register(config);
+          hasCloudProvider = true;
           return true;
         };
 
@@ -482,7 +487,8 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
         // P0-0：注册确定性 Demo Provider（resolveProvider 链尾兜底到 demo）。
         // 干净环境（无 API Key / 无本地 Ollama）默认即用它跑通 AI 黄金流程；
         // 配置了云 Provider 时仍可显式 provider:'demo' 使用，供确定性验证/演示。
-        factory.registerCustom(new DemoProvider());
+        const hasRealProvider = hasCloudProvider || defaultProvider === 'ollama';
+        factory.registerCustom(new DemoProvider({ zeroConfig: !hasRealProvider }));
 
         // 2. 创建工具注册表（ToolRegistry 为模块级 provider，AiService useFactory 注入后在此注册工具；
         // AuthorizationExplainerService 共享同一实例查询工具风险级，切断 audit/auth → AiService 反向依赖）

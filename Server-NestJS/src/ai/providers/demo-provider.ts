@@ -41,12 +41,26 @@ interface ParsedToolResult {
   };
 }
 
+export interface DemoProviderOptions {
+  /**
+   * No real model is configured in this deployment (no cloud API key, no local Ollama),
+   * so "not configured" is a fact the demo may state. When false the operator asked for
+   * demo on purpose, and the reply must not diagnose the deployment.
+   *
+   * 部署里没有任何真实模型（无云 Key、无本地 Ollama），「没配」是可以直说的事实；
+   * false 表示是调用方点名要用 demo，回复不得替部署下诊断。
+   */
+  zeroConfig?: boolean;
+}
+
 export class DemoProvider implements LlmProvider {
   readonly name = 'demo';
   readonly displayName = '演示模式（确定性）';
   readonly availableModels = ['demo-model'];
 
   private callSeq = 0;
+
+  constructor(private readonly options: DemoProviderOptions = {}) {}
 
   isOpenAICompatible(): boolean {
     return false;
@@ -116,12 +130,19 @@ export class DemoProvider implements LlmProvider {
       return this.toolCall(intent.tool, this.buildUserIntentArgs(intent, msg, messages), intent.content);
     }
 
+    const examples =
+      '· 帮我分析客户「辰光建材」的风险\n' +
+      '· 为「蓝湾地产」创建跟进任务\n' +
+      '· 看看哪些客户值得重点关注';
     return {
       content:
-        '（演示模式）当前没有配置真实 LLM API Key，我以确定性流程演示 AI 黄金链路（工具调用/确认/审计/撤销全通）。你可以这样问我：\n' +
-        '· 帮我分析客户「辰光建材」的风险\n' +
-        '· 为「蓝湾地产」创建跟进任务\n' +
-        '· 看看哪些客户值得重点关注',
+        this.options.zeroConfig === false
+          ? `（演示模式）本轮由确定性演示流程作答，没有调用真实模型。\n` +
+            `如需真实模型的回答，请管理员确认部署的模型 API key 配置后再试。\n` +
+            `你可以这样问我：\n${examples}`
+          : `（演示模式）当前部署还没有配置模型 API key，我用确定性流程演示 AI 黄金链路（工具调用/确认/审计/撤销全通），不调用真实模型。\n` +
+            `如需真实模型的回答，请联系管理员为 AI 助手配置模型 API key（或启用本地 Ollama）后重试。\n` +
+            `你可以这样问我：\n${examples}`,
     };
   }
 

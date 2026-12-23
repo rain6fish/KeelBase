@@ -55,15 +55,25 @@ export class ProviderRoutingService {
       }
     }
 
-    // Can't happen since getProvider throws but let's be safe
-    // NC-2：无可用 provider（未配置/找不到）→ 可执行码而非裸 500（CR-5 细节只进日志）
+    // NC-2：链上没有一个可用的 provider（请求点名了一个没注册的名字）→ 可执行码而非裸 500
+    //（CR-5 细节只进日志）。已接入真实模型时链尾不再有 demo，故这一支是可达的。
     console.warn(`[AiService] No provider available: ${errors.join('; ')}`);
     throw BusinessException.of('LLM_UNAVAILABLE');
   }
 
   /** 某 provider 的回退链（链首即自身）；未登记的名字只回退自己。 */
   fallbackChain(providerName: string): string[] {
-    return FALLBACK_CHAIN[providerName] ?? [providerName];
+    const chain = FALLBACK_CHAIN[providerName] ?? [providerName];
+    if (providerName === 'demo') return chain;
+    // demo 只在「一个真实云模型都没配」时兜底。真实模型已配置却调用失败时仍回落到 demo，
+    // 用户拿到的是一句「没有配置模型」——一次连不上被说成了没配；那是假话，不兜。
+    // ollama 不算：它不在任何 FALLBACK 链里，且 docker-compose 无条件注入 OLLAMA_BASE_URL
+    // 而 AI_PROVIDER 仍可能是 deepseek —— 把只注册了 ollama 的部署当成「有真实模型」，
+    // 会让零配置镜像失去演示模式（与 readiness/capabilities 的判据也不一致）。
+    const hasCloudProvider = this.providerFactory
+      .getAllProviders()
+      .some((p) => p.name !== 'demo' && p.name !== 'ollama');
+    return hasCloudProvider ? chain.filter((name) => name !== 'demo') : chain;
   }
 
   /** 按名取 provider 实例——回退成功后据此取回**实际生效**的那个，而不是链首。 */
@@ -108,6 +118,15 @@ export class ProviderRoutingService {
     messages: ChatMessage[];
     tools?: any[];
     model: string;
+    /**
+     * What the client is told when every provider failed (the caller knows the reader's
+     * language; this layer does not). The provider-level failure text stays in the logs —
+     * it names provider ids and config gaps that are the maintainer's material.
+     *
+     * 全部失败时给客户端看的那句话（语言由调用方决定，本层不知道）；provider 级失败原文只进日志
+     * —— 它带着 provider 名与配置缺口，是维护者的材料。
+     */
+    failureMessage?: string;
   }): AsyncIterable<StreamChunk> {
     let lastError = 'Unknown provider error';
     for (const name of params.chain) {
@@ -153,7 +172,7 @@ export class ProviderRoutingService {
     }
     yield {
       type: 'error',
-      error: `All providers failed. Last error: ${lastError}`,
+      error: params.failureMessage ?? `All providers failed. Last error: ${lastError}`,
     };
   }
 }

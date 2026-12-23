@@ -1172,6 +1172,11 @@ export class AiService {
 
     // 0-A turn 级缓存：工具面按主体收窄，整轮只构造一次（不再逐轮重建 + 逐轮发现外部工具）
     const turnToolDefs = await this.toolExposure.buildToolDefs(userId);
+    // 全部 provider 失败时给读者看的一句；与 LLM_UNAVAILABLE 同一句话（流式走不到异常过滤器）
+    const providerFailureMessage =
+      lang === 'zh'
+        ? 'AI 服务暂时连不上，请稍后重试。'
+        : 'The AI service is temporarily unreachable — please retry shortly.';
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const tools = turnToolDefs;
       const stream = this.llmRouter.streamWithProviderFallback({
@@ -1179,6 +1184,7 @@ export class AiService {
         messages,
         tools: tools.length > 0 ? tools : undefined,
         model,
+        failureMessage: providerFailureMessage,
       });
 
       // 本轮 chunk 归并（阶段 3 第十一刀提出）：文本逐块转发、工具调用按 index 拼装、用量累加
