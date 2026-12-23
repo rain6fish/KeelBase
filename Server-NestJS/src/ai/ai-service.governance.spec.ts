@@ -3,6 +3,7 @@
 
 import { AuthorizationExplainerService } from './authorization-explainer.service';
 import { NotFoundException } from '@nestjs/common';
+import type { ConversationData } from './conversation/conversation.service';
 import { aiService, installAiServiceTestbed, mockAuditService, mockConversationService, mockProvider, mockToolGate, mockToolRegistry } from '../../test/ai-service.testbed';
 
 beforeEach(installAiServiceTestbed);
@@ -116,7 +117,7 @@ beforeEach(installAiServiceTestbed);
     it('chat：会话不存在（NotFound）时自动新建', async () => {
       mockConversationService.getConversation.mockRejectedValue(new NotFoundException('not found'));
       const conv = { id: 'conv-new', userId: '1' };
-      mockConversationService.createConversation.mockReturnValue(conv);
+      mockConversationService.createConversation.mockResolvedValue(conv as unknown as ConversationData);
       mockProvider.generate.mockResolvedValue({ content: 'ok' });
 
       const result = await aiService.chat('1', { message: '你好', conversationId: 'stale-id' });

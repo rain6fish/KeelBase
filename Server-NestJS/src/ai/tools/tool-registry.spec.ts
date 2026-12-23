@@ -12,7 +12,7 @@ describe('ToolRegistry', () => {
     const schema = JSON.parse(
       readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v1/tool-definition.schema.json'), 'utf8'),
     ) as { properties: { function: { properties: Record<string, unknown> } } };
-    const def = new NavigatePageTool().toToolDefinition() as Record<string, unknown>;
+    const def = new NavigatePageTool().toToolDefinition() as unknown as Record<string, unknown>;
     expect(Object.keys(def).sort()).toEqual(Object.keys(schema.properties).sort());
     expect(Object.keys(def.function as object).sort()).toEqual(
       Object.keys(schema.properties.function.properties).sort(),

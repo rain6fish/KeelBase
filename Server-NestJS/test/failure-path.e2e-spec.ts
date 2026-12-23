@@ -112,7 +112,6 @@ describe('失败路径回归（KB-4 / B 层真实链路）', () => {
           },
         ],
       }),
-      'json',
     );
     registry = new ToolRegistry();
     const proxyRegistry = new ProxyToolRegistryService(settings, delegation, registry);
@@ -189,7 +188,6 @@ describe('失败路径回归（KB-4 / B 层真实链路）', () => {
           { name: 'proxy_fp_204_write', description: '删合同(204)', method: 'DELETE', path: '/no-content', parameters: [{ name: 'id', type: 'string', description: 'id', required: true }], riskLevel: 'R3' },
         ],
       }),
-      'json',
     );
     await waitUntilRegistered(appRegistry, 'proxy_fp_204_write');
 

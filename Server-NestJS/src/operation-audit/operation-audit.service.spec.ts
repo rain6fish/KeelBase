@@ -5,7 +5,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { OperationAuditService } from './operation-audit.service';
 import { OperationAuditLog } from './operation-audit-log.entity';
-import { AuditChainService } from '../common/audit-chain/audit-chain.service';
+import { AuditChainService, ChainRow } from '../common/audit-chain/audit-chain.service';
 import { UserRole } from '../common/entities/user.entity';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -226,8 +226,8 @@ describe('OperationAuditService', () => {
     it('verifyChain 委托 _payload 行映射（null 兜底）', async () => {
       mockRepo.find.mockResolvedValue([{ id: 1, prevHash: null, hash: 'a' }]);
       chain.verifyChain.mockImplementation(
-        (rows: unknown[], map: (row: object) => Record<string, unknown>) => {
-          map(rows[0] as object);
+        (rows: ChainRow[], map: (row: ChainRow) => Record<string, unknown>) => {
+          map(rows[0]);
           return { valid: true, checked: 1 };
         },
       );

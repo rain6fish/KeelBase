@@ -43,7 +43,7 @@ describe('NotificationsGateway', () => {
 
     it('does not write to ended connections', () => {
       const res = mockResponse();
-      res.writableEnded = true;
+      Object.assign(res, { writableEnded: true });
       gateway.subscribe(1, res);
 
       gateway.emitToUser(1, { id: 1, title: 'x', type: 'system' });
@@ -80,9 +80,9 @@ describe('NotificationsGateway', () => {
     it('cleans up connection on close', () => {
       const res = mockResponse();
       // capture close handler
-      let closeHandler: (() => void) | null = null;
+      const captured: { close?: () => void } = {};
       (res as any).on = jest.fn((event: string, cb: () => void) => {
-        if (event === 'close') closeHandler = cb;
+        if (event === 'close') captured.close = cb;
       });
 
       gateway.subscribe(1, res);
@@ -90,7 +90,7 @@ describe('NotificationsGateway', () => {
       expect(res.write).toHaveBeenCalled();
 
       // 模拟断开
-      closeHandler?.();
+      captured.close?.();
       // 重新 emit，连接已清理 → 不再写（新连接无，旧连接已移除）
       gateway.emitToUser(1, { id: 2, title: 'b', type: 'system' });
       // 旧连接只收到第一次

@@ -59,6 +59,8 @@ describe('AuthService', () => {
     lockedUntil: null as any,
     emailVerified: false,
     phoneVerified: false,
+    mfaEnabled: false,
+    mustChangePassword: false,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -1244,7 +1246,7 @@ describe('AuthService', () => {
     it('resendVerification：邮件发送失败不阻断（防枚举统一响应）', async () => {
       mockRepository.findOne.mockResolvedValue({ ...mockUser, emailVerified: false });
       mockMailService.sendVerificationEmail.mockRejectedValue(new Error('smtp down'));
-      await expect(service.resendVerification('test@example.com')).resolves.toMatchObject({
+      await expect(service.resendVerification({ email: 'test@example.com' })).resolves.toMatchObject({
         message: expect.any(String),
       });
     });

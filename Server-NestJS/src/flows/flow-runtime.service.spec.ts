@@ -35,6 +35,7 @@ describe('FlowRuntimeService', () => {
     save: jest.fn((i: any) => Promise.resolve(i)),
     find: jest.fn(),
     findOne: jest.fn(),
+    saved: undefined as unknown,
   };
   const mockTaskRepo = { create: (x: any) => x, save: jest.fn((t: any) => Promise.resolve(t)), find: jest.fn(), findOne: jest.fn(), createQueryBuilder: jest.fn() };
   const mockUsersRepo = { find: jest.fn(), findOne: jest.fn() };

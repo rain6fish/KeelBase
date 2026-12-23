@@ -4,7 +4,7 @@ import { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
 import { createTestApp, registerUser, authHeader } from './helpers';
-import { User } from '../src/common/entities/user.entity';
+import { User, UserRole } from '../src/common/entities/user.entity';
 
 /**
  * 管理台脱敏字段级断言（security-verification-matrix §3 待补项 / CLAUDE.md §5.5 隐私红线）。
@@ -34,7 +34,7 @@ describe('Admin 用户详情脱敏（字段级断言）', () => {
       nickname: 'SanAdmin',
     });
     const adminEntity = await ds.getRepository(User).findOne({ where: { username: 'san_admin' } });
-    await ds.getRepository(User).update(adminEntity!.id, { role: 'admin' });
+    await ds.getRepository(User).update(adminEntity!.id, { role: UserRole.ADMIN });
     const adminLogin = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({ username: 'san_admin', password: 'SanAdmin1' })

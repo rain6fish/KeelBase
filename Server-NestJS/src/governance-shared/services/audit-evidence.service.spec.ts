@@ -213,7 +213,7 @@ describe('AuditEvidenceService.getEvidenceRoot（① 证据根 v3）', () => {
     const sideAnchor = out.root.anchors.find((a: any) => a.kind === 'side-effect')!;
     expect(sideAnchor.hash).toBe(createHash('sha256').update(JSON.stringify(out.effect)).digest('hex'));
     // 切片一（1.0.8 deferred）：决策/审计链锚（ai-audit）与副作用锚都入根锚——chains 非空，不再只断副作用
-    const aiAnchor = out.root.anchors.find((a: any) => a.kind === 'ai-audit');
+    const aiAnchor = out.root.anchors.find((a: any) => a.kind === 'ai-audit')!;
     expect(aiAnchor).toBeTruthy();
     expect(aiAnchor.rowId).toBe(convRow.id);
     expect(aiAnchor.hash).toBe('b'.repeat(64));
@@ -665,7 +665,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
             properties: Record<string, unknown>;
           }).properties,
         );
-      const noExtra = (obj: Record<string, unknown>, relPath: string) => {
+      const noExtra = (obj: object, relPath: string) => {
         const props = propsOf(relPath);
         expect(Object.keys(obj).filter((k) => !props.includes(k))).toEqual([]);
       };
@@ -1017,11 +1017,12 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
         ]));
         const out = await service.getActionReportExport({});
         expect(out.compliance).toHaveLength(1);
-        expect(out.compliance[0].summary.sentence).toContain('alex');
-        expect(out.compliance[0].summary.sentence).toContain('high');
+        expect(out.compliance[0].summary!.sentence).toContain('alex');
+        expect(out.compliance[0].summary!.sentence).toContain('high');
         expect(out.compliance[0].businessEvent).toBe('CustomerRiskAssessed');
-        expect(out.compliance[0].identityChain.human.username).toBe('alex');
-        expect(out.compliance[0].identityChain.tool.toolName).toBe('analyze_customer_risk');
+        const identity = out.compliance[0].identityChain as { human: { username: string }; tool: { toolName: string } };
+        expect(identity.human.username).toBe('alex');
+        expect(identity.tool.toolName).toBe('analyze_customer_risk');
       } finally {
         if (prevKey === undefined) delete process.env.AUDIT_HMAC_KEY;
         else process.env.AUDIT_HMAC_KEY = prevKey;

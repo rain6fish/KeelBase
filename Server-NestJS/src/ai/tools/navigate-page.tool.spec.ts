@@ -8,9 +8,10 @@ describe('NavigatePageTool', () => {
   it('定义名称与参数枚举', () => {
     expect(tool.name).toBe('navigate_page');
     const def = tool.toToolDefinition();
+    const params = def.function.parameters as { properties: Record<string, { enum?: string[] }>; required?: string[] };
     expect(def.function.name).toBe('navigate_page');
-    expect(def.function.parameters.properties.page.enum).toContain('events');
-    expect(def.function.parameters.required).toEqual(['page']);
+    expect(params.properties.page.enum).toContain('events');
+    expect(params.required).toEqual(['page']);
   });
 
   it('已知页面返回跳转目标', async () => {

@@ -266,7 +266,7 @@ describe('GovernancePolicyService (HS-9, D2-1d 自有表)', () => {
         stored = args.value;
         return { id: 1, value: args.value, updatedAt: new Date('2026-09-04T12:00:00Z') };
       });
-      const result = await service.setPolicy({ tools: { create_event: { enabled: false } } });
+      const result = await service.setPolicy({ tools: { create_event: { enabled: false } }, audit: { granularity: 'all' } });
       expect(result.revision).toBeTruthy();
       mockRow(stored!);
       const reread = await service.getPolicy();
@@ -329,7 +329,7 @@ describe('GovernancePolicyService (HS-9, D2-1d 自有表)', () => {
     it('setPolicy 同步落历史快照行（revision + value + appliedAt）', async () => {
       const stored = JSON.stringify({ tools: {}, audit: { granularity: 'all' } });
       repo.save.mockResolvedValue({ id: 1, value: stored, updatedAt: new Date('2026-09-04T12:00:00Z') });
-      await service.setPolicy({ tools: { create_event: { enabled: false } } });
+      await service.setPolicy({ tools: { create_event: { enabled: false } }, audit: { granularity: 'all' } });
       expect(historyRepo.save).toHaveBeenCalledTimes(1);
       const saved = historyRepo.save.mock.calls[0][0] as { revision: string; value: string; appliedAt: Date };
       expect(saved.revision).toMatch(/^[0-9a-f]{12}$/);

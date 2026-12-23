@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { CreateModuleTool } from './create-module.tool';
+import type { AiTool } from '../interfaces/tool.interface';
 
 describe('CreateModuleTool（System AI L4 Act：dry-run 预览）', () => {
   let tool: CreateModuleTool;
@@ -13,7 +14,7 @@ describe('CreateModuleTool（System AI L4 Act：dry-run 预览）', () => {
     expect(tool.name).toBe('create_module');
     expect(tool.permissions?.adminOnly).toBe(true);
     expect(tool.riskLevel).toBe('R1');
-    expect(tool.requiresConfirmation).toBeFalsy(); // R1 不确认
+    expect((tool as AiTool).requiresConfirmation).toBeFalsy(); // R1 不确认
   });
 
   it('dry-run 预览：返回生成模块定义 + 引导（不写文件）', async () => {

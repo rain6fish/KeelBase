@@ -400,7 +400,7 @@ describe('EventsService', () => {
       mockRepository.save.mockResolvedValue({ ...mockEvent, reminderMinutes: null });
       const queue = (service as any).reminderQueue;
 
-      await service.update(1, { reminderMinutes: null } as UpdateEventDto, makeAbility(1), 1);
+      await service.update(1, { reminderMinutes: null } as unknown as UpdateEventDto, makeAbility(1), 1);
 
       expect(queue.remove).toHaveBeenCalledWith('event-remind-1');
     });

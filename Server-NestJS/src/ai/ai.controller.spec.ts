@@ -523,7 +523,7 @@ describe('AiController', () => {
     });
 
     it('GET /ai/tool-effects 带 userId（字符串）→ 转数字过滤', () => {
-      controller.getToolEffects('42', 1, 20);
+      controller.getToolEffects('42' as unknown as number, 1, 20);
       expect(mockListToolEffects).toHaveBeenCalledWith({
         userId: 42,
         page: 1,

@@ -36,7 +36,7 @@ beforeEach(installAiServiceTestbed);
     });
 
     it('should continue existing conversation when conversationId provided', async () => {
-      mockConversationService.getConversation.mockReturnValue({
+      mockConversationService.getConversation.mockResolvedValue({
         ...mockConversation,
         messages: [
           { role: 'user', content: 'Hi', timestamp: new Date().toISOString() },

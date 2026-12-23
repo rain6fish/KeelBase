@@ -56,12 +56,12 @@ describe('PluginsService × approval-intake 插件（第三方安装路径集成
     });
 
     // 高风险样例：金额 > 3×阈值 → high / 转人工复核
-    const high = await route!.handler({ amount: 5000 });
+    const high = (await route!.handler({ amount: 5000 })) as { precheck: { riskLevel: string; recommendation: string } };
     expect(high.precheck.riskLevel).toBe('high');
     expect(high.precheck.recommendation).toContain('转人工复核');
 
     // 防御式输入：非对象 body 兜底为 general / 0
-    const garbage = await route!.handler('not-an-object');
+    const garbage = (await route!.handler('not-an-object')) as { precheck: unknown };
     expect(garbage.precheck).toEqual({ type: 'general', amount: 0, riskLevel: 'low', recommendation: expect.any(String) });
   });
 

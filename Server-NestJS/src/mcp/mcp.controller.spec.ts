@@ -16,7 +16,7 @@ import { join } from 'node:path';
 
 describe('McpExportController (HS-10)', () => {
   let controller: McpExportController;
-  let ai: jest.Mocked<Pick<AiService, 'listMcpTools' | 'executeToolForExternal'>>;
+  let ai: jest.Mocked<Pick<ToolExposureService, 'listMcpTools' | 'executeToolForExternal'>>;
   let audit: jest.Mocked<Pick<AuditService, 'log'>>;
   let store: { create: jest.Mock };
   let r4: { createR4ApprovalRequest: jest.Mock };

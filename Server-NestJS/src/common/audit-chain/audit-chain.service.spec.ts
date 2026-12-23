@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ConfigService } from '@nestjs/config';
-import { AuditChainService } from './audit-chain.service';
+import { AuditChainService, ChainRow } from './audit-chain.service';
+
+type TestRow = ChainRow & { action: string };
 
 function makeService(env: Record<string, string> = {}) {
   const config = { get: (k: string) => env[k] ?? null } as unknown as ConfigService;
@@ -50,7 +52,7 @@ describe('AuditChainService (HS-11)', () => {
   });
 
   describe('verifyChain', () => {
-    const payloadFor = (row: { action: string }) => ({ action: row.action });
+    const payloadFor = (row: TestRow) => ({ action: row.action });
 
     it('空链校验通过', () => {
       const r = chain.verifyChain([], payloadFor);
@@ -58,7 +60,7 @@ describe('AuditChainService (HS-11)', () => {
     });
 
     it('完整链校验通过', () => {
-      const rows = [
+      const rows: TestRow[] = [
         { id: 1, prevHash: null, action: 'chat' },
         { id: 2, prevHash: null, action: 'tool_call' },
       ];
@@ -68,30 +70,30 @@ describe('AuditChainService (HS-11)', () => {
       rows[0].hash = h1;
       rows[1].prevHash = h1;
       rows[1].hash = h2;
-      const r = chain.verifyChain(rows as never, payloadFor);
+      const r = chain.verifyChain(rows, payloadFor);
       expect(r.valid).toBe(true);
       expect(r.checked).toBe(2);
     });
 
     it('内容被篡改 → 检测断链', () => {
       const h1 = chain.computeHash(null, { action: 'chat' });
-      const rows = [
+      const rows: TestRow[] = [
         { id: 1, prevHash: null, hash: h1, action: 'chat' },
         // 第二条内容被改成别的 action，但 hash 没重算
         { id: 2, prevHash: h1, hash: chain.computeHash(h1, { action: 'chat' }), action: 'tool_call' },
       ];
-      const r = chain.verifyChain(rows as never, payloadFor);
+      const r = chain.verifyChain(rows, payloadFor);
       expect(r.valid).toBe(false);
       expect(r.brokenIndex).toBe(2);
     });
 
     it('prevHash 不连续（记录被删/换序）→ 检测断链', () => {
       const h1 = chain.computeHash(null, { action: 'chat' });
-      const rows = [
+      const rows: TestRow[] = [
         { id: 1, prevHash: null, hash: h1, action: 'chat' },
         { id: 2, prevHash: 'wrong-prev', hash: chain.computeHash('wrong-prev', { action: 'tool_call' }), action: 'tool_call' },
       ];
-      const r = chain.verifyChain(rows as never, payloadFor);
+      const r = chain.verifyChain(rows, payloadFor);
       expect(r.valid).toBe(false);
       expect(r.brokenIndex).toBe(2);
     });
@@ -100,7 +102,7 @@ describe('AuditChainService (HS-11)', () => {
   describe('审计密钥分离与轮换（W4-②）', () => {
     const KEY_A = 'a'.repeat(64);
     const KEY_B = 'b'.repeat(64);
-    const payloadFor = (row: { action: string }) => ({ action: row.action });
+    const payloadFor = (row: TestRow) => ({ action: row.action });
 
     it('配置 AUDIT_HMAC_KEY 后独立签名（不依赖 ENCRYPTION_KEY）', () => {
       const withKey = makeService({ ENCRYPTION_KEY: '1'.repeat(64), AUDIT_HMAC_KEY: KEY_A });
@@ -119,25 +121,25 @@ describe('AuditChainService (HS-11)', () => {
       const oldSvc = makeService({ AUDIT_HMAC_KEY: KEY_A });
       const h1 = oldSvc.computeHash(null, { action: 'chat' });
       const h2 = oldSvc.computeHash(h1, { action: 'tool_call' });
-      const rows = [
+      const rows: TestRow[] = [
         { id: 1, prevHash: null, hash: h1, action: 'chat' },
         { id: 2, prevHash: h1, hash: h2, action: 'tool_call' },
       ];
       // 阶段 2：轮换到 KEY_B，保留 KEY_A 为 previous → 旧链仍可验证
       const newSvc = makeService({ AUDIT_HMAC_KEY: KEY_B, AUDIT_HMAC_KEY_PREVIOUS: KEY_A });
-      expect(newSvc.verifyChain(rows as never, payloadFor)).toMatchObject({ valid: true, checked: 2 });
+      expect(newSvc.verifyChain(rows, payloadFor)).toMatchObject({ valid: true, checked: 2 });
       // 新记录用 KEY_B 签名，续链后整体仍验证
       const h3 = newSvc.computeHash(h2, { action: 'chat' });
       const rows2 = [...rows, { id: 3, prevHash: h2, hash: h3, action: 'chat' }];
-      expect(newSvc.verifyChain(rows2 as never, payloadFor).valid).toBe(true);
+      expect(newSvc.verifyChain(rows2, payloadFor).valid).toBe(true);
     });
 
     it('轮换未保留旧 key：旧记录 verify 断链（提示需配置 previous）', () => {
       const oldSvc = makeService({ AUDIT_HMAC_KEY: KEY_A });
       const h1 = oldSvc.computeHash(null, { action: 'chat' });
-      const rows = [{ id: 1, prevHash: null, hash: h1, action: 'chat' }];
+      const rows: TestRow[] = [{ id: 1, prevHash: null, hash: h1, action: 'chat' }];
       const newSvc = makeService({ AUDIT_HMAC_KEY: KEY_B }); // 无 previous
-      expect(newSvc.verifyChain(rows as never, payloadFor).valid).toBe(false);
+      expect(newSvc.verifyChain(rows, payloadFor).valid).toBe(false);
     });
   });
 });

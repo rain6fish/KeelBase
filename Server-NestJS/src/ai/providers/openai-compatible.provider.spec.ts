@@ -379,7 +379,7 @@ describe('OpenAICompatibleProvider', () => {
 
     it('generate 成功时记录成功', async () => {
       const cb = breakerMock();
-      cb.fire.mockImplementation(async (_name: string, fn: () => Promise<unknown>) => fn());
+      (cb.fire as jest.Mock).mockImplementation(async (_name: string, fn: () => Promise<unknown>) => fn());
       const p = new OpenAICompatibleProvider(config, cb);
 
       mockFetch.mockResolvedValue(
@@ -395,7 +395,7 @@ describe('OpenAICompatibleProvider', () => {
 
     it('generate 抛错时经熔断传播', async () => {
       const cb = breakerMock();
-      cb.fire.mockImplementation(async () => {
+      (cb.fire as jest.Mock).mockImplementation(async () => {
         throw new Error('upstream down');
       });
       const p = new OpenAICompatibleProvider(config, cb);
@@ -405,7 +405,7 @@ describe('OpenAICompatibleProvider', () => {
 
     it('stream 熔断打开时直接返回 error chunk 不发请求', async () => {
       const cb = breakerMock();
-      cb.isOpen.mockReturnValue(true);
+      (cb.isOpen as jest.Mock).mockReturnValue(true);
       const p = new OpenAICompatibleProvider(config, cb);
 
       const chunks: StreamChunk[] = [];

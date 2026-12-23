@@ -325,7 +325,7 @@ describe('AuditController', () => {
     for (const m of methods) {
       const handlers = Reflect.getMetadata(
         CHECK_POLICIES_KEY,
-        (AuditController.prototype as Record<string, unknown>)[m] as unknown,
+        (AuditController.prototype as unknown as Record<string, unknown>)[m] as object,
       ) as Array<(ability: { can: (...args: unknown[]) => boolean }) => boolean>;
       expect(handlers?.length).toBeGreaterThan(0);
       expect(handlers[0]({ can: () => true })).toBe(true);

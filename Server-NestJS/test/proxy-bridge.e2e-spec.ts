@@ -222,7 +222,7 @@ describe('AI Bridge B 路径：ProxyTool × 模拟 Java 系统', () => {
         { name: 'proxy_gen_create', description: '建合同', method: 'POST', path: '/contracts', parameters: [{ name: 'title', type: 'string', description: '标题', required: true }], riskLevel: 'R3' },
       ],
     };
-    await settings.set('ai_proxy_tools', JSON.stringify(cfg), 'json');
+    await settings.set('ai_proxy_tools', JSON.stringify(cfg));
     const r = await proxyRegistry.loadAndRegister();
     expect(r.registered).toEqual(['proxy_gen_list', 'proxy_gen_create']);
 
@@ -251,7 +251,7 @@ describe('AI Bridge B 路径：ProxyTool × 模拟 Java 系统', () => {
       baseUrl: base,
       audience: 'legacy-erp',
       tools: [{ name: 'proxy_hot_old', description: '旧工具', method: 'GET', path: '/contracts', parameters: [] }],
-    }), 'json');
+    }));
     const first = await proxyRegistry.loadAndRegister();
     expect(first.registered).toEqual(['proxy_hot_old']);
 
@@ -263,7 +263,7 @@ describe('AI Bridge B 路径：ProxyTool × 模拟 Java 系统', () => {
         { name: 'proxy_hot_new', description: '新工具', method: 'GET', path: '/contracts', parameters: [] },
         { name: 'proxy_hot_write', description: '新写工具', method: 'POST', path: '/contracts', parameters: [{ name: 'title', type: 'string', description: '标题', required: true }], riskLevel: 'R3' },
       ],
-    }), 'json');
+    }));
     const r = await proxyRegistry.reload();
     expect(r.registered).toEqual(['proxy_hot_new', 'proxy_hot_write']);
 
@@ -286,7 +286,7 @@ describe('AI Bridge B 路径：ProxyTool × 模拟 Java 系统', () => {
       baseUrl: base,
       audience: 'legacy-erp',
       tools: [{ name: 'proxy_side_create', description: '建合同', method: 'POST', path: '/contracts', parameters: [{ name: 'title', type: 'string', description: '标题', required: true }], riskLevel: 'R3', revokePath: 'POST /contracts/{id}/cancel' }],
-    }), 'json');
+    }));
     await waitUntilRegistered(appRegistry, 'proxy_side_create');
 
     // 经 ToolExecutionService.executeWrite（AI 确认后执行路径）→ 工具注册表执行（ProxyTool → mock 目标）+ 副作用登记
@@ -327,7 +327,7 @@ describe('AI Bridge B 路径：ProxyTool × 模拟 Java 系统', () => {
       baseUrl: base,
       audience: 'legacy-erp',
       tools: [{ name: 'proxy_gov_create', description: '建合同', method: 'POST', path: '/contracts', parameters: [{ name: 'title', type: 'string', description: '标题', required: true }], riskLevel: 'R3' }],
-    }), 'json');
+    }));
     await waitUntilRegistered(appRegistry, 'proxy_gov_create');
     await toolExecution.executeWrite('proxy_gov_create', { title: '治理视图合同' }, userAId, 'conv-gov');
     const effectsService = (toolExecution as any).toolEffectsService;

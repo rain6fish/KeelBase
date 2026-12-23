@@ -7,13 +7,14 @@ import { OAuthService } from './oauth.service';
 import { OAuthProvidersConfigService } from './oauth-providers.config';
 import { CaslAbilityFactory } from '../common/casl/casl-ability.factory';
 import { DelegationTokenService } from './delegation-token.service';
+import type { AuthorizationExplainerService } from '../ai/authorization-explainer.service';
 
 describe('AuthController', () => {
   let controller: AuthController;
   let authService: Record<string, jest.Mock>;
   let oauthService: { getOidcAuthorizationUrl: jest.Mock };
   let providersConfig: { getConfig: jest.Mock };
-  let caslFactory: { explain: jest.Mock };
+  let caslFactory: { explain: jest.Mock; describeForUser: jest.Mock; explainForTarget: jest.Mock };
   let delegationTokenService: { sign: jest.Mock };
   let aiService: { getAuthorizationChain: jest.Mock };
   let usersRepo: { findOne: jest.Mock };
@@ -46,7 +47,7 @@ describe('AuthController', () => {
       providersConfig as unknown as OAuthProvidersConfigService,
       caslFactory as unknown as CaslAbilityFactory,
       delegationTokenService as unknown as DelegationTokenService,
-      aiService as unknown as import('../ai/ai.service').AiService,
+      aiService as unknown as AuthorizationExplainerService,
       usersRepo as unknown as import('typeorm').Repository<any>,
     );
   });

@@ -24,7 +24,7 @@ function mockRepo() {
 
 describe('AdminService · 平台数据统计（PL-15）', () => {
   let service: AdminService;
-  let dataSource: { query: jest.Mock };
+  let dataSource: { query: jest.Mock; options?: { type: string } };
 
   beforeEach(async () => {
     dataSource = { query: jest.fn(), options: { type: 'better-sqlite3' } };

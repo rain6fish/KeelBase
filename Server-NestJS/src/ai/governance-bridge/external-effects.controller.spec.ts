@@ -31,7 +31,7 @@ describe('ExternalEffectsController（服务身份查 AI 副作用状态）', ()
     mockEffects.describeTarget.mockResolvedValue({
       targetExists: true, targetSoftDeleted: false, targetTitle: '跟进任务 A',
     });
-    const res = await controller.status('crm_task', '42');
+    const res = (await controller.status('crm_task', '42')) as { effect: { resultType: string }; target: { targetExists: boolean }; revoked: boolean; revokeHint?: string };
     expect(res['effect'].resultType).toBe('crm_task');
     expect(res['target'].targetExists).toBe(true);
     expect(res['revoked']).toBe(false);
@@ -52,7 +52,7 @@ describe('ExternalEffectsController（服务身份查 AI 副作用状态）', ()
     mockEffects.describeTarget.mockResolvedValue({
       targetExists: false, targetSoftDeleted: true, targetTitle: null,
     });
-    const res = await controller.status('crm_task', '42');
+    const res = (await controller.status('crm_task', '42')) as { revoked: boolean };
     expect(res['revoked']).toBe(true);
   });
 
@@ -61,7 +61,7 @@ describe('ExternalEffectsController（服务身份查 AI 副作用状态）', ()
     mockEffects.describeTarget.mockResolvedValue({
       targetExists: false, targetSoftDeleted: false, targetTitle: null,
     });
-    const res = await controller.status('proxy_call', '7');
+    const res = (await controller.status('proxy_call', '7')) as { effect: { resultType: string }; revokeHint?: string };
     expect(res['effect'].resultType).toBe('proxy_call');
     expect(res['revokeHint']).toMatch(/Java/);
   });

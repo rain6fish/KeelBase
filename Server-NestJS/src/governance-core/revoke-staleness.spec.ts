@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { revokeAge, revokeWindow, DEFAULT_REVOKE_STALE_MINUTES } from './revoke-staleness';
+import type { RevokeStatus } from './revoke-status';
 
 /**
  * REV-2 判据的边界情况。三处「不知道就说不知道」是重点：
@@ -11,7 +12,7 @@ describe('revokeAge（REV-2 compensating 的年龄与陈旧度）', () => {
   const minutesAgo = (n: number) => new Date(now.getTime() - n * 60_000);
 
   it('非 compensating：不给年龄、不判陈旧（revoked 之后没有「挂了多久」可言）', () => {
-    for (const status of ['revoked', 'revoke_failed', null, undefined]) {
+    for (const status of ['revoked', 'revoke_failed', null, undefined] as (RevokeStatus | null | undefined)[]) {
       expect(revokeAge(status, minutesAgo(999), now)).toEqual({
         pending: false,
         ageMinutes: null,
@@ -77,7 +78,7 @@ describe('revokeWindow（REV-2 细化：compensating 的两个窗口）', () => 
   const ack = new Date('2026-09-24T11:00:00Z');
 
   it('非 compensating → 没有窗口可言（还没请求，或已了结）', () => {
-    for (const status of ['revoked', 'revoke_failed', null, undefined]) {
+    for (const status of ['revoked', 'revoke_failed', null, undefined] as (RevokeStatus | null | undefined)[]) {
       expect(revokeWindow(status, ack)).toBeNull();
     }
   });

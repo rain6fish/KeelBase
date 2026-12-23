@@ -390,7 +390,7 @@ describe('Scenario replay · the reference implementation executes its corpus', 
       'replay-setup',
     );
     expect(write.success).toBe(true);
-    const list = await effects.list({ userId: actors.alice.id });
+    const list = await effects.list({ userId: Number(actors.alice.id) });
     const effect = (list.items as AnyJson[]).find((e) => e.toolName === 'create_followup_task' && e.targetTitle === title);
     if (!effect) {
       throw new Error('the executed write must have recorded a side effect');

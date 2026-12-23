@@ -155,7 +155,7 @@ describe('App (e2e)', () => {
 
       const ds = app.get(DataSource);
       const repo = ds.getRepository('users');
-      const saved = await repo.findOne({ where: { username: 'enc_phone_user' } });
+      const saved = (await repo.findOne({ where: { username: 'enc_phone_user' } }))!;
       // 明文手机号不应出现在 DB
       expect(saved.phone).toBeDefined();
       expect(saved.phone).not.toContain('13800138000');

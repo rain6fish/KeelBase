@@ -10,7 +10,7 @@ const HMAC_KEY = 'c6c1385a82395cafcfc856f775e1fb54efd985aa628869e2652d86f500b84b
 function makeService(overrides: Record<string, any> = {}): EncryptionService {
   const mockConfig = {
     get: jest.fn((key: string, def?: any) => {
-      const map = {
+      const map: Record<string, any> = {
         ENCRYPTION_KEY: KEY,
         ENCRYPTION_HMAC_KEY: HMAC_KEY,
         ...overrides,
