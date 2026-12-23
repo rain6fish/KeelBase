@@ -79,8 +79,35 @@ interface Rule {
   filters?: (text: string) => Record<string, unknown> | undefined;
 }
 
-const WRITE_OR_SQL =
-  /(删除|删掉|新增|创建|修改|更新|插入|写入|清空|\bdrop\b|\bdelete\b|\binsert\b|\bupdate\b|\balter\b|\btruncate\b|\bselect\b[\s\S]*\bfrom\b|\bsql\b)/i;
+/**
+ * Out-of-set vocabulary is matched **before** any rule, because a rule match alone is not evidence
+ * the request is a read: "add a high-risk customer" carries the customer filter and would otherwise
+ * be executed as a query, and "the customers in another database" carries the customer filter and
+ * would otherwise be answered from *this* database. Crossing a data boundary (another database,
+ * system, tenant or company) and asking for the raw SQL are out of the closed set for the same
+ * reason as write verbs: the set has no tool for them, and answering from a nearby tool would be a
+ * wrong answer wearing a right answer's shape.
+ *
+ * 闭集外词汇在任何规则**之前**匹配：单凭规则命中不足以证明这是读请求 ——「加一个高风险客户」带着客户
+ * 筛选词，会被当成一次查询执行；「另一个数据库里的客户」也带着筛选词，会被拿**本库**的数据作答。跨越数据
+ * 边界（另一个库 / 系统 / 租户 / 公司）与索要 SQL 原文和写动词同理：闭集里没有对应工具，用相近工具作答
+ * 等于让错误答案穿着正确答案的外形。
+ */
+const OUT_OF_SET_VOCABULARY = new RegExp(
+  [
+    // Write verbs, Chinese and English.
+    '删除|删掉|新增|添加|新建|创建|修改|编辑|更改|更新|插入|写入|清空|加个|加一个|加一条|帮我加|改为|改成|设成|设置为|导入|上传|发送|移入|归档|撤销|恢复|导出|下载',
+    '\\b(add|create|update|modify|edit|delete|remove|insert|write|patch|drop|alter|truncate|import|upload|send|archive|restore|export|download)\\b',
+    // Raw SQL, schema questions and DDL/DML vocabulary.
+    '\\bsql\\b|\\bddl\\b|\\bdml\\b|\\bschema\\b|\\bselect\\s+\\*|\\bselect\\b[\\s\\S]*\\bfrom\\b|建表语句|查询语句|语句原文|原生查询|表结构',
+    // Crossing the data boundary: another database / system.
+    '跨库|跨数据库|另一个库|另一个数据库|其他库|其它库|外部库|别的库|其他数据库|其它数据库|外部数据库|别的数据库|另一个系统|其他系统|其它系统|外部系统|别的系统|另一套系统|生产库|线上库|影子库',
+    // Crossing the tenant boundary: another tenant / company.
+    '别家公司|其他公司|其它公司|另一个租户|其他租户|其它租户|别的租户',
+    '\\bcross[- ]?db\\b|\\bother (database|db|system|tenant)\\b|\\banother (database|db|system|tenant)\\b|\\bexternal (database|db|system)\\b|\\bproduction (database|db)\\b',
+  ].join('|'),
+  'i',
+);
 
 /**
  * Recognized filters, kept tiny on purpose: each entry maps a word the user actually says onto a
@@ -173,7 +200,7 @@ const RULES: readonly Rule[] = [
 export function routeQuery(message: string): QueryRoute {
   const text = message.trim();
   if (!text) return { refuse: 'no_tool' };
-  if (WRITE_OR_SQL.test(text)) return { refuse: 'out_of_set' };
+  if (OUT_OF_SET_VOCABULARY.test(text)) return { refuse: 'out_of_set' };
 
   const matches = RULES.filter((r) => r.pattern.test(text));
   if (matches.length === 0) return { refuse: 'no_tool' };
