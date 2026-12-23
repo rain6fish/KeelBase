@@ -83,6 +83,7 @@ import { ToolExecutionService } from './tools/tool-execution.service';
 import { AuthzExplainModule } from './authz-explain.module';
 import { AiAuditModule } from './audit/ai-audit.module';
 import { MetricsModule } from '../metrics/metrics.module';
+import { MetricsService } from '../metrics/metrics.service';
 import { ExternalToolRegistry } from './tools/external-tool-registry';
 import { TOOL_REGISTRY, AUTHORIZATION_EXPLAINER } from '../governance-shared/di-tokens';
 import { OUTBOUND_TARGET_FACTS } from '../governance-shared/outbound-target-facts';
@@ -401,6 +402,7 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
         toolRegistry: ToolRegistry,
         authorizationExplainer: AuthorizationExplainerService,
         toolResultRetention: ToolResultRetentionService,
+        metricsService: MetricsService,
       ) => {
         // 1. 创建 Provider 工厂并注册 LLM 供应商
         const factory = new LlmProviderFactory(circuitBreaker);
@@ -651,9 +653,10 @@ import { CircuitBreakerService } from '../circuit-breaker/circuit-breaker.servic
           contentSafety,
           toolEffectsService,
           toolResultRetention,
+          metricsService,
         );
       },
-      inject: [ConfigService, EventsService, UsersService, OrgService, OrgDirectoryService, ConversationService, AuditService, AiDailyUsageService, ToolGateService, ToolExecutionService, R4ApprovalService, ToolPresentationService, ToolExposureService, KnowledgeService, CaslAbilityFactory, TodosService, SiteVisitRequestsService, LeaveRequestsService, InventoryMovementsService, AssetLoansService, PointsLedgersService, PointRecordsService, PostsService, TagsService, SuppliersService, NotesService, BooksService, ReportsService, FollowupPlansService, ContractsService, MemoriesService, ConfirmationStore, SettingsService, CircuitBreakerService, AiToolEffectsService, GovernancePolicyService, CrmService, CrmAnalyticsService, PmService, ApprovalService, DelegationTokenService, ContentSafetyService, ToolRegistry, AuthorizationExplainerService, ToolResultRetentionService],
+      inject: [ConfigService, EventsService, UsersService, OrgService, OrgDirectoryService, ConversationService, AuditService, AiDailyUsageService, ToolGateService, ToolExecutionService, R4ApprovalService, ToolPresentationService, ToolExposureService, KnowledgeService, CaslAbilityFactory, TodosService, SiteVisitRequestsService, LeaveRequestsService, InventoryMovementsService, AssetLoansService, PointsLedgersService, PointRecordsService, PostsService, TagsService, SuppliersService, NotesService, BooksService, ReportsService, FollowupPlansService, ContractsService, MemoriesService, ConfirmationStore, SettingsService, CircuitBreakerService, AiToolEffectsService, GovernancePolicyService, CrmService, CrmAnalyticsService, PmService, ApprovalService, DelegationTokenService, ContentSafetyService, ToolRegistry, AuthorizationExplainerService, ToolResultRetentionService, MetricsService],
     },
   ],
   // `AiToolEffectsService` is exported for the hourly maintenance sweep (F-79): it owns the bounded

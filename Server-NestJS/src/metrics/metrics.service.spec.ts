@@ -33,4 +33,12 @@ describe('MetricsService', () => {
     expect(text).toContain('http_request_duration_seconds');
     expect(text).toContain('http_requests_in_flight');
   });
+
+  it('A3 §6 缺口读数：query_mode_refusals_total 按 reason + topic 暴露', async () => {
+    service.queryModeRefusalsTotal.inc({ reason: 'out_of_set', topic: 'cross-db' });
+
+    const text = await service.getMetrics();
+    expect(text).toContain('query_mode_refusals_total');
+    expect(text).toMatch(/query_mode_refusals_total\{[^}]*reason="out_of_set"[^}]*topic="cross-db"/);
+  });
 });
