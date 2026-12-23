@@ -71,10 +71,10 @@ export class ApprovalController {
   @ApiOperation({ summary: '申请详情' })
   getRequest(
     @Param('id', ParseIntPipe) id: number,
-    @CurrentUser() _user: JwtPayload,
+    @CurrentUser() user: JwtPayload,
     @CurrentAbility() ability: AppAbility,
   ) {
-    return this.approvalService.getRequest(id, ability);
+    return this.approvalService.getRequest(id, ability, user.sub);
   }
 
   @Delete('requests/:id')

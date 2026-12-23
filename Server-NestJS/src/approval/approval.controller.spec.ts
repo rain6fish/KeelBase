@@ -44,7 +44,7 @@ describe('ApprovalController（AI Approval 旗舰）', () => {
 
     expect(approvalService.createRequest).toHaveBeenCalledWith(dto, 1);
     expect(approvalService.listRequests).toHaveBeenCalledWith(1, { status: 'pending', page: 1, limit: 20 });
-    expect(approvalService.getRequest).toHaveBeenCalledWith(1, ability);
+    expect(approvalService.getRequest).toHaveBeenCalledWith(1, ability, 1);
     expect(approvalService.removeRequest).toHaveBeenCalledWith(1, ability);
     expect(approvalService.reviewRequest).toHaveBeenCalledWith(1, 1);
     expect(approvalService.decideRequest).toHaveBeenCalledWith(1, 'approved', 1);

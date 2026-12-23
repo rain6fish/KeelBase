@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Injectable, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { subject } from '@casl/ability';
@@ -10,6 +10,9 @@ import { User } from '../common/entities/user.entity';
 import { CreateRequestDto, CreatePolicyDto } from './dto/approval.dto';
 import type { AppAbility } from '../common/casl/casl-ability.factory';
 import { OrgService } from '../org/org.service';
+import { DataScopeService } from '../authz/data-scope.service';
+import { resolveScopeDescriptor } from '../common/scope/scope-resolution';
+import { buildScopeWhere, rowInScope } from '../common/scope/scope-where';
 import { paginated } from '../common/dto/paginated';
 
 /**
@@ -33,7 +36,19 @@ export class ApprovalService {
     @InjectRepository(User)
     private readonly users: Repository<User>,
     private readonly org: OrgService,
+    @Optional() private readonly dataScope?: DataScopeService,
   ) {}
+
+  /**
+   * The caller's data scope for approval requests: role configuration when present, owner-only
+   * default otherwise. Reads follow it; the decision path does not (see `decideRequest`).
+   *
+   * 调用方在审批请求上的数据范围：有角色配置用它，否则仅本人。读跟随它；裁决路径不跟随
+   * （见 `decideRequest`）。
+   */
+  private async _scopeFor(userId: number) {
+    return resolveScopeDescriptor(userId, 'ApprovalRequest', this.org, this.dataScope);
+  }
 
   // ── Request ───────────────────────────────────────────────
 
@@ -57,10 +72,13 @@ export class ApprovalService {
   ): Promise<{ items: ApprovalRequest[]; total: number }> {
     const page = Math.max(1, filter.page ?? 1);
     const limit = Math.min(100, Math.max(1, filter.limit ?? 20));
-    const where: Record<string, unknown> = { requesterId: userId };
-    if (filter.status) where.status = filter.status;
+    // Scope arms are the base of the filter, not a substitute for it.
+    // 范围分支是过滤条件的基座，不是它的替代。
+    const arms = buildScopeWhere<Record<string, unknown>>(await this._scopeFor(userId), 'ApprovalRequest') ?? [{}];
+    let where: Array<Record<string, unknown>> = arms.map((arm) => ({ ...arm }));
+    if (filter.status) where = where.map((arm) => ({ ...arm, status: filter.status }));
     const [items, total] = await this.requests.findAndCount({
-      where,
+      where: where as never,
       order: { createdAt: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
@@ -68,13 +86,39 @@ export class ApprovalService {
     return paginated(items, total, page, limit);
   }
 
-  async getRequest(id: number, ability: AppAbility): Promise<ApprovalRequest> {
+  /**
+   * Read: the caller's own request (CASL) or one inside their data scope — same predicate as
+   * `listRequests`. Deciding it is a separate question (see `decideRequest`).
+   *
+   * 读：调用方本人的请求（CASL），或落在其数据范围内的请求 —— 与 `listRequests` 同一判据。
+   * 能不能裁决是另一回事（见 `decideRequest`）。
+   */
+  async getRequest(id: number, ability: AppAbility, userId: number): Promise<ApprovalRequest> {
     const entity = await this.requests.findOne({ where: { id } });
     if (!entity) throw new NotFoundException('审批请求不存在');
-    if (ability.cannot('read', subject('ApprovalRequest', entity))) {
+    if (ability.can('read', subject('ApprovalRequest', entity))) {
+      return this._withNames(entity);
+    }
+    const descriptor = await this._scopeFor(userId);
+    if (rowInScope(entity as unknown as Record<string, unknown>, descriptor, 'ApprovalRequest')) {
+      return this._withNames(entity);
+    }
+    throw new ForbiddenException('无权访问此审批请求');
+  }
+
+  /** Write: owner or admin only — scope must not grant a delete. */
+  /* 写：仅归属人或管理员 —— 数据范围不得授予删除权限。 */
+  private async _getRequestForWrite(id: number, ability: AppAbility): Promise<ApprovalRequest> {
+    const entity = await this.requests.findOne({ where: { id } });
+    if (!entity) throw new NotFoundException('审批请求不存在');
+    if (ability.cannot('manage', subject('ApprovalRequest', entity))) {
       throw new ForbiddenException('无权访问此审批请求');
     }
-    // A-7 审批链可视化：联用户表带发起人/审批人用户名（「谁」要具体）
+    return entity;
+  }
+
+  /** A-7 审批链可视化：联用户表带发起人/审批人用户名（「谁」要具体） */
+  private async _withNames(entity: ApprovalRequest): Promise<ApprovalRequest> {
     const [requester, reviewer] = await Promise.all([
       entity.requesterId ? this.users.findOne({ where: { id: entity.requesterId } }) : null,
       entity.reviewerId ? this.users.findOne({ where: { id: entity.reviewerId } }) : null,
@@ -87,13 +131,18 @@ export class ApprovalService {
   }
 
   async removeRequest(id: number, ability: AppAbility): Promise<void> {
-    const entity = await this.getRequest(id, ability);
+    const entity = await this._getRequestForWrite(id, ability);
     await this.requests.softDelete(entity.id);
   }
 
   /**
    * AI 预审（review_approval_request 工具核心）：
    * 匹配 type 的启用政策，amount <= maxAmount → 低风险自动通过；否则转人工复核。
+   *
+   * Owner-only by 0-C: this module is a single-person limit check, so a widened *read* scope must
+   * never let one caller pre-review another's request.
+   *
+   * 按 0-C 口径仅限归属人：本模块是单人额度校验，读面放宽不得让调用方预审别人的请求。
    */
   async reviewRequest(id: number, userId: number): Promise<ApprovalRequest> {
     const req = await this.requests.findOne({ where: { id, requesterId: userId } });
@@ -125,7 +174,14 @@ export class ApprovalService {
     return this.requests.save(req);
   }
 
-  /** 人工复核决定（仅 needs_review 请求） */
+  /**
+   * 人工复核决定（仅 needs_review 请求）。
+   *
+   * Also owner-only (0-C): the same person who submitted confirms; a request visible through the
+   * data scope is readable but not decidable by someone else.
+   *
+   * 同样仅限归属人（0-C）：提交人本人确认；经数据范围可见的请求可由他人读取，但不能由他人裁决。
+   */
   async decideRequest(id: number, decision: ApprovalDecision, userId: number): Promise<ApprovalRequest> {
     const req = await this.requests.findOne({ where: { id, requesterId: userId } });
     if (!req) throw new NotFoundException('审批请求不存在或无权访问');

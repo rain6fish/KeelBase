@@ -53,9 +53,9 @@ describe('ApprovalService', () => {
   });
 
   it('getRequest 本人可读、非本人 Forbidden、不存在 NotFound', async () => {
-    await expect(service.getRequest(1, ownerAbility(1))).resolves.toMatchObject({ id: 1 });
-    await expect(service.getRequest(1, ownerAbility(9))).rejects.toThrow(ForbiddenException);
-    await expect(service.getRequest(999, ownerAbility(1))).rejects.toThrow(NotFoundException);
+    await expect(service.getRequest(1, ownerAbility(1), 1)).resolves.toMatchObject({ id: 1 });
+    await expect(service.getRequest(1, ownerAbility(9), 9)).rejects.toThrow(ForbiddenException);
+    await expect(service.getRequest(999, ownerAbility(1), 1)).rejects.toThrow(NotFoundException);
   });
 
   describe('AI 预审（reviewRequest）', () => {
@@ -115,7 +115,7 @@ describe('ApprovalService', () => {
     expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
     expect(requests.findAndCount).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { requesterId: 1, status: 'pending' }, skip: 100, take: 100 }),
+      expect.objectContaining({ where: [{ requesterId: 1, status: 'pending' }], skip: 100, take: 100 }),
     );
   });
 
@@ -123,7 +123,7 @@ describe('ApprovalService', () => {
     requests.findAndCount.mockResolvedValue([[request(1)], 1]);
     await service.listRequests(1);
     expect(requests.findAndCount).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { requesterId: 1 }, skip: 0, take: 20 }),
+      expect.objectContaining({ where: [{ requesterId: 1 }], skip: 0, take: 20 }),
     );
   });
 
