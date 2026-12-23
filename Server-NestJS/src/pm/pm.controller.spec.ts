@@ -38,7 +38,7 @@ describe('PmController（AI Project Management 旗舰）', () => {
 
     expect(pmService.createProject).toHaveBeenCalledWith(dto, 1);
     expect(pmService.listProjects).toHaveBeenCalledWith(1, { page: 1, limit: 20, status: 'active', keyword: 'AI' });
-    expect(pmService.getProjectDetail).toHaveBeenCalledWith(1, ability);
+    expect(pmService.getProjectDetail).toHaveBeenCalledWith(1, ability, 1);
     expect(pmService.updateProject).toHaveBeenCalledWith(1, dto, ability);
     expect(pmService.removeProject).toHaveBeenCalledWith(1, ability);
   });

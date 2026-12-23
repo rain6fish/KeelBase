@@ -88,20 +88,22 @@ describe('CrmService', () => {
   describe('listCustomers', () => {
     it('按 userId 过滤返回本人客户', async () => {
       const { items } = await service.listCustomers(1);
-      expect(customers.createQueryBuilder).toHaveBeenCalled();
+      expect(customers.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({ where: [{ userId: 1 }] }),
+      );
       expect(items.length).toBe(2);
     });
   });
 
   describe('getCustomer', () => {
     it('本人可读', async () => {
-      await expect(service.getCustomer(1, ownerAbility(1))).resolves.toMatchObject({ id: 1 });
+      await expect(service.getCustomer(1, ownerAbility(1), 1)).resolves.toMatchObject({ id: 1 });
     });
     it('非本人 → Forbidden', async () => {
-      await expect(service.getCustomer(1, ownerAbility(9))).rejects.toThrow(ForbiddenException);
+      await expect(service.getCustomer(1, ownerAbility(9), 9)).rejects.toThrow(ForbiddenException);
     });
     it('不存在 → NotFound', async () => {
-      await expect(service.getCustomer(999, ownerAbility(1))).rejects.toThrow(NotFoundException);
+      await expect(service.getCustomer(999, ownerAbility(1), 1)).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -147,22 +149,21 @@ describe('CrmService', () => {
   });
 
   it('listCustomers 状态/风险/关键词过滤 + 分页钳制', async () => {
-    const qb: any = {
-      andWhere: jest.fn(() => qb),
-      orderBy: jest.fn(() => qb),
-      skip: jest.fn(() => qb),
-      take: jest.fn(() => qb),
-      getManyAndCount: jest.fn().mockResolvedValue([[customer(1)], 1]),
-    };
-    const whereSpy = jest.fn(() => qb);
-    customers.createQueryBuilder.mockReturnValue({ ...qb, where: whereSpy });
+    customers.findAndCount.mockResolvedValue([[customer(1)], 1]);
 
     const result = await service.listCustomers(1, { status: 'active', riskLevel: 'high', keyword: 'Acme', page: 2, limit: 500 });
     expect(result.items).toHaveLength(1);
-    expect(qb.take).toHaveBeenCalledWith(100); // limit 钳到 100
-    expect(qb.andWhere).toHaveBeenCalledWith('c.status = :status', { status: 'active' });
-    expect(qb.andWhere).toHaveBeenCalledWith('c.riskLevel = :riskLevel', { riskLevel: 'high' });
-    expect(qb.andWhere).toHaveBeenCalledWith('(c.name LIKE :kw OR c.company LIKE :kw OR c.email LIKE :kw)', { kw: '%Acme%' });
+    const call = customers.findAndCount.mock.calls[0][0] as any;
+    expect(call.take).toBe(100); // limit 钳到 100
+    expect(call.skip).toBe(100); // page 2 × limit 100
+    // 关键词把每条范围分支展开成 name/company/email 三条，且三者都带上面两个过滤条件
+    expect(call.where).toHaveLength(3);
+    for (const arm of call.where) {
+      expect(arm).toMatchObject({ userId: 1, status: 'active', riskLevel: 'high' });
+    }
+    expect(call.where.flatMap((arm: any) => Object.keys(arm))).toEqual(
+      expect.arrayContaining(['name', 'company', 'email']),
+    );
   });
 
   it('updateCustomer 合并字段并保存', async () => {
@@ -174,20 +175,20 @@ describe('CrmService', () => {
     expect(customers.save).toHaveBeenCalled();
   });
 
-  it('getCustomerDetail 聚合子资源（按 userId 隔离）', async () => {
+  it('getCustomerDetail 聚合子资源（按 customerId 跟随父对象）', async () => {
     customers.findOne.mockResolvedValue(customer(1));
     orders.find.mockResolvedValue([{ id: 1, amount: 100 }]);
     activities.find.mockResolvedValue([{ id: 1, note: 'x' }]);
     tasks.find.mockResolvedValue([{ id: 1, title: 'T' }]);
     risks.find.mockResolvedValue([{ id: 1, level: 'high' }]);
-    const detail = await service.getCustomerDetail(1, ownerAbility(1));
+    const detail = await service.getCustomerDetail(1, ownerAbility(1), 1);
     expect(detail.customer.id).toBe(1);
     expect(detail.orders).toHaveLength(1);
     expect(detail.activities).toHaveLength(1);
     expect(detail.tasks).toHaveLength(1);
     expect(detail.risks).toHaveLength(1);
-    // 子资源按 customerId + userId 过滤
-    expect(orders.find).toHaveBeenCalledWith(expect.objectContaining({ where: { customerId: 1, userId: 1 } }));
+    // 子资源按 customerId 跟随父对象
+    expect(orders.find).toHaveBeenCalledWith(expect.objectContaining({ where: { customerId: 1 } }));
   });
 
   it('订单/跟进列表与创建委托 service', async () => {
@@ -208,8 +209,10 @@ describe('CrmService', () => {
     tasks.findAndCount.mockResolvedValue([[{ id: 1 }], 1]);
     const withCustomer = await service.listTasks(1, 1);
     expect(withCustomer.items).toHaveLength(1);
-    expect(tasks.findAndCount).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 1, customerId: 1 } }));
+    // 带客户：跟随父对象，不再按调用方 userId 过滤
+    expect(tasks.findAndCount).toHaveBeenCalledWith(expect.objectContaining({ where: { customerId: 1 } }));
     await service.listTasks(1);
+    // 不带客户：「我的任务」，仍是个人视图
     expect(tasks.findAndCount).toHaveBeenLastCalledWith(expect.objectContaining({ where: { userId: 1 } }));
   });
 
@@ -241,7 +244,7 @@ describe('CrmService', () => {
 
     it('getCustomerDetail 聚合含机会', async () => {
       opportunities.find.mockResolvedValue([{ id: 5, name: '在谈机会', amount: 50000 }]);
-      const detail = await service.getCustomerDetail(1, { cannot: () => false } as any);
+      const detail = await service.getCustomerDetail(1, { can: () => true } as any, 1);
       expect(detail.opportunities).toHaveLength(1);
     });
   });
@@ -274,7 +277,7 @@ describe('CrmService', () => {
       const r = await service.listOpportunities(1, 1);
       expect(r).toHaveLength(1);
       expect(opportunities.find).toHaveBeenCalledWith({
-        where: { customerId: 1, userId: 1 },
+        where: { customerId: 1 },
         order: { expectedCloseDate: 'ASC' },
       });
     });
@@ -309,7 +312,7 @@ describe('CrmService', () => {
       const r = await service.listContacts(1, 1);
       expect(r).toHaveLength(1);
       expect(contacts.find).toHaveBeenCalledWith({
-        where: { customerId: 1, userId: 1 },
+        where: { customerId: 1 },
         order: { isPrimary: 'DESC' },
       });
     });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { AbilityBuilder, createMongoAbility, MongoAbility } from '@casl/ability';
 import { PmService } from './pm.service';
 import { PmProject } from './pm-project.entity';
@@ -71,9 +71,9 @@ describe('PmService', () => {
   });
 
   it('getProject 本人可读、非本人 Forbidden、不存在 NotFound', async () => {
-    await expect(service.getProject(1, ownerAbility(1))).resolves.toMatchObject({ id: 1 });
-    await expect(service.getProject(1, ownerAbility(9))).rejects.toThrow(ForbiddenException);
-    await expect(service.getProject(999, ownerAbility(1))).rejects.toThrow(NotFoundException);
+    await expect(service.getProject(1, ownerAbility(1), 1)).resolves.toMatchObject({ id: 1 });
+    await expect(service.getProject(1, ownerAbility(9), 9)).rejects.toThrow(ForbiddenException);
+    await expect(service.getProject(999, ownerAbility(1), 1)).rejects.toThrow(NotFoundException);
   });
 
   it('removeProject 软删本人项目', async () => {
@@ -114,38 +114,30 @@ describe('PmService', () => {
   });
 
   it('listProjects 分页钳制 + 状态/关键词过滤', async () => {
-    const qb: any = {
-      andWhere: jest.fn(() => qb),
-      orderBy: jest.fn(() => qb),
-      skip: jest.fn(() => qb),
-      take: jest.fn(() => qb),
-      getManyAndCount: jest.fn().mockResolvedValue([[project(1)], 1]),
-    };
-    const whereSpy = jest.fn(() => qb);
-    projects.createQueryBuilder.mockReturnValue({ ...qb, where: whereSpy });
+    projects.findAndCount.mockResolvedValue([[project(1)], 1]);
 
     const result = await service.listProjects(1, { status: 'active', keyword: '项目', page: 2, limit: 500 });
     expect(result.items).toHaveLength(1);
     expect(result.total).toBe(1);
+    const call = projects.findAndCount.mock.calls[0][0] as any;
     // limit 被钳到 100，page 保持 2 → skip 100
-    expect(qb.skip).toHaveBeenCalledWith(100);
-    expect(qb.take).toHaveBeenCalledWith(100);
-    expect(whereSpy).toHaveBeenCalledWith('p.userId = :userId', { userId: 1 });
-    expect(qb.andWhere).toHaveBeenCalledWith('p.status = :status', { status: 'active' });
-    expect(qb.andWhere).toHaveBeenCalledWith('(p.name LIKE :kw OR p.description LIKE :kw)', { kw: '%项目%' });
+    expect(call.skip).toBe(100);
+    expect(call.take).toBe(100);
+    // 关键词把每条范围分支展开成 name/description 两条，两条都带状态条件
+    expect(call.where).toHaveLength(2);
+    for (const arm of call.where) {
+      expect(arm).toMatchObject({ userId: 1, status: 'active' });
+    }
+    expect(call.where.flatMap((arm: any) => Object.keys(arm))).toEqual(
+      expect.arrayContaining(['name', 'description']),
+    );
   });
 
-  it('listProjects 无过滤时不追加 andWhere', async () => {
-    const qb: any = {
-      andWhere: jest.fn(() => qb),
-      orderBy: jest.fn(() => qb),
-      skip: jest.fn(() => qb),
-      take: jest.fn(() => qb),
-      getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
-    };
-    projects.createQueryBuilder.mockReturnValue({ ...qb, where: jest.fn(() => qb) });
+  it('listProjects 无过滤时 where 恰为范围分支', async () => {
     await service.listProjects(1);
-    expect(qb.andWhere).not.toHaveBeenCalled();
+    expect(projects.findAndCount).toHaveBeenCalledWith(
+      expect.objectContaining({ where: [{ userId: 1 }] }),
+    );
   });
 
   it('updateProject 合并字段并保存', async () => {
@@ -163,7 +155,7 @@ describe('PmService', () => {
     tasks.find.mockResolvedValue([{ id: 1, title: 'T1' }]);
     risks.find.mockResolvedValue([{ id: 1, level: 'high' }]);
     members.count.mockResolvedValue(2);
-    const detail = await service.getProjectDetail(1, ownerAbility(1));
+    const detail = await service.getProjectDetail(1, ownerAbility(1), 1);
     expect(detail.project.id).toBe(1);
     expect(detail.milestones).toHaveLength(1);
     expect(detail.tasks).toHaveLength(1);
@@ -203,9 +195,17 @@ describe('PmService', () => {
     tasks.findAndCount.mockResolvedValue([[{ id: 1, userId: 1 }], 1]);
     const withProject = await service.listTasks(1, 1);
     expect(withProject.items).toHaveLength(1);
-    expect(tasks.findAndCount).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 1, projectId: 1 } }));
+    // 带项目：跟随父项目，不再按任务自身 userId 过滤
+    expect(tasks.findAndCount).toHaveBeenCalledWith(expect.objectContaining({ where: { projectId: 1 } }));
+    projects.find.mockResolvedValue([{ id: 1 }]);
     await service.listTasks(1);
-    expect(tasks.findAndCount).toHaveBeenLastCalledWith(expect.objectContaining({ where: { userId: 1 } }));
+    // 不带项目：先取可见项目，再按项目集合取任务
+    expect(projects.find).toHaveBeenCalledWith(
+      expect.objectContaining({ select: { id: true }, where: [{ userId: 1 }] }),
+    );
+    expect(tasks.findAndCount).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { projectId: In([1]) } }),
+    );
 
     tasks.create.mockImplementation((d: any) => d);
     await service.createTask({ projectId: 1, title: 'T' } as any, 1);

@@ -63,10 +63,10 @@ export class PmController {
   @ApiOperation({ summary: '项目详情（含里程碑/任务/风险/成员数）' })
   getProjectDetail(
     @Param('id', ParseIntPipe) id: number,
-    @CurrentUser() _user: JwtPayload,
+    @CurrentUser() user: JwtPayload,
     @CurrentAbility() ability: AppAbility,
   ) {
-    return this.pmService.getProjectDetail(id, ability);
+    return this.pmService.getProjectDetail(id, ability, user.sub);
   }
 
   @Patch('projects/:id')

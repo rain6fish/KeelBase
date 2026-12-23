@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, IsNull } from 'typeorm';
+import { Repository, IsNull, Like } from 'typeorm';
 import { subject } from '@casl/ability';
 import { CrmCustomer } from './crm-customer.entity';
 import { CrmOrder } from './crm-order.entity';
@@ -21,8 +21,11 @@ import { UpdateOpportunityDto } from './dto/update-opportunity.dto';
 import { CreateContactDto } from './dto/create-contact.dto';
 import { UpdateContactDto } from './dto/update-contact.dto';
 import type { AppAbility } from '../common/casl/casl-ability.factory';
-import { assertCustomerOwner } from './customer-ownership';
+import { assertCustomerOwner, assertCustomerReadable } from './customer-ownership';
 import { OrgService } from '../org/org.service';
+import { DataScopeService } from '../authz/data-scope.service';
+import { resolveScopeDescriptor } from '../common/scope/scope-resolution';
+import { buildScopeWhere, rowInScope } from '../common/scope/scope-where';
 import { paginated } from '../common/dto/paginated';
 
 /** 客户列表筛选 */
@@ -56,7 +59,18 @@ export class CrmService {
     @InjectRepository(CrmContact)
     private readonly contacts: Repository<CrmContact>,
     private readonly org: OrgService,
+    @Optional() private readonly dataScope?: DataScopeService,
   ) {}
+
+  /**
+   * The caller's data scope for CRM customers: role configuration when present, the built-in default
+   * (owner-only) otherwise. Missing configuration only ever tightens.
+   *
+   * 调用方在 CRM 客户上的数据范围：有角色配置用它，否则用内置默认（仅本人）。配置缺失只会收紧。
+   */
+  private async _scopeFor(userId: number) {
+    return resolveScopeDescriptor(userId, 'CrmCustomer', this.org, this.dataScope);
+  }
 
   // ── Customer CRUD ─────────────────────────────────────────
 
@@ -81,29 +95,58 @@ export class CrmService {
   ): Promise<{ items: CrmCustomer[]; total: number }> {
     const page = Math.max(1, filter.page ?? 1);
     const limit = Math.min(100, Math.max(1, filter.limit ?? 20));
-    const qb = this.customers
-      .createQueryBuilder('c')
-      .where('c.userId = :userId', { userId })
-      .orderBy('c.createdAt', 'DESC')
-      .skip((page - 1) * limit)
-      .take(limit);
+    // The scope arms are the base of every filter, never a substitute for them: a keyword hit on any
+    // column still cannot escape the caller's scope. An empty list is the level-`all` shape (no
+    // row-level constraint), and the filters apply there too.
+    // 范围分支是每个过滤条件的**基座**，不是它的替代：任何一列命中都逃不出调用方范围。空列表即
+    // level-`all` 的形状（无行级约束），过滤在那里同样生效。
+    const scopeArms = buildScopeWhere<Record<string, unknown>>(await this._scopeFor(userId), 'CrmCustomer') ?? [{}];
+    let where: Array<Record<string, unknown>> = scopeArms.map((arm) => ({ ...arm }));
 
-    if (filter.status) qb.andWhere('c.status = :status', { status: filter.status });
-    if (filter.riskLevel) qb.andWhere('c.riskLevel = :riskLevel', { riskLevel: filter.riskLevel });
+    if (filter.status) where = where.map((arm) => ({ ...arm, status: filter.status }));
+    if (filter.riskLevel) where = where.map((arm) => ({ ...arm, riskLevel: filter.riskLevel }));
     if (filter.keyword) {
-      qb.andWhere('(c.name LIKE :kw OR c.company LIKE :kw OR c.email LIKE :kw)', {
-        kw: `%${filter.keyword}%`,
-      });
+      const kw = `%${filter.keyword}%`;
+      where = where.flatMap((arm) => [
+        { ...arm, name: Like(kw) },
+        { ...arm, company: Like(kw) },
+        { ...arm, email: Like(kw) },
+      ]);
     }
 
-    const [items, total] = await qb.getManyAndCount();
+    const [items, total] = await this.customers.findAndCount({
+      where: where as never,
+      order: { createdAt: 'DESC' },
+      skip: (page - 1) * limit,
+      take: limit,
+    });
     return paginated(items, total, page, limit);
   }
 
-  async getCustomer(id: number, ability: AppAbility): Promise<CrmCustomer> {
+  /**
+   * Read: the caller's own row (CASL) or a row inside their resolved data scope. Kept in step with
+   * `listCustomers`, so a customer that shows up in the list is never refused on the detail path.
+   *
+   * 读：调用方本人的行（CASL），或落在其数据范围内的行。与 `listCustomers` 保持同一口径，
+   * 故列表里看得见的客户，明细路径上不会被反拒。
+   */
+  async getCustomer(id: number, ability: AppAbility, userId: number): Promise<CrmCustomer> {
     const entity = await this.customers.findOne({ where: { id } });
     if (!entity) throw new NotFoundException('客户不存在');
-    if (ability.cannot('read', subject('CrmCustomer', entity))) {
+    if (ability.can('read', subject('CrmCustomer', entity))) return entity;
+    const descriptor = await this._scopeFor(userId);
+    if (rowInScope(entity as unknown as Record<string, unknown>, descriptor, 'CrmCustomer')) {
+      return entity;
+    }
+    throw new ForbiddenException('无权访问此客户');
+  }
+
+  /** Write: owner or admin only — role-configured scope must not grant a write. */
+  /* 写：仅归属人或管理员 —— 角色配置的数据范围不得授予写权限。 */
+  private async _getCustomerForWrite(id: number, ability: AppAbility): Promise<CrmCustomer> {
+    const entity = await this.customers.findOne({ where: { id } });
+    if (!entity) throw new NotFoundException('客户不存在');
+    if (ability.cannot('manage', subject('CrmCustomer', entity))) {
       throw new ForbiddenException('无权访问此客户');
     }
     return entity;
@@ -114,13 +157,13 @@ export class CrmService {
     dto: UpdateCustomerDto,
     ability: AppAbility,
   ): Promise<CrmCustomer> {
-    const entity = await this.getCustomer(id, ability);
+    const entity = await this._getCustomerForWrite(id, ability);
     Object.assign(entity, dto);
     return this.customers.save(entity);
   }
 
   async removeCustomer(id: number, ability: AppAbility): Promise<void> {
-    const entity = await this.getCustomer(id, ability);
+    const entity = await this._getCustomerForWrite(id, ability);
     await this.customers.softDelete(entity.id);
   }
 
@@ -128,6 +171,7 @@ export class CrmService {
   async getCustomerDetail(
     id: number,
     ability: AppAbility,
+    userId: number,
   ): Promise<{
     customer: CrmCustomer;
     orders: CrmOrder[];
@@ -137,22 +181,26 @@ export class CrmService {
     opportunities: CrmOpportunity[];
     contacts: CrmContact[];
   }> {
-    const customer = await this.getCustomer(id, ability);
-    const userId = customer.userId!;
+    const customer = await this.getCustomer(id, ability, userId);
+    // Children follow the parent's access: once the customer is readable, every row filed under it
+    // is part of that customer. Filtering by the caller's own id here would hide teammates' rows on
+    // a customer they can see — the half-isolation this change removes.
+    // 子行跟随父对象的访问：客户可读，则其名下每一行都属于该客户。这里若再按调用方 id 过滤，
+    // 会让看得见的客户上、同事建的行消失 —— 正是本次要去掉的那半套隔离。
     const [orders, activities, tasks, risks, opportunities, contacts] = await Promise.all([
-      this.orders.find({ where: { customerId: id, userId }, order: { orderDate: 'DESC' } }),
-      this.activities.find({ where: { customerId: id, userId }, order: { happenedAt: 'DESC' } }),
-      this.tasks.find({ where: { customerId: id, userId }, order: { createdAt: 'DESC' } }),
-      this.risks.find({ where: { customerId: id, userId }, order: { detectedAt: 'DESC' } }),
-      this.opportunities.find({ where: { customerId: id, userId }, order: { expectedCloseDate: 'ASC' } }),
-      this.contacts.find({ where: { customerId: id, userId }, order: { isPrimary: 'DESC' } }),
+      this.orders.find({ where: { customerId: id }, order: { orderDate: 'DESC' } }),
+      this.activities.find({ where: { customerId: id }, order: { happenedAt: 'DESC' } }),
+      this.tasks.find({ where: { customerId: id }, order: { createdAt: 'DESC' } }),
+      this.risks.find({ where: { customerId: id }, order: { detectedAt: 'DESC' } }),
+      this.opportunities.find({ where: { customerId: id }, order: { expectedCloseDate: 'ASC' } }),
+      this.contacts.find({ where: { customerId: id }, order: { isPrimary: 'DESC' } }),
     ]);
     return { customer, orders, activities, tasks, risks, opportunities, contacts };
   }
 
   /**
-   * Customer 360 全景数据（AI Summary 工具用）：所有权校验后聚合全部子资源。
-   * 与 getCustomerDetail 不同——不依赖 CASL ability，直接以 userId 校验归属（AI 工具无 ability 对象）。
+   * Customer 360 全景数据（AI Summary 工具用）：数据范围校验后聚合全部子资源。
+   * 与 getCustomerDetail 不同——不依赖 CASL ability，直接以数据范围校验（AI 工具无 ability 对象）。
    */
   async getCustomer360Data(
     customerId: number,
@@ -166,15 +214,18 @@ export class CrmService {
     opportunities: CrmOpportunity[];
     contacts: CrmContact[];
   }> {
-    await assertCustomerOwner(this.customers, customerId, userId);
-    const [orders, activities, tasks, risks, opportunities, contacts, customer] = await Promise.all([
-      this.orders.find({ where: { customerId, userId }, order: { orderDate: 'DESC' } }),
-      this.activities.find({ where: { customerId, userId }, order: { happenedAt: 'DESC' } }),
-      this.tasks.find({ where: { customerId, userId }, order: { createdAt: 'DESC' } }),
-      this.risks.find({ where: { customerId, userId }, order: { detectedAt: 'DESC' } }),
-      this.opportunities.find({ where: { customerId, userId }, order: { expectedCloseDate: 'ASC' } }),
-      this.contacts.find({ where: { customerId, userId }, order: { isPrimary: 'DESC' } }),
-      this.customers.findOne({ where: { id: customerId, userId } }),
+    const customer = await assertCustomerReadable(
+      this.customers,
+      customerId,
+      await this._scopeFor(userId),
+    );
+    const [orders, activities, tasks, risks, opportunities, contacts] = await Promise.all([
+      this.orders.find({ where: { customerId }, order: { orderDate: 'DESC' } }),
+      this.activities.find({ where: { customerId }, order: { happenedAt: 'DESC' } }),
+      this.tasks.find({ where: { customerId }, order: { createdAt: 'DESC' } }),
+      this.risks.find({ where: { customerId }, order: { detectedAt: 'DESC' } }),
+      this.opportunities.find({ where: { customerId }, order: { expectedCloseDate: 'ASC' } }),
+      this.contacts.find({ where: { customerId }, order: { isPrimary: 'DESC' } }),
     ]);
     return { customer, orders, activities, tasks, risks, opportunities, contacts };
   }
@@ -182,8 +233,8 @@ export class CrmService {
   // ── Children（订单 / 跟进 / 任务 / 风险）────────────────────
 
   async listOrders(customerId: number, userId: number): Promise<CrmOrder[]> {
-    await assertCustomerOwner(this.customers, customerId, userId);
-    return this.orders.find({ where: { customerId, userId }, order: { orderDate: 'DESC' } });
+    await assertCustomerReadable(this.customers, customerId, await this._scopeFor(userId));
+    return this.orders.find({ where: { customerId }, order: { orderDate: 'DESC' } });
   }
 
   async createOrder(
@@ -206,8 +257,8 @@ export class CrmService {
   // ── Customer 360：销售机会（P0 §10，Opportunity）──────────────
 
   async listOpportunities(customerId: number, userId: number): Promise<CrmOpportunity[]> {
-    await assertCustomerOwner(this.customers, customerId, userId);
-    return this.opportunities.find({ where: { customerId, userId }, order: { expectedCloseDate: 'ASC' } });
+    await assertCustomerReadable(this.customers, customerId, await this._scopeFor(userId));
+    return this.opportunities.find({ where: { customerId }, order: { expectedCloseDate: 'ASC' } });
   }
 
   async createOpportunity(
@@ -256,8 +307,8 @@ export class CrmService {
   // ── Customer 360：联系人（P0 §10，Contact）───────────────
 
   async listContacts(customerId: number, userId: number): Promise<CrmContact[]> {
-    await assertCustomerOwner(this.customers, customerId, userId);
-    return this.contacts.find({ where: { customerId, userId }, order: { isPrimary: 'DESC' } });
+    await assertCustomerReadable(this.customers, customerId, await this._scopeFor(userId));
+    return this.contacts.find({ where: { customerId }, order: { isPrimary: 'DESC' } });
   }
 
   async createContact(
@@ -290,8 +341,8 @@ export class CrmService {
   }
 
   async listActivities(customerId: number, userId: number): Promise<CrmActivity[]> {
-    await assertCustomerOwner(this.customers, customerId, userId);
-    return this.activities.find({ where: { customerId, userId }, order: { happenedAt: 'DESC' } });
+    await assertCustomerReadable(this.customers, customerId, await this._scopeFor(userId));
+    return this.activities.find({ where: { customerId }, order: { happenedAt: 'DESC' } });
   }
 
   async createActivity(
@@ -315,8 +366,14 @@ export class CrmService {
     userId: number,
     customerId?: number,
   ): Promise<{ items: CrmTask[]; total: number }> {
-    const where: Record<string, unknown> = { userId };
-    if (customerId) where.customerId = customerId;
+    // With a customer in hand the list follows that customer's access (parent-based); without one it
+    // stays "my tasks", which is a personal to-do view rather than a scoped read.
+    // 给了客户时按该客户的访问范围（父对象派生）；没给则是「我的任务」——个人待办视图，不是范围读。
+    let where: Record<string, unknown> = { userId };
+    if (customerId != null) {
+      await assertCustomerReadable(this.customers, customerId, await this._scopeFor(userId));
+      where = { customerId };
+    }
     const [items, total] = await this.tasks.findAndCount({
       where,
       order: { createdAt: 'DESC' },
@@ -350,8 +407,8 @@ export class CrmService {
   }
 
   async listRisks(customerId: number, userId: number): Promise<CrmRisk[]> {
-    await assertCustomerOwner(this.customers, customerId, userId);
-    return this.risks.find({ where: { customerId, userId }, order: { detectedAt: 'DESC' } });
+    await assertCustomerReadable(this.customers, customerId, await this._scopeFor(userId));
+    return this.risks.find({ where: { customerId }, order: { detectedAt: 'DESC' } });
   }
 
   async createRisk(

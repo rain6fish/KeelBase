@@ -12,7 +12,7 @@
  *
  * **行为与拆分前逐字一致**——搬迁不改逻辑（阶段 3 纪律：行为不变，测试作护栏）。
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull } from 'typeorm';
 import { CrmCustomer, RiskLevel } from './crm-customer.entity';
@@ -21,8 +21,11 @@ import { CrmActivity } from './crm-activity.entity';
 import { CrmTask } from './crm-task.entity';
 import { CrmRisk } from './crm-risk.entity';
 import { CrmOpportunity } from './crm-opportunity.entity';
-import { assertCustomerOwner } from './customer-ownership';
+import { assertCustomerReadable } from './customer-ownership';
 import { formatMoney } from '../common/utils/money';
+import { OrgService } from '../org/org.service';
+import { DataScopeService } from '../authz/data-scope.service';
+import { resolveScopeDescriptor } from '../common/scope/scope-resolution';
 
 export interface RiskAnalysis {
   /** 风险等级：与客户 riskLevel 同一词汇（`crm-customer.entity` 的 RISK_LEVELS 单一来源） */
@@ -53,7 +56,14 @@ export class CrmAnalyticsService {
     private readonly risks: Repository<CrmRisk>,
     @InjectRepository(CrmOpportunity)
     private readonly opportunities: Repository<CrmOpportunity>,
+    @Optional() private readonly org?: OrgService,
+    @Optional() private readonly dataScope?: DataScopeService,
   ) {}
+
+  /** 读路径的数据范围：有角色配置用它，否则内置默认（仅本人）。 */
+  private async _scopeFor(userId: number) {
+    return resolveScopeDescriptor(userId, 'CrmCustomer', this.org, this.dataScope);
+  }
 
   /** 用户全部销售机会（AI Sales Agent 管道分析用，跨客户聚合） */
   async listAllOpportunities(userId: number): Promise<CrmOpportunity[]> {
@@ -100,12 +110,16 @@ export class CrmAnalyticsService {
 
   /** 计算客户风险：逾期订单 + 高价值订单 + 逾期任务 + 未解决风险 + 客户状态 */
   async analyzeRisk(customerId: number, userId: number): Promise<RiskAnalysis> {
-    const customer = await assertCustomerOwner(this.customers, customerId, userId);
+    const customer = await assertCustomerReadable(
+      this.customers,
+      customerId,
+      await this._scopeFor(userId),
+    );
     const today = new Date();
     const [orders, tasks, risks] = await Promise.all([
-      this.orders.find({ where: { customerId, userId } }),
-      this.tasks.find({ where: { customerId, userId } }),
-      this.risks.find({ where: { customerId, userId, resolvedAt: IsNull() } }),
+      this.orders.find({ where: { customerId } }),
+      this.tasks.find({ where: { customerId } }),
+      this.risks.find({ where: { customerId, resolvedAt: IsNull() } }),
     ]);
 
     const overdueOrders = orders.filter(

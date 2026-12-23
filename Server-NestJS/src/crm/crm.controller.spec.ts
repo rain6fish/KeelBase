@@ -44,7 +44,7 @@ describe('CrmController（AI CRM 旗舰）', () => {
 
     expect(crmService.createCustomer).toHaveBeenCalledWith(dto, 1);
     expect(crmService.listCustomers).toHaveBeenCalledWith(1, { page: 1, limit: 20, status: 'active', riskLevel: 'high', keyword: 'acme' });
-    expect(crmService.getCustomerDetail).toHaveBeenCalledWith(1, ability);
+    expect(crmService.getCustomerDetail).toHaveBeenCalledWith(1, ability, 1);
     expect(crmService.updateCustomer).toHaveBeenCalledWith(1, dto, ability);
     expect(crmService.removeCustomer).toHaveBeenCalledWith(1, ability);
   });

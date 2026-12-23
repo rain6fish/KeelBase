@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Role-configured data scope, asserted through the five query tools that reach it.
+ * Role-configured data scope, asserted through the query tools that reach it.
  *
- * The five tools never read `args` for identity — that is covered by the per-tool specs. What none
+ * The tools never read `args` for identity — that is covered by the per-tool specs. What none
  * of them proved is the *other* half: that the caller's role configuration actually decides which
  * rows come back. Those tools delegate to a service that resolves a scope descriptor, so the only
  * honest way to assert it is to drive the real service with a `DataScopeService` double and read the
  * `where` the repository receives.
+ *
+ * CRM and PM joined this group on 2026-12-23; their assertions live beside the services
+ * (`crm.scope.spec.ts` / `pm.scope.spec.ts`) because the change sits there, not in the tool.
  *
  * Both directions are asserted, because they fail differently:
  *  - role config **widens** (`level: 'org'`) while the caller has no organisation context wired →
@@ -16,11 +19,14 @@
  *    the where must not contain `orgId`. A service that ignored the descriptor would keep the
  *    built-in default (本人或同组织) and leak the org branch.
  *
- * 角色配置的数据范围，经这五个工具断言。
+ * 角色配置的数据范围，经走到它的查询工具断言。
  *
- * 这五个工具从不在 `args` 里读身份 —— 那半由各自的 spec 覆盖。它们都没证明的是另一半：调用方的
+ * 这些工具从不在 `args` 里读身份 —— 那半由各自的 spec 覆盖。它们都没证明的是另一半：调用方的
  * 角色配置是否真的决定了返回哪些行。这些工具委派给解析范围描述符的服务，所以要诚实地断言它，只能
  * 用 `DataScopeService` 替身驱动真实服务，再读仓储收到的 `where`。
+ *
+ * CRM 与 PM 于 2026-12-23 加入这一组；它们的断言落在服务旁边（`crm.scope.spec.ts` /
+ * `pm.scope.spec.ts`），因为改动在服务层、不在工具里。
  *
  * 两个方向都要断言，因为它们失败的样子不同：角色配置**放宽**（`level: 'org'`）而调用方没有接组织
  * 上下文时，`where` 必须多出 `orgId` —— 忽略描述符的服务会停在仅本人；角色配置**收紧**

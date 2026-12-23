@@ -69,10 +69,10 @@ export class CrmController {
   @ApiOperation({ summary: '客户详情（含订单/跟进/任务/风险）' })
   getCustomerDetail(
     @Param('id', ParseIntPipe) id: number,
-    @CurrentUser() _user: JwtPayload,
+    @CurrentUser() user: JwtPayload,
     @CurrentAbility() ability: AppAbility,
   ) {
-    return this.crmService.getCustomerDetail(id, ability);
+    return this.crmService.getCustomerDetail(id, ability, user.sub);
   }
 
   @Patch('customers/:id')
