@@ -47,7 +47,7 @@ describe('DataImportController', () => {
       // SetMetadata 把元数据存在 descriptor.value（方法函数）上，故从原型方法读取
       const handlers = Reflect.getMetadata(
         CHECK_POLICIES_KEY,
-        (DataImportController.prototype as Record<string, unknown>)[m] as unknown,
+        (DataImportController.prototype as unknown as Record<string, unknown>)[m] as object,
       ) as Array<(ability: { can: (...args: unknown[]) => boolean }) => boolean>;
       expect(handlers?.length).toBeGreaterThan(0);
       expect(handlers[0]({ can: () => true })).toBe(true);

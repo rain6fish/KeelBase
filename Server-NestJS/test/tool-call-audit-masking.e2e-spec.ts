@@ -20,6 +20,7 @@ import { createTestApp, registerUser, authHeader } from './helpers';
 
 interface ToolCallRow {
   id: number;
+  userId: string;
   provider: string | null;
   detail: string | null;
   toolArgs: string | null;

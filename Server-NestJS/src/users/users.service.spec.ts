@@ -35,6 +35,10 @@ describe('UsersService', () => {
     providerId: null as any,
     loginAttempts: 0,
     lockedUntil: null as any,
+    phoneVerified: false,
+    emailVerified: false,
+    mfaEnabled: false,
+    mustChangePassword: false,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

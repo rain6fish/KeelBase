@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { AuthorizationExplainerService } from './authorization-explainer.service';
+import type { GovernancePolicyService } from '../governance-shared/services/governance-policy.service';
 
 /** §internal.17③ Policy Evidence：getAuthorizationReasons 单次取策略 → 决策输入 checks + 决策时策略内容指纹 revision 同源 */
 describe('AuthorizationExplainerService (§internal.17③ Policy Evidence)', () => {
@@ -111,7 +112,7 @@ describe('AuthorizationExplainerService (§internal.17③ Policy Evidence)', () 
       const service = new AuthorizationExplainerService(
         toolRegistry,
         {} as any,
-        governancePolicy,
+        governancePolicy as unknown as GovernancePolicyService,
         usersService,
         toolGate,
       );

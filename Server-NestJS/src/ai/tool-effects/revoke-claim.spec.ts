@@ -34,7 +34,7 @@ describe('REV-11 滞留补偿：这是谁的活', () => {
   const seed = async (opts: {
     id: number;
     userId: string;
-    revokeStatus: string | null;
+    revokeStatus: NonNullable<AiToolSideEffect['revokeStatus']> | null;
     requestedMinutesAgo: number | null;
   }): Promise<void> => {
     await ds.getRepository(AiToolSideEffect).save(

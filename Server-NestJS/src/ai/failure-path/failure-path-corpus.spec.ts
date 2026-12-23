@@ -93,7 +93,7 @@ describe('失败路径语料（KB-4 / FP）', () => {
 
   describe('FP-2 确认 token 一次性（防 replay 二次执行）', () => {
     let store: ConfirmationStore;
-    let reqRepo: { save: jest.Mock; update: jest.Mock };
+    let reqRepo: { create: jest.Mock; save: jest.Mock; update: jest.Mock };
 
     beforeEach(() => {
       reqRepo = {

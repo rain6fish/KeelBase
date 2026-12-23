@@ -128,7 +128,7 @@ describe('Cross-entry decision consistency (T5)', () => {
     // 直读审计行取 authorization（列表 DTO 不透出该列）
     const repo = app
       .get(DataSource)
-      .getRepository<{ id: number; provider: string | null; detail: string | null; authorization: string | null }>(
+      .getRepository<{ id: number; userId: string; provider: string | null; detail: string | null; authorization: string | null }>(
         'ai_audit_logs',
       );
     const rows = await repo.find({

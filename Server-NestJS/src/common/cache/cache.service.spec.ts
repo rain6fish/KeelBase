@@ -7,6 +7,7 @@ describe('CacheService', () => {
     get: jest.fn(),
     set: jest.fn(),
     del: jest.fn(),
+    stores: [] as unknown[],
   };
 
   function createService(enabled = true) {

@@ -10,7 +10,7 @@ describe('ProxyToolRevokerService', () => {
   let delegation: { sign: jest.Mock };
   let revoker: ProxyToolRevokerService;
 
-  function makeProxy(over: Record<string, unknown> = {}) {
+  function makeProxy(over: { revokePath?: string | null } = {}) {
     return new ProxyTool(
       {
         name: 'proxy_create_contract',
@@ -18,7 +18,7 @@ describe('ProxyToolRevokerService', () => {
         method: 'POST',
         path: '/contracts',
         parameters: [{ name: 'name', type: 'string', description: '名称', required: true }],
-        ...(over.revokePath === undefined ? { revokePath: 'DELETE /contracts/{id}' } : { revokePath: over.revokePath }),
+        ...(over.revokePath === undefined ? { revokePath: 'DELETE /contracts/{id}' } : { revokePath: over.revokePath ?? undefined }),
       },
       {} as any, // delegationService（ProxyTool.execute 才用，revoke 不经它）
       'http://java-crm:8080',

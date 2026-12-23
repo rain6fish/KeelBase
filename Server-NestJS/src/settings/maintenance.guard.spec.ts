@@ -3,6 +3,7 @@
 import { BusinessException } from '../common/errors/business.exception';
 import { MaintenanceGuard } from './maintenance.guard';
 import { SettingsService } from './settings.service';
+import type { Reflector } from '@nestjs/core';
 
 function makeContext(overrides: { user?: { role: string } | null } = {}) {
   const req = { user: overrides.user ?? null };
@@ -15,7 +16,7 @@ function makeContext(overrides: { user?: { role: string } | null } = {}) {
 
 describe('MaintenanceGuard', () => {
   const settings = { isMaintenanceMode: jest.fn() } as unknown as SettingsService;
-  const reflector = { getAllAndOverride: jest.fn() };
+  const reflector = { getAllAndOverride: jest.fn() } as unknown as Reflector & { getAllAndOverride: jest.Mock };
 
   beforeEach(() => {
     reflector.getAllAndOverride = jest.fn().mockReturnValue(undefined);

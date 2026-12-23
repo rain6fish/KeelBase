@@ -9,9 +9,10 @@ describe('AdminNavigatePageTool（System AI Assistant L3）', () => {
     expect(tool.name).toBe('navigate_admin_page');
     expect(tool.permissions).toEqual({ adminOnly: true });
     const def = tool.toToolDefinition();
+    const params = def.function.parameters as { properties: Record<string, { enum?: string[] }>; required?: string[] };
     expect(def.function.name).toBe('navigate_admin_page');
-    expect(def.function.parameters.properties.page.enum).toContain('system');
-    expect(def.function.parameters.required).toEqual(['page']);
+    expect(params.properties.page.enum).toContain('system');
+    expect(params.required).toEqual(['page']);
   });
 
   it('已知页面返回管理台跳转目标', async () => {

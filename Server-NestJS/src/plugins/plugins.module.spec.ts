@@ -21,7 +21,7 @@ describe('PluginsModule（工厂分支）', () => {
 
     const hello = routes.find((r) => r.path === '/plugins/hello');
     expect(hello).toBeDefined();
-    const resp = hello!.handler({});
+    const resp = hello!.handler({}) as { hello: string };
     expect(resp.hello).toBe('world');
   });
 

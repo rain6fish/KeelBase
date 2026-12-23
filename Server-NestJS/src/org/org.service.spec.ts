@@ -281,7 +281,8 @@ describe('OrgService', () => {
   // PC-3（CE-2 缺口）：org/orgId 数据范围 membership wire 形状在**源侧**冻结——与
   // specs/protocol/schemas/v1/org-*.schema.json（additionalProperties:false + 样例）配合：
   // 任一侧加/改字段，本断言或 wire-schema 冻结门先红。
-  it('PC-3 wire 形状冻结：② GET /org/organizations/:orgId/members item → org-member-item（管理端，email 掩码）', async () => {     // ② 原本与 ① 同处一个用例（① 顺带设了 org 夹具）；拆开后这半边自带最小夹具——断言未改
+  it('PC-3 wire 形状冻结：② GET /org/organizations/:orgId/members item → org-member-item（管理端，email 掩码）', async () => {
+     // ② 原本与 ① 同处一个用例（① 顺带设了 org 夹具）；拆开后这半边自带最小夹具——断言未改
     orgs.findOne.mockResolvedValue({ id: 1, name: 'Acme' });
 
     // ② GET /org/organizations/:orgId/members item → org-member-item（管理端，email 掩码）
@@ -437,7 +438,7 @@ describe('OrgService', () => {
   it('更新部门：设父级为 null、改名、改排序', async () => {
     depts.findOne.mockResolvedValue({ id: 1, orgId: 1, parentId: 2, name: '旧名', sortOrder: 1 });
     depts.save.mockImplementation(async (x) => x);
-    await service.updateDepartment(1, { parentId: null, name: '新名', sortOrder: 9 });
+    await service.updateDepartment(1, { parentId: null, name: '新名', sortOrder: 9 } as unknown as Parameters<typeof service.updateDepartment>[1]);
     expect(depts.save).toHaveBeenCalledWith(expect.objectContaining({ parentId: null, name: '新名', sortOrder: 9 }));
   });
 

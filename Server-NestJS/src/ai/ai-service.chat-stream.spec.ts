@@ -7,6 +7,7 @@ import { StreamChunk } from './interfaces/llm-provider.interface';
 import { AuthorizationDeniedError } from './interfaces/tool.interface';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { ConversationData } from './conversation/conversation.service';
 import { aiService, confirmationStore, installAiServiceTestbed, mockAuditService, mockConversationService, mockProvider, mockProviderFactory, mockTool, mockToolGate, mockToolRegistry, presentation, r4Approval, toolExecution, wiredSchema } from '../../test/ai-service.testbed';
 
 beforeEach(installAiServiceTestbed);
@@ -1295,7 +1296,7 @@ beforeEach(installAiServiceTestbed);
 
     it('chatStream：会话不存在（NotFound）时自动新建', async () => {
       mockConversationService.getConversation.mockRejectedValue(new NotFoundException('x'));
-      mockConversationService.createConversation.mockReturnValue({ id: 'new-stream-conv' });
+      mockConversationService.createConversation.mockResolvedValue({ id: 'new-stream-conv' } as unknown as ConversationData);
       async function* mockStream() {
         yield { type: 'text' as const, content: 'ok' };
         yield { type: 'done' as const };
@@ -1330,7 +1331,7 @@ beforeEach(installAiServiceTestbed);
 
       const texts = chunks.filter((c) => c.type === 'text');
       // 超限道歉文案 yield 给客户端
-      expect(texts.some((c) => c.content.includes('unable to complete'))).toBe(true);
+      expect(texts.some((c) => c.content?.includes('unable to complete'))).toBe(true);
       expect(chunks[chunks.length - 1].type).toBe('done');
     });
 

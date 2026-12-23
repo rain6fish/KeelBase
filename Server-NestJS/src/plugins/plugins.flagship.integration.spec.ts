@@ -69,13 +69,13 @@ describe('PluginsService × 三旗舰第三方插件（安装路径集成）', (
       });
 
       // 邮箱格式非法 → 置空 + 警告
-      const invalid = await route!.handler({ email: 'bad-email', amount: 500 });
+      const invalid = (await route!.handler({ email: 'bad-email', amount: 500 })) as { lead: { email: string | null; valueTier: string; warnings: string[] } };
       expect(invalid.lead.email).toBeNull();
       expect(invalid.lead.valueTier).toBe('low');
       expect(invalid.lead.warnings).toContain('email 格式无效：bad-email');
 
       // 防御式输入：非对象 body 兜底为空字段
-      const garbage = await route!.handler('not-an-object');
+      const garbage = (await route!.handler('not-an-object')) as { lead: unknown };
       expect(garbage.lead).toEqual({
         name: '',
         email: null,
@@ -139,14 +139,14 @@ describe('PluginsService × 三旗舰第三方插件（安装路径集成）', (
       });
 
       // nearDays 收窄为 1 天后，5 天外的项不再临期
-      const narrow = await route!.handler({
+      const narrow = (await route!.handler({
         items: [{ name: 'X', dueDate: new Date(now + 5 * dayMs).toISOString() }],
         nearDays: 1,
-      });
+      })) as { scan: unknown };
       expect(narrow.scan).toEqual({ totalCount: 1, overdueCount: 0, nearDueCount: 0, nearDays: 1 });
 
       // 防御式输入：非对象 body 兜底为空扫描
-      const garbage = await route!.handler('not-an-object');
+      const garbage = (await route!.handler('not-an-object')) as { scan: unknown };
       expect(garbage.scan).toEqual({ totalCount: 0, overdueCount: 0, nearDueCount: 0, nearDays: 3 });
     });
 
@@ -193,11 +193,11 @@ describe('PluginsService × 三旗舰第三方插件（安装路径集成）', (
       });
 
       // ≥8h → 升级主管
-      const l1 = await route!.handler({ waitMinutes: 600 });
+      const l1 = (await route!.handler({ waitMinutes: 600 })) as { evaluation: { tier: string } };
       expect(l1.evaluation.tier).toBe('level1');
 
       // SLA 内但高金额 → 加急复核兜底
-      const hv = await route!.handler({ waitMinutes: 60, amount: 150000 });
+      const hv = (await route!.handler({ waitMinutes: 60, amount: 150000 })) as { evaluation: unknown };
       expect(hv.evaluation).toEqual({
         waitMinutes: 60,
         tier: 'on_sla',
@@ -206,16 +206,16 @@ describe('PluginsService × 三旗舰第三方插件（安装路径集成）', (
       });
 
       // SLA 内正常
-      const ok = await route!.handler({ waitMinutes: 60 });
+      const ok = (await route!.handler({ waitMinutes: 60 })) as { evaluation: { tier: string } };
       expect(ok.evaluation.tier).toBe('on_sla');
 
       // 由 submittedAt 推导等待时长（约 30 分钟）
-      const derived = await route!.handler({ submittedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString() });
+      const derived = (await route!.handler({ submittedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString() })) as { evaluation: { waitMinutes: number } };
       expect(derived.evaluation.waitMinutes).toBeGreaterThanOrEqual(29);
       expect(derived.evaluation.waitMinutes).toBeLessThanOrEqual(31);
 
       // 防御式输入：非对象 body 兜底为 on_sla
-      const garbage = await route!.handler('not-an-object');
+      const garbage = (await route!.handler('not-an-object')) as { evaluation: unknown };
       expect(garbage.evaluation).toEqual({
         waitMinutes: 0,
         tier: 'on_sla',

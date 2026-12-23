@@ -57,7 +57,8 @@ describe('QueryOrgAvailabilityTool (ORG-5)', () => {
 
   it('工具定义含参数 schema', () => {
     const def = tool.toToolDefinition();
+    const params = def.function.parameters as { properties: Record<string, unknown> };
     expect(def.function.name).toBe('query_org_availability');
-    expect(def.function.parameters.properties.startDate).toBeDefined();
+    expect(params.properties.startDate).toBeDefined();
   });
 });

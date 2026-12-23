@@ -260,7 +260,7 @@ describe('SidecarService（构造分支 / 上游错误 / 边界）', () => {
     process.env.GOVERNANCE_URL = 'http://gov';
     process.env.GOVERNANCE_API_KEY = 'k';
     delete process.env.SIDECAR_TOOLS;
-    const fetchMock = jest.fn(async (url: string) =>
+    const fetchMock = jest.fn(async (url: string, _init?: unknown) =>
       url.startsWith('http://upstream')
         ? { ok: false, status: 502, text: async () => 'bad gateway', json: async () => ({}) }
         : okRes({}),
@@ -281,7 +281,7 @@ describe('SidecarService（构造分支 / 上游错误 / 边界）', () => {
     process.env.SIDECAR_UPSTREAM_URL = 'http://upstream';
     delete process.env.GOVERNANCE_URL;
     delete process.env.SIDECAR_TOOLS;
-    const fetchMock = jest.fn(async () => okRes({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }));
+    const fetchMock = jest.fn(async (_url: string) => okRes({ choices: [{ message: { role: 'assistant', content: 'ok' } }] }));
     (global as any).fetch = fetchMock;
     const s = new SidecarService();
     await expect(s.proxyChat({ model: 'm', messages: 'not-an-array' as unknown as unknown[] })).resolves.toBeDefined();
@@ -292,7 +292,7 @@ describe('SidecarService（构造分支 / 上游错误 / 边界）', () => {
     process.env.GOVERNANCE_URL = 'http://gov';
     process.env.GOVERNANCE_API_KEY = 'k';
     delete process.env.SIDECAR_TOOLS;
-    const fetchMock = jest.fn(async () => okRes({}));
+    const fetchMock = jest.fn(async (_url: string) => okRes({}));
     (global as any).fetch = fetchMock;
     new SidecarService();
     await flush();
@@ -303,7 +303,7 @@ describe('SidecarService（构造分支 / 上游错误 / 边界）', () => {
     process.env.GOVERNANCE_URL = 'http://gov';
     process.env.GOVERNANCE_API_KEY = 'k';
     delete process.env.SIDECAR_TOOLS;
-    const fetchMock = jest.fn(async () => ({ ok: false, status: 503, json: async () => ({}), text: async () => '' }));
+    const fetchMock = jest.fn(async (_url: string) => ({ ok: false, status: 503, json: async () => ({}), text: async () => '' }));
     (global as any).fetch = fetchMock;
     expect(() => new SidecarService()).not.toThrow();
     await flush();

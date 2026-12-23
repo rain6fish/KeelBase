@@ -5,7 +5,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { FormSchema } from './form-schema.entity';
 import { FormSubmission } from './form-submission.entity';
-import { FormBuilderService } from './form-builder.service';
+import { FormBuilderService, type FormSchemaJson } from './form-builder.service';
 
 function makeRepo() {
   return {
@@ -18,7 +18,7 @@ function makeRepo() {
   };
 }
 
-const validSchema = {
+const validSchema: FormSchemaJson = {
   title: '活动报名',
   fields: [
     { key: 'name', label: '姓名', type: 'text', required: true },

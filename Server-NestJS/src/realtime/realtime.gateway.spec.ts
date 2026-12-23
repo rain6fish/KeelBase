@@ -37,7 +37,7 @@ function mockSocket(opts: { readyState?: number; sendThrows?: boolean } = {}) {
   };
 }
 
-function parsed(sent: string[]): Array<{ type: string; data: unknown }> {
+function parsed(sent: string[]): Array<{ event: string; data: unknown }> {
   return sent.map((s) => JSON.parse(s));
 }
 

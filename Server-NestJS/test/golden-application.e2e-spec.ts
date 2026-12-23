@@ -246,7 +246,7 @@ describe('1.0 Gate 1 — Golden Application：AI CRM 一次跑通闭环', () => 
     const write = await toolExecution.executeWrite('create_followup_task', { customerId, title: '治理视图跟进' }, String(userAId), 'gov-crm-conv');
     expect(write.success).toBe(true);
     const list = await effectsService.list({ userId: userAId });
-    const effect = list.items.find((e: any) => e.toolName === 'create_followup_task' && e.targetTitle === '治理视图跟进');
+    const effect = list.items.find((e: any) => e.toolName === 'create_followup_task' && e.targetTitle === '治理视图跟进')!;
     expect(effect).toBeDefined();
 
     // 本人可读治理视图（CRM 业务动作 → 副作用 + trace，trace 尽力而为）

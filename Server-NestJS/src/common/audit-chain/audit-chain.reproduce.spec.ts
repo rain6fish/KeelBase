@@ -12,6 +12,7 @@
  */
 
 import { ConfigService } from '@nestjs/config';
+import type { ChainRow } from './audit-chain.service';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { canonicalJSON } from '../canonical-json';
@@ -41,7 +42,7 @@ describe('AuditChainService · CE-1 语料复现（specs/protocol 向量 = 现�
   ) as CanonicalFile;
   const hash = corpus('audit-hash-v1-vector.json');
 
-  const caseOf = (id: string) => hash.cases.find((c) => c.id === id);
+  const caseOf = (id: string) => hash.cases.find((c) => c.id === id)!;
   const payloadFor = (row: { payload: Record<string, unknown> }) => row.payload;
 
   // 配置 A：AUDIT_HMAC_KEY = currentKey（签名用 current），ENCRYPTION_KEY=chainSecret → legacy 派生与语料一致
@@ -70,7 +71,7 @@ describe('AuditChainService · CE-1 语料复现（specs/protocol 向量 = 现�
 
   it('链校验：3 条连续记录全过（current key）', () => {
     const c = caseOf('chain-ok');
-    expect(currentSvc.verifyChain(c.rows, payloadFor)).toEqual({ valid: true, checked: c.expect.checked });
+    expect(currentSvc.verifyChain<ChainRow & { payload: Record<string, unknown> }>(c.rows, payloadFor)).toEqual({ valid: true, checked: c.expect.checked });
   });
 
   it('篡改检测：改中间记录 → 断链@2（payloadFor 覆盖表达篡改）', () => {
@@ -85,6 +86,6 @@ describe('AuditChainService · CE-1 语料复现（specs/protocol 向量 = 现�
 
   it('密钥轮换：候选集 [current, legacy] 可验 legacy 旧链（生产恒含 legacy 兼容）', () => {
     const c = caseOf('chain-key-rotation');
-    expect(currentSvc.verifyChain(c.rows, payloadFor)).toEqual({ valid: true, checked: c.expect.checked });
+    expect(currentSvc.verifyChain<ChainRow & { payload: Record<string, unknown> }>(c.rows, payloadFor)).toEqual({ valid: true, checked: c.expect.checked });
   });
 });

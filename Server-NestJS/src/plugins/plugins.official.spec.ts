@@ -55,7 +55,7 @@ describe('官方首批插件（P1-7）：github / feishu / wecom', () => {
     expect(status).toMatchObject({ plugin: 'feishu-plugin', configured: false });
 
     global.fetch = jest.fn();
-    const send = await handlerOf(service, '/plugins/feishu/send')!({ receiveId: 'ou_xxx', text: 'hi' });
+    const send = (await handlerOf(service, '/plugins/feishu/send')!({ receiveId: 'ou_xxx', text: 'hi' })) as { ok: boolean; howToConfigure?: unknown };
     expect(send).toMatchObject({ ok: false });
     expect(String(send.howToConfigure)).toContain('FEISHU_APP_ID');
     expect(global.fetch).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ describe('官方首批插件（P1-7）：github / feishu / wecom', () => {
     await service.onApplicationBootstrap();
 
     global.fetch = jest.fn();
-    const send = await handlerOf(service, '/plugins/wecom/send')!({ text: 'hi' });
+    const send = (await handlerOf(service, '/plugins/wecom/send')!({ text: 'hi' })) as { ok: boolean; howToConfigure?: unknown };
     expect(send).toMatchObject({ ok: false });
     expect(String(send.howToConfigure)).toContain('WECOM_CORP_ID');
     expect(global.fetch).not.toHaveBeenCalled();

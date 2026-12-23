@@ -62,7 +62,7 @@ describe('WebhookService (PL-14)', () => {
     const svc = new WebhookService(repo as any, { attempts: 1, backoffMs: 0 } as any);
     const sub = await svc.subscribe(1, { name: 'ops', url: 'https://hook.example.com', events: ['feedback.created'] });
     expect(sub.events).toEqual(['feedback.created']);
-    expect(sub.secret).toBeUndefined(); // 视图不暴露 secret
+    expect((sub as unknown as { secret?: string }).secret).toBeUndefined(); // 视图不暴露 secret
     expect(repo.save).toHaveBeenCalled();
     // 存储含 64 位 hex secret
     const saved = repo.save.mock.calls[0][0];

@@ -40,9 +40,9 @@ function mockRepo(overrides: Record<string, jest.Mock> = {}) {
     findOne: jest.fn().mockResolvedValue(null),
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
     createQueryBuilder: jest.fn(() => qb),
+    qb,
     ...overrides,
   };
-  (repo as any).qb = qb;
   return repo;
 }
 
@@ -58,7 +58,7 @@ describe('AdminService · 监控/概览/用户详情/会话/广播', () => {
     httpRequestsInFlight: { get: jest.Mock };
     httpRequestDurationSeconds: { get: jest.Mock };
   };
-  let dataSource: { query: jest.Mock };
+  let dataSource: { query: jest.Mock; options?: { type: string } };
   let notify: { create: jest.Mock };
 
   beforeEach(async () => {

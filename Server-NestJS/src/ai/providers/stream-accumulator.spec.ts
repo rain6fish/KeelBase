@@ -32,7 +32,7 @@ describe('StreamAccumulator（流式 chunk 归并）', () => {
 
   it('tool_call：同 index 跨 chunk 拼装——id/name 覆盖、arguments 追加', () => {
     acc.apply({ type: 'tool_call', toolCall: { index: 0, id: 'call_1', name: 'query_events', arguments: '{"a"' } });
-    acc.apply({ type: 'tool_call', toolCall: { index: 0, arguments: ':1}' } });
+    acc.apply({ type: 'tool_call', toolCall: { index: 0, arguments: ':1}' } } as unknown as Parameters<typeof acc.apply>[0]);
 
     expect(acc.hasToolCalls).toBe(true);
     expect(acc.toolCalls()).toEqual([
@@ -42,7 +42,7 @@ describe('StreamAccumulator（流式 chunk 归并）', () => {
 
   it('tool_call：缺 index 视作 0；后到的 id/name **覆盖**（与提出前同口径）', () => {
     acc.apply({ type: 'tool_call', toolCall: { index: 0, id: 'call_1', name: 'query_events', arguments: '{}' } });
-    acc.apply({ type: 'tool_call', toolCall: { id: 'call_2', name: 'create_todo' } });
+    acc.apply({ type: 'tool_call', toolCall: { id: 'call_2', name: 'create_todo' } } as unknown as Parameters<typeof acc.apply>[0]);
 
     expect(acc.toolCalls()).toEqual([
       { id: 'call_2', name: 'create_todo', args: '{}', index: 0 },

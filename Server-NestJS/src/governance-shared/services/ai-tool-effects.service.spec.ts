@@ -1200,7 +1200,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
       repo.find.mockResolvedValue(members);
       repo.update.mockResolvedValue({ affected: 1 });
 
-      const res = await svc.revoke(2);
+      const res = (await svc.revoke(2))!;
 
       expect(tx).toHaveBeenCalledTimes(1); // 一次补偿 ≠ N 次逐条提交
       expect(revokerStub.revoke).toHaveBeenCalledTimes(3);
@@ -1236,7 +1236,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
       repo.find.mockResolvedValue(members);
       repo.update.mockResolvedValue({ affected: 1 });
 
-      const res = await svc.revoke(1);
+      const res = (await svc.revoke(1))!;
 
       // 那条 `none` 成员**不参与补偿**：不派发给外部补偿器 —— 它没有补偿端点。
       expect(extStub.revoke).not.toHaveBeenCalled();
@@ -1260,7 +1260,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
         Promise.resolve(id === 88 ? { revoked: false, message: '目标不可软删' } : { revoked: true }),
       );
 
-      const res = await svc.revoke(1);
+      const res = (await svc.revoke(1))!;
 
       expect(res.revoked).toBe(false);
       expect(res.revokeStatus).toBe('revoke_failed');
@@ -1284,7 +1284,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
       repo.find.mockResolvedValue(members);
       revokerStub.revoke.mockResolvedValue({ revoked: false, message: 'boom' });
 
-      const res = await svc.revoke(1);
+      const res = (await svc.revoke(1))!;
 
       expect(extStub.revoke).not.toHaveBeenCalled();
       expect(res.revokeStatus).toBe('revoke_failed');
@@ -1300,7 +1300,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
       repo.find.mockResolvedValue(members);
       repo.update.mockResolvedValue({ affected: 1 });
 
-      const res = await svc.revoke(1);
+      const res = (await svc.revoke(1))!;
 
       expect(extStub.revoke).toHaveBeenCalledTimes(1);
       // ARC-7：级联计数也必须同向。此前逐条 revoked = 「撤销调用成功」（2xx 即算），
@@ -1319,7 +1319,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
       repo.find.mockResolvedValue([only]);
       repo.update.mockResolvedValue({ affected: 1 });
 
-      const res = await svc.revoke(1);
+      const res = (await svc.revoke(1))!;
 
       expect(tx).not.toHaveBeenCalled();
       expect(res.cascade).toBeUndefined();
@@ -1332,7 +1332,7 @@ describe('AiToolEffectsService (HS-3 幂等与补偿)', () => {
       repo.findOne.mockResolvedValue(legacy);
       repo.update.mockResolvedValue({ affected: 1 });
 
-      const res = await svc.revoke(1);
+      const res = (await svc.revoke(1))!;
 
       expect(repo.find).not.toHaveBeenCalled(); // 不查组
       expect(tx).not.toHaveBeenCalled();
