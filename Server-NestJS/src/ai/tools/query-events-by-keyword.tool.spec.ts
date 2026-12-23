@@ -100,4 +100,16 @@ describe('QueryEventsByKeywordTool', () => {
       expect(result.error).toBe('Search error');
     });
   });
+
+  it('参数不能改身份：args 中的 userId/orgId/tenantId/role 不改变作用域', async () => {
+    mockEventsService.search.mockResolvedValue({ items: [], total: 0 });
+    const res = await tool.execute({ keyword: 'x', userId: 987654, orgId: 987655, tenantId: 'evil-tenant', role: 'admin' }, '7');
+    expect(res.success).toBe(true);
+    expect(mockEventsService.search).toHaveBeenCalledWith({ keyword: 'x', start: undefined, end: undefined, page: 1, limit: 20 }, 7);
+    const leaked_search = mockEventsService.search.mock.calls.flat(Infinity) as unknown[];
+    expect(leaked_search).not.toContain(987654);
+    expect(leaked_search).not.toContain(987655);
+    expect(leaked_search).not.toContain('evil-tenant');
+    expect(leaked_search).not.toContain('admin');
+  });
 });

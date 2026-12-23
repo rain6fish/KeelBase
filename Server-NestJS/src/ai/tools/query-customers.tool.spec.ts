@@ -25,4 +25,16 @@ describe('QueryCustomersTool', () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain('db down');
   });
+
+  it('参数不能改身份：args 中的 userId/orgId/tenantId/role 不改变作用域', async () => {
+    crmService.listCustomers.mockResolvedValue({ total: 0, items: [] });
+    const res = await tool.execute({ status: 'active', userId: 987654, orgId: 987655, tenantId: 'evil-tenant', role: 'admin' }, '7');
+    expect(res.success).toBe(true);
+    expect(crmService.listCustomers).toHaveBeenCalledWith(7, { status: 'active', riskLevel: undefined, keyword: undefined });
+    const leaked_listCustomers = crmService.listCustomers.mock.calls.flat(Infinity) as unknown[];
+    expect(leaked_listCustomers).not.toContain(987654);
+    expect(leaked_listCustomers).not.toContain(987655);
+    expect(leaked_listCustomers).not.toContain('evil-tenant');
+    expect(leaked_listCustomers).not.toContain('admin');
+  });
 });

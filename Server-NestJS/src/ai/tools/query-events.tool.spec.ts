@@ -163,4 +163,16 @@ describe('QueryEventsTool', () => {
       expect(result.error).toBe('Database error');
     });
   });
+
+  it('参数不能改身份：args 中的 userId/orgId/tenantId/role 不改变作用域', async () => {
+    mockEventsService.getEventsForRange.mockResolvedValue([]);
+    const res = await tool.execute({ startDate: '2026-07-01', endDate: '2026-07-31', userId: 987654, orgId: 987655, tenantId: 'evil-tenant', role: 'admin' }, '7');
+    expect(res.success).toBe(true);
+    expect(mockEventsService.getEventsForRange).toHaveBeenCalledWith('2026-07-01', '2026-07-31', 7);
+    const leaked_getEventsForRange = mockEventsService.getEventsForRange.mock.calls.flat(Infinity) as unknown[];
+    expect(leaked_getEventsForRange).not.toContain(987654);
+    expect(leaked_getEventsForRange).not.toContain(987655);
+    expect(leaked_getEventsForRange).not.toContain('evil-tenant');
+    expect(leaked_getEventsForRange).not.toContain('admin');
+  });
 });

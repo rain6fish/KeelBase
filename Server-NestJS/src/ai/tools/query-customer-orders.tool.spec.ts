@@ -30,4 +30,16 @@ describe('QueryCustomerOrdersTool（CRM 只读工具）', () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain('无权访问');
   });
+
+  it('参数不能改身份：args 中的 userId/orgId/tenantId/role 不改变作用域', async () => {
+    crmService.listOrders.mockResolvedValue([]);
+    const res = await tool.execute({ customerId: 2, userId: 987654, orgId: 987655, tenantId: 'evil-tenant', role: 'admin' }, '7');
+    expect(res.success).toBe(true);
+    expect(crmService.listOrders).toHaveBeenCalledWith(2, 7);
+    const leaked_listOrders = crmService.listOrders.mock.calls.flat(Infinity) as unknown[];
+    expect(leaked_listOrders).not.toContain(987654);
+    expect(leaked_listOrders).not.toContain(987655);
+    expect(leaked_listOrders).not.toContain('evil-tenant');
+    expect(leaked_listOrders).not.toContain('admin');
+  });
 });

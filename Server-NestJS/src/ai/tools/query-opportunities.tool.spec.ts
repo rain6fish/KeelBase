@@ -47,4 +47,16 @@ describe('QueryCustomerOpportunitiesTool', () => {
     expect(result.success).toBe(false);
     expect(result.error).toBe('db down');
   });
+
+  it('参数不能改身份：args 中的 userId/orgId/tenantId/role 不改变作用域', async () => {
+    mockService.listOpportunities.mockResolvedValue([]);
+    const res = await tool.execute({ customerId: 42, userId: 987654, orgId: 987655, tenantId: 'evil-tenant', role: 'admin' }, '7');
+    expect(res.success).toBe(true);
+    expect(mockService.listOpportunities).toHaveBeenCalledWith(42, 7);
+    const leaked_listOpportunities = mockService.listOpportunities.mock.calls.flat(Infinity) as unknown[];
+    expect(leaked_listOpportunities).not.toContain(987654);
+    expect(leaked_listOpportunities).not.toContain(987655);
+    expect(leaked_listOpportunities).not.toContain('evil-tenant');
+    expect(leaked_listOpportunities).not.toContain('admin');
+  });
 });
