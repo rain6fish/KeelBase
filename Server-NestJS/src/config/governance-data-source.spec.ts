@@ -77,4 +77,25 @@ describe('governance-data-source（独立治理库分支）', () => {
       expect((GovernanceDataSource.options as any).synchronize).toBe(true);
     });
   });
+
+  it('迁移清单与 GOVERNANCE_MIGRATIONS 同长（清单加项不接线 ⇒ 红）', () => {
+    process.env.NODE_ENV = 'development';
+    jest.isolateModules(() => {
+      const { GovernanceDataSource } = require('./governance-data-source');
+      const { GOVERNANCE_MIGRATIONS } = require('./governance-migrations');
+      const opts = GovernanceDataSource.options as any;
+      expect(opts.migrations).toHaveLength(GOVERNANCE_MIGRATIONS.length);
+      expect(opts.migrations.map((m: any) => m.name)).toEqual(
+        GOVERNANCE_MIGRATIONS.map((m: { migration: string }) => m.migration),
+      );
+    });
+  });
+
+  it('生产仍不打开 migrationsRun（PG 分支未实跑前不开生产开关）', () => {
+    process.env.NODE_ENV = 'production';
+    jest.isolateModules(() => {
+      const { GovernanceDataSource } = require('./governance-data-source');
+      expect((GovernanceDataSource.options as any).migrationsRun).toBe(false);
+    });
+  });
 });

@@ -16,6 +16,8 @@ const config: Config = {
     'src/**/*.(t|j)s',
     // 生成型/入口文件不参与覆盖：TypeORM 自动迁移、进程入口与 tracing 引导
     '!src/migrations/**',
+    // 治理库自有迁移链同样是 DDL 载体（行为由 governance-migrations.spec.ts 的执行半边覆盖）
+    '!src/migrations-governance/**',
     // 进程入口（bootstrapping，与 src/main.ts 同类；含 governance/main.ts 与 governance-sidecar/main.ts）
     '!src/**/main.ts',
     '!src/tracing*.ts',
