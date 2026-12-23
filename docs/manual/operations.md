@@ -144,7 +144,7 @@ npm run migration:run
 - Dev: `synchronize: true` (auto-sync)
 - Prod: `synchronize: false`, run migrations manually
 - CI checks migration consistency: runs baseline + `migration:generate`, fails if drift
-- **Governance DB / 治理库**：治理库（`GOVERNANCE_DB_*`）没有迁移执行器，八张共用表的加列（含 AW-11 的 `ai_audit_logs.write_claim_id`）在既有 PostgreSQL 上需要**手工 DDL**；全新治理库也没有运行器建表（业务侧迁移只填业务库），须在开发/暂存态对它启动一次（`synchronize`）或手工建表，见 [governance-deploy.md](governance-deploy.md) §1.3。旧库缺少该列时，历史审计行如实报 `no_write_claim_id`，这是设计而不是故障。
+- **Governance DB / 治理库**：治理库（`GOVERNANCE_DB_*`）自有迁移链**已具备但未启用**。链条在 `Server-NestJS/src/migrations-governance/`（`0001-GovernanceBaseline` 冻结八张共用表的列集基线，`0002-BackfillAuditOutcomeTool` 加 `outcome`/`tool` 并回填），清单单一权威源是 `src/config/governance-migrations.ts`，已接进 `GovernanceDataSource` 的 `migrations`；但 `migrationsRun` 仍为 `false`（`src/config/governance-data-source.ts`）——**生产启动既不建表、也不补列**，PostgreSQL 分支尚未在真实库上跑过，开关留待 PG 窗口后单独打开。在这个开关打开之前，八张共用表的加列（含 AW-11 的 `ai_audit_logs.write_claim_id`）仍需在既有 PostgreSQL 上**手工 DDL**；全新治理库仍须在开发/暂存态对它启动一次（`synchronize`）或手工建表（业务侧迁移只填业务库），见 [governance-deploy.md](governance-deploy.md) §1.3。迁移能否在空库上跑通可自行验证：`cd Server-NestJS && npx jest src/config/governance-migrations.spec.ts`（SQLite `:memory:` 分支真跑两次；PG 分支不在该用例内执行）。旧库缺少该列时，历史审计行如实报 `no_write_claim_id`，这是设计而不是故障。
 
 ### 3.1 v1.0 Compatibility / Upgrade Policy / v1.0 兼容与升级政策
 
