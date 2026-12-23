@@ -9,9 +9,12 @@
  * pin advanced one commit past its tag and the table kept naming the tag with no marker (gate added the
  * same day). This resolves the pin's own tag and compares it with the two READMEs.
  *
- * A pin ahead of its tag is a *warning*, not a failure: the named version is still the newest released
- * one, and the table's reader is not misled about it — they just are not told there is unreleased work.
- * Only a named version that is not the pin's tag at all fails.
+ * A pin ahead of its tag by **furniture** is a *warning*, not a failure: the named version is still the
+ * newest released one, and the table's reader is not misled about it — they just are not told there is
+ * unreleased work. Furniture is the contract repo's own line: documentation and tooling never change what
+ * a consumer reproduces, so they take no version number and no tag. A pin ahead by anything else — a
+ * schema, a vector, the registry — is a *different tree* than the one the tag names, and fails regardless
+ * of `--fail-ahead`. Only a named version that is not the pin's tag at all also fails.
  *
  * Scope: it reads **only the TypeScript `main` row**. The history rows and the `KeelBase4J` row are
  * maintained by hand and are not verified here — a wrong version in one of them is not something this
@@ -31,8 +34,10 @@
  * 没有别的东西读那一行，所以它会悄悄烂掉：2026-10-10 pin 前进到 tag 之后一个提交，表里仍写着那个 tag、毫无
  * 标记（本闸同日补上）。本闸解析 pin 自身的 tag，与两版 README 比对。
  *
- * **pin 领先 tag 是「告警」而非「失败」**：写着的仍是最新**已发布**的版本，读表的人不会被误导 —— 只是没被
- * 告知还有未发布的活。只有**写的版本根本不是 pin 的 tag** 才算失败。
+ * **pin 领先 tag 是「告警」而非「失败」** —— **但仅限家具路径**：写着的仍是最新**已发布**的版本，读表的人
+ * 不会被误导 —— 只是没被告知还有未发布的活。家具是契约仓自己的界线：文档与工具从不改变消费方复现出的结果，
+ * 所以它们不占版本号、也不产生 tag。若 pin 领先的是**别的东西** —— schema、向量、registry —— 那它就与 tag
+ * 命名的树**不是同一棵**，无论有没有 `--fail-ahead` 一律判红。只有**写的版本根本不是 pin 的 tag** 也算失败。
  *
  * 射程：它**只读 TypeScript 的 `main` 行**。历史各行与 `KeelBase4J` 行由人工维护，不在这里核验 ——
  * 其中写错一个版本，本闸不会说话。
@@ -57,6 +62,22 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SUB = 'Server-NestJS/specs/protocol';
 const READMES = ['README.md', 'README.zh-CN.md'];
+
+/**
+ * Paths a pin may lead its tag by and still hold exactly the released contract: furniture. The list is
+ * the contract repo's own line — its README says documentation and tooling never change what a consumer
+ * reproduces, so they take no version number and no tag. Everything else is the version line (schemas,
+ * `*-vector.json`, the registries); a pin carrying an unreleased change there is a different tree than
+ * the tag names.
+ *
+ * pin 领先 tag 时仍可视为「就是那棵已发布的树」的路径 —— 家具。清单出自契约仓自己的规则：其 README 写明
+ * 文档与工具从不改变消费方复现出的结果，故不占版本号、不产生 tag。其余都属版本线（schema、`*-vector.json`、
+ * 两份 registry）；pin 在上面带着未发布改动，就与 tag 命名的树不是同一棵。
+ */
+const FURNITURE_FILES = ['README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'LICENSE', '.gitattributes'];
+const FURNITURE_DIRS = ['runner/', 'scripts/', '.github/', 'reports/'];
+const isFurniture = (file) =>
+  FURNITURE_FILES.includes(file) || FURNITURE_DIRS.some((dir) => file.startsWith(dir));
 
 const gitIn = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
@@ -105,7 +126,15 @@ function resolvePin() {
   const tag = tags[0];
   const ahead = Number(gitIn(sub, ['rev-list', '--count', `${tag}..HEAD`])) || 0;
   const extra = ahead > 0 ? gitIn(sub, ['log', '--oneline', `${tag}..HEAD`]).split('\n').filter(Boolean) : [];
-  return { tag, ahead, extra };
+  // The aggregate diff, not per-commit: what matters is whether the pin's tree differs from the tag's tree
+  // anywhere off the furniture paths. `--no-renames` keeps both sides of a rename visible, so a move from
+  // `runner/` into `schemas/` cannot slip through as a lone furniture path.
+  // 取聚合差分而非逐提交：要看的是 pin 的树与 tag 的树在家具路径之外**是否相同**。`--no-renames` 让改名两侧
+  // 都可见，于是从 `runner/` 挪进 `schemas/` 这类改动不会只剩一条家具路径而漏过去。
+  const changed = ahead > 0
+    ? gitIn(sub, ['diff', '--name-only', '--no-renames', `${tag}..HEAD`]).split('\n').filter(Boolean)
+    : [];
+  return { tag, ahead, extra, changed };
 }
 
 /** Whether `sub` is a git checkout at all — a downloaded archive has none, and needs other advice. */
@@ -158,7 +187,7 @@ try {
     process.exit(1);
   }
 }
-const { tag, ahead, extra } = pin;
+const { tag, ahead, extra, changed } = pin;
 
 const failures = [];
 for (const file of READMES) {
@@ -192,22 +221,43 @@ if (failures.length > 0) {
 }
 
 if (ahead > 0) {
+  // Only furniture may lead the tag. Anything else means the pin's tree is not the tree the tag names —
+  // a contract change nobody has released, which no grader and no `--fail-ahead` should let pass.
+  // 只有家具可以领先 tag。其它任何改动都说明 pin 的树不是 tag 命名的那棵 —— 一份没人发布过的契约变更，
+  // 无论哪一档都不该放行。
+  const offLine = changed.filter((file) => !isFurniture(file));
+  if (offLine.length > 0) {
+    console.error(
+      `\n✗ [contract-matrix] the pin leads ${tag} by ${ahead} commit(s) touching the version line:`,
+    );
+    for (const file of offLine) console.error(`    · ${file}`);
+    console.error(
+      `  A pin carrying unreleased contract content is not the released tree. ` +
+        `Tag those commits in the contract repo, or move the pin back to ${tag}.`,
+    );
+    console.error(`✗ [contract-matrix] pin 领先 ${tag} ${ahead} 个提交，其中有落在版本线上的改动（见上）。`);
+    console.error(
+      `  pin 带着未发布的契约内容，就不再是 ${tag} 命名的那棵树。在契约仓给这些提交打 tag，或把 pin 退回 ${tag}。`,
+    );
+    process.exit(1);
+  }
+
   console.warn(
     `[contract-matrix] OK —— 但 pin 领先 tag ${tag} 有 ${ahead} 个未发布的提交：`,
   );
   for (const l of extra) console.warn(`    · ${l}`);
   console.warn(
-    `  （写着的 ${tag} 仍是最新已发布的版本；若要如实说明「已承诺的对象」超出它，可另加一句。告警不阻塞。）`,
+    `  （这些提交只动文档/工具（家具路径），不改变任何消费方复现的结果；写着的 ${tag} 仍是最新已发布的版本。告警不阻塞。）`,
   );
   if (FAIL_AHEAD) {
     // Same facts, one grade stricter: at a close-out point the caller asked for this to stop the run.
     // 同一组事实，严一档：收口点上调用方要求它挡住这次运行。
     console.error(
-      `✗ [contract-matrix] --fail-ahead: the pin carries ${ahead} contract commit(s) past ${tag}; ` +
+      `✗ [contract-matrix] --fail-ahead: the pin carries ${ahead} unreleased commit(s) past ${tag}; ` +
         `cut a contract tag (or move the pin back) before closing out.`,
     );
     console.error(
-      `✗ [contract-matrix] --fail-ahead：pin 领先 ${tag} ${ahead} 个契约提交；收口前要么在契约仓打 tag，要么把 pin 退回。`,
+      `✗ [contract-matrix] --fail-ahead：pin 领先 ${tag} ${ahead} 个未发布提交；收口前要么在契约仓打 tag，要么把 pin 退回。`,
     );
     process.exit(1);
   }

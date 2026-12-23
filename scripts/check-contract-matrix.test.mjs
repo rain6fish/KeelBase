@@ -19,6 +19,12 @@
  * failure for close-out points; the cases below pin both grades, plus a misspelt option being a usage
  * error rather than a silently ignored one.
  *
+ * A fourth edge is *what* the pin leads its tag by. Furniture — docs, CHANGELOG, tooling — is the contract
+ * repo's own off-version-line class, and a pin ahead by only furniture keeps the normal warning grade. A
+ * pin ahead by a schema, a vector or the registry carries contract content no tag covers, so it must fail
+ * even at the default grade; the cases below build one of each kind of furniture and one of each kind of
+ * version-line file.
+ *
  * Each case below builds a throwaway tree shaped like the repo (both READMEs, both gate scripts, and a
  * contract submodule that is a real git repository) and runs the real script against it. The submodule
  * deliberately has no `origin`, so the best-effort fetch fails deterministically: no network, no sleep.
@@ -39,6 +45,10 @@
  * 第三条边是「pin 领先 tag」判几档。默认告警 —— 在 CT-4 允许 pin 移动的那些时刻之间，领先一个发版窗口
  * 就是常态。`--fail-ahead` 把它升成失败，供收口点使用；下面两类用例把两档都钉住，另加一条「拼错的选项
  * 算用法错误、不静默忽略」。
+ *
+ * 第四条边是 pin 领先 tag 的**是什么**。家具 —— 文档、CHANGELOG、工具 —— 是契约仓自己划出的版本线之外那一类，
+ * 只由家具构成的领先保持常态告警档。若领先的是 schema、向量或 registry，pin 就带着没有 tag 覆盖的契约内容，
+ * 即便默认档也必须判红；下面的用例分别为每类家具与每类版本线文件各搭一棵树。
  *
  * 下列每个用例都搭一棵形如本仓的一次性树（两版 README、两个门禁脚本、以及一个**真 git 仓库**的契约
  * submodule），对它跑**真脚本**。submodule 刻意不配 `origin`，于是那次尽力 fetch 必定失败：不联网、不 sleep。
@@ -126,6 +136,22 @@ function makeTree({ tag = 'v1.14.0', version = 'v1.14.0' } = {}) {
   git(sub, ['commit', '-q', '-m', 'fixture']);
   if (tag) git(sub, ['tag', tag]);
   return root;
+}
+
+/**
+ * Commit extra files on top of the submodule's tagged commit. Paths are relative to the submodule root;
+ * directories are created as needed.
+ * 在 submodule 已打 tag 的提交之上再提交若干文件。路径相对 submodule 根，目录按需创建。
+ */
+function commitInSub(root, files, message = 'fixture follow-up') {
+  const sub = join(root, ...SUB.split('/'));
+  for (const [file, content] of Object.entries(files)) {
+    const full = join(sub, ...file.split('/'));
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, content, 'utf8');
+  }
+  git(sub, ['add', '--', ...Object.keys(files)]);
+  git(sub, ['commit', '-q', '-m', message]);
 }
 
 /**
@@ -217,7 +243,50 @@ test('--fail-ahead turns a pin ahead of its tag into exit 1 — --fail-ahead 把
   const root = makeDateInvertedTree();
   const r = run(root, ['--fail-ahead']);
   assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
-  assert.match(r.stderr, /--fail-ahead：pin 领先 v1\.15\.0 2 个契约提交/);
+  assert.match(r.stderr, /--fail-ahead：pin 领先 v1\.15\.0 2 个未发布提交/);
+});
+
+test('a pin ahead by furniture only keeps the warning grade: exit 0 — 只领先家具时保持告警档：退出 0', () => {
+  const root = makeTree({ tag: 'v1.14.0', version: 'v1.14.0' });
+  commitInSub(root, { 'README.md': 'fixture contract, family section synced\n' }, 'docs: sync family');
+  const r = run(root);
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /pin 领先 tag v1\.14\.0 有 1 个未发布的提交/);
+  assert.match(r.stderr, /只动文档\/工具/);
+});
+
+test('a pin ahead by a schema fails even without --fail-ahead: exit 1 — 领先一个 schema 时默认档即判红：退出 1', () => {
+  const root = makeTree({ tag: 'v1.14.0', version: 'v1.14.0' });
+  commitInSub(root, { 'schemas/v1/demo.schema.json': '{}\n' }, 'feat: unreleased schema');
+  const r = run(root);
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /touching the version line/);
+  assert.match(r.stderr, /schemas\/v1\/demo\.schema\.json/);
+  assert.match(r.stderr, /未发布的契约内容/);
+});
+
+test('a pin ahead by the registry fails even without --fail-ahead: exit 1 — 领先 registry 时默认档即判红：退出 1', () => {
+  const root = makeTree({ tag: 'v1.14.0', version: 'v1.14.0' });
+  commitInSub(root, { 'wire-schema-registry.json': '{}\n' }, 'feat: unreleased registry');
+  const r = run(root);
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /wire-schema-registry\.json/);
+  assert.match(r.stderr, /退回 v1\.14\.0/);
+});
+
+test('a rename from furniture into the version line is caught — 从家具路径改名进版本线也会被抓到', () => {
+  const root = makeTree({ tag: 'v1.14.0', version: 'v1.14.0' });
+  const sub = join(root, ...SUB.split('/'));
+  mkdirSync(join(sub, 'runner'), { recursive: true });
+  writeFileSync(join(sub, 'runner', 'demo.mjs'), '// tooling\n', 'utf8');
+  git(sub, ['add', '--', 'runner/demo.mjs']);
+  git(sub, ['commit', '-q', '-m', 'feat: add tooling']);
+  mkdirSync(join(sub, 'schemas'), { recursive: true });
+  git(sub, ['mv', 'runner/demo.mjs', 'schemas/demo.mjs']);
+  git(sub, ['commit', '-q', '-m', 'refactor: move tooling under schemas']);
+  const r = run(root);
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /schemas\/demo\.mjs/);
 });
 
 test('--fail-ahead on a pin that sits on its tag: exit 0 — pin 正落在 tag 上时 --fail-ahead 仍退出 0', () => {
