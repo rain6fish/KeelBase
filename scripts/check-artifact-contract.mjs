@@ -30,7 +30,11 @@
  *
  *   0 — a declaration was found and equals `--expect`;
  *   1 — a declaration was found and differs from `--expect` (the observed value is printed);
- *   2 — no declaration was found, or the artifact could not be downloaded/read. This is **not** a pass.
+ *   2 — no declaration was found, the artifact could not be downloaded/read, or a value (the
+ *       declaration or `--expect`) is not `X.Y.Z` after normalization. This is **not** a pass.
+ *
+ * `v1.22.0` and `1.22.0` name one version: both sides go through `scripts/lib/contract-version.mjs`
+ * (the rule pinned by the contract's `version-normalize-v1-vector.json`) before they are compared.
  *
  * 已发布到 Maven Central 的构件，到底说不说自己用的是哪一版契约？
  *
@@ -56,7 +60,11 @@
  *
  *   0 —— 找到声明，且等于 `--expect`；
  *   1 —— 找到声明，但与 `--expect` 不同（打印观测值）；
- *   2 —— 没有找到任何声明，或构件下载/读取失败。**这不是通过。**
+ *   2 —— 没有找到任何声明、构件下载/读取失败，或某个值（声明或 `--expect`）归一后不是 `X.Y.Z`。
+ *        **这不是通过。**
+ *
+ * `v1.22.0` 与 `1.22.0` 是同一个版本：两侧都比较前先过 `scripts/lib/contract-version.mjs`（规则由契约仓
+ * `version-normalize-v1-vector.json` 钉住）。
  *
  * Usage / 用法:
  *   node scripts/check-artifact-contract.mjs --version <artifact-version> --expect <contract-version>
@@ -76,6 +84,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  compareContractVersions,
+  isContractVersion,
+  normalizeContractVersion,
+} from './lib/contract-version.mjs';
 
 const DEFAULT_REPO = 'https://repo1.maven.org/maven2';
 const DEFAULT_GROUP = 'cn.com.keelbase';
@@ -221,17 +234,6 @@ export function findContractVersion(entries) {
   return { found: null, examined };
 }
 
-/** `v1.22.0` and `1.22.0` name the same version; whitespace is noise. 两种写法是同一版本；空白不算差异。 */
-export function normalizeVersion(value) {
-  return String(value ?? '')
-    .trim()
-    .replace(/^[vV]/, '');
-}
-
-export function compareVersions(observed, expected) {
-  return normalizeVersion(observed) === normalizeVersion(expected) ? 'match' : 'mismatch';
-}
-
 /**
  * Minimal ZIP reader: end-of-central-directory → central directory → local header → inflateRaw. Enough
  * for a Maven artifact, no dependency, and it never trusts the compressed size in the local header
@@ -347,6 +349,13 @@ export async function main(argv = process.argv.slice(2)) {
     console.error(USAGE);
     return 2;
   }
+  if (!isContractVersion(normalizeContractVersion(opts.expect))) {
+    console.error(
+      `✗ --expect ${JSON.stringify(opts.expect)} is not a contract version after normalization / --expect 归一后不是契约版本`,
+    );
+    console.error(USAGE);
+    return 2;
+  }
 
   const artifact = opts.artifact ?? DEFAULT_ARTIFACT;
   const group = opts.group ?? DEFAULT_GROUP;
@@ -438,9 +447,10 @@ export async function main(argv = process.argv.slice(2)) {
 
   if (opts.json) {
     if (unreadable.length > 0) result.verdict = 'unreadable';
-    else result.verdict = !found ? 'undeclared' : compareVersions(found.value, opts.expect);
+    else result.verdict = !found ? 'undeclared' : compareContractVersions(found.value, opts.expect);
     console.log(JSON.stringify(result, null, 2));
     if (unreadable.length > 0) return 2;
+    if (found && result.verdict === 'invalid') return 2;
     return found ? (result.verdict === 'match' ? 0 : 1) : 2;
   }
 
@@ -483,7 +493,15 @@ export async function main(argv = process.argv.slice(2)) {
   console.log(`  期望 / expected: ${opts.expect}`);
   console.log('');
 
-  if (compareVersions(found.value, opts.expect) === 'match') {
+  const verdict = compareContractVersions(found.value, opts.expect);
+  if (verdict === 'invalid') {
+    console.error(
+      `✗ 不是契约版本 / NOT A CONTRACT VERSION —— 构件带的是 ${found.value}，归一后不是 X.Y.Z`,
+    );
+    console.error(`  期望 / expected: ${opts.expect}`);
+    return 2;
+  }
+  if (verdict === 'match') {
     console.log('✓ 一致 / match');
     return 0;
   }

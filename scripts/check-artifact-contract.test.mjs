@@ -30,15 +30,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import {
-  compareVersions,
   findContractVersion,
-  normalizeVersion,
   openZip,
   parseManifest,
   readManifestContractVersion,
@@ -46,6 +44,11 @@ import {
   readPropertiesContractVersion,
   readProvenanceContractVersion,
 } from './check-artifact-contract.mjs';
+import {
+  compareContractVersions,
+  isContractVersion,
+  normalizeContractVersion,
+} from './lib/contract-version.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'check-artifact-contract.mjs');
 
@@ -195,9 +198,18 @@ test('findContractVersion: reports every site it looked at', () => {
 });
 
 test('comparison: v-prefix and whitespace are not differences', () => {
-  assert.equal(normalizeVersion(' v1.22.0 '), '1.22.0');
-  assert.equal(compareVersions('1.22.0', 'v1.22.0'), 'match');
-  assert.equal(compareVersions('v1.22.0', 'v1.21.0'), 'mismatch');
+  assert.equal(normalizeContractVersion(' v1.22.0 '), '1.22.0');
+  assert.equal(compareContractVersions('1.22.0', 'v1.22.0'), 'match');
+  assert.equal(compareContractVersions('V1.22.0', '1.22.0'), 'match');
+  assert.equal(compareContractVersions('v1.22.0', 'v1.21.0'), 'mismatch');
+});
+
+test('comparison: a malformed value is invalid, never equal and never merely different', () => {
+  assert.equal(compareContractVersions('1.29', '1.29'), 'invalid');
+  assert.equal(compareContractVersions('v1.29.0-rc1', '1.29.0-rc1'), 'invalid');
+  assert.equal(compareContractVersions('vv1.29.0', 'v1.29.0'), 'invalid');
+  assert.equal(compareContractVersions('', ''), 'invalid');
+  assert.equal(isContractVersion(normalizeContractVersion('vv1.29.0')), false);
 });
 
 // ── end to end: the three exit codes ──────────────────────────────────────────
@@ -262,3 +274,47 @@ test('defect 3: zip inflation is bounded — an entry that inflates past the lim
   const ok = openZip(makeZip({ 'a.txt': { body: 'hello', deflate: true } }));
   assert.equal(ok.read('a.txt').toString('utf8'), 'hello');
 });
+
+// ── the normalization rule: malformed values, and the shared vector ───────────
+// ── 归一规则：畸形值与共享向量 ────────────────────────────────────────────────
+
+const MALFORMED_MANIFEST = 'Manifest-Version: 1.0\nKeelBase-Contract-Version: 1.22\n\n';
+
+test('exit 2 when the declaration is not a contract version after normalization', () => {
+  withJar({ 'META-INF/MANIFEST.MF': MALFORMED_MANIFEST }, (jar) => {
+    const r = run(jar, '1.22.0');
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /NOT A CONTRACT VERSION|不是契约版本/);
+  });
+});
+
+test('exit 2 when --expect is not a contract version after normalization', () => {
+  withJar({ 'META-INF/MANIFEST.MF': MANIFEST_WITH_CONTRACT }, (jar) => {
+    const r = run(jar, '1.22');
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /--expect/);
+  });
+});
+
+// The vector is the contract repository's `version-normalize-v1-vector.json`. It is read from the
+// contract checkout when one is present — the submodule after its pin moves to the v1.30.0 line, or
+// `KEELBASE_CONTRACT_DIR` — and skipped otherwise, so this suite stays hermetic today.
+// 向量取自契约仓的 `version-normalize-v1-vector.json`。有契约检出时就读（子模块 pin 前进到 v1.30.0
+// 线之后，或由 `KEELBASE_CONTRACT_DIR` 指定），没有就跳过，故今天的测试仍是封闭的。
+const CONTRACT_DIR = process.env.KEELBASE_CONTRACT_DIR
+  ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'Server-NestJS', 'specs', 'protocol');
+const NORMALIZE_VECTOR = join(CONTRACT_DIR, 'version-normalize-v1-vector.json');
+
+test(
+  'every case of the contract version vector holds here',
+  { skip: existsSync(NORMALIZE_VECTOR) ? false : `no vector at ${NORMALIZE_VECTOR}` },
+  () => {
+    const vector = JSON.parse(readFileSync(NORMALIZE_VECTOR, 'utf8'));
+    assert.ok(Array.isArray(vector.cases) && vector.cases.length > 0);
+    for (const c of vector.cases) {
+      const normalized = normalizeContractVersion(c.in);
+      assert.equal(normalized, c.expect.normalized, `${c.id}: normalized`);
+      assert.equal(isContractVersion(normalized), c.expect.valid, `${c.id}: valid`);
+    }
+  },
+);
