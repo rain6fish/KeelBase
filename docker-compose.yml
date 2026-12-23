@@ -96,7 +96,10 @@ services:
   # ---- D2-5 独立治理控制平面（可选编排）----
   # 业务系统（server）配 GOVERNANCE_URL=http://governance:3100 + GOVERNANCE_API_KEY 后，
   # AI 审计/副作用双写上报治理台；治理台连独立治理库（postgres 的 governance 库）。
-  # 治理库自动建表（GovernanceDataSource synchronize）；独立容器，与业务 server 解耦部署。
+  # The governance tables are not created by this compose file: `synchronize` is off under
+  # NODE_ENV=production and docker/init only creates the empty database. Prepare the schema first.
+  # 治理库的表不由本编排创建：production 下 `synchronize` 关闭，docker/init 只建空库；先备好 schema。
+  # 独立容器，与业务 server 解耦部署。
   governance:
     # Same reason as postgres above. / 与上面的 postgres 同一条理由。
     restart: unless-stopped

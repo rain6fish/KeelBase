@@ -50,6 +50,8 @@ SIDECAR_UPSTREAM_URL=https://api.deepseek.com SIDECAR_UPSTREAM_KEY=<llm-key> doc
 # 治理台 :3100 + sidecar :3200 一起起；健康 GET /api/v1/ai/health 与 GET /v1/health
 ```
 
+> **前置（生产）**：这条命令只起进程，**不建治理库的表**（`NODE_ENV=production` 时 `synchronize` 关闭）。新库先按 [governance-deploy.md](governance-deploy.md) §1.3 备好 schema；否则容器报健康、治理接口 500（`relation "ai_audit_logs" does not exist`）。
+
 ### 2. 起治理 sidecar（本地进程方式才需要这一步）
 
 ```bash
