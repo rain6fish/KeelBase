@@ -406,7 +406,9 @@ other-applicable-gaps: [id list / none]
 facts (closed set):
   runtime / host / hostOwnsBusinessWrite / hostOwnAiPath / auditGranularity /
   sharedCacheAcrossDeployments / nonDiscreteActionSurfacesExposed / packageHasExternalAnchor /
-  packageHasEffectWithoutSnapshot / packageHasOpenDispute / packageHasStalledRevoke / packageHasChatRow
+  packageHasEffectWithoutSnapshot / packageHasOpenDispute / packageHasStalledRevoke / packageHasChatRow /
+  externalWriteTargetWithoutStatusQuery / recordReviewConfigured / packageHasUnreviewedRows /
+  packageHasNotApplicableRows / packageHasIndependentActionCensus
 coverage-verdict: [complete / partial / unknown]
 coverage-registry: coverage-gaps.ts @ <commit> / coverage-gaps.json @ <commit>
 known-gaps (id + wire statement):
@@ -782,7 +784,9 @@ other-applicable-gaps: [id 列表 / 无]
 facts（闭集）:
   runtime / host / hostOwnsBusinessWrite / hostOwnAiPath / auditGranularity /
   sharedCacheAcrossDeployments / nonDiscreteActionSurfacesExposed / packageHasExternalAnchor /
-  packageHasEffectWithoutSnapshot / packageHasOpenDispute / packageHasStalledRevoke / packageHasChatRow
+  packageHasEffectWithoutSnapshot / packageHasOpenDispute / packageHasStalledRevoke / packageHasChatRow /
+  externalWriteTargetWithoutStatusQuery / recordReviewConfigured / packageHasUnreviewedRows /
+  packageHasNotApplicableRows / packageHasIndependentActionCensus
 coverage-verdict: [complete / partial / unknown]
 coverage-registry: coverage-gaps.ts @ <commit> / coverage-gaps.json @ <commit>
 known-gaps（id + wire statement）:

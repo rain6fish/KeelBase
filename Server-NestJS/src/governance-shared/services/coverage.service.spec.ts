@@ -25,6 +25,11 @@ const facts = (overrides: Partial<CoverageFacts> = {}): CoverageFacts => ({
   packageHasOpenDispute: false,
   packageHasStalledRevoke: false,
   packageHasChatRow: false,
+  // R-22: the clean fixture is a world that *has* an independent census of actions, so this gap does
+  // not fire; the cases that do fire it live in `coverage-gaps.spec.ts`.
+  // R-22：干净夹具是「已有独立动作清单」的世界，故这条缺口不出现；让它出现的用例在
+  // `coverage-gaps.spec.ts`。
+  packageHasIndependentActionCensus: true,
   externalWriteTargetWithoutStatusQuery: false,
   recordReviewConfigured: true,
   packageHasUnreviewedRows: false,

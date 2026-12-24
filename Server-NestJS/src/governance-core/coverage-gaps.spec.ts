@@ -14,16 +14,18 @@ import {
  * "we cannot even tell what is missing".
  *
  * The last two cases are the ones worth reading twice: **today no package can come back `complete`** —
- * `chain-tail-deletion` needs an external anchor the deployment has no endpoint for, and
- * `tool-output-not-in-audit-row` holds for every package by construction. Both are intended, not bugs.
- * If someone later "fixes" them by dropping a gap, those cases go red on purpose.
+ * three gaps keep every package off it: `chain-tail-deletion` needs an external anchor the deployment
+ * has no endpoint for, `action-never-recorded` needs an independent census of actions that nothing
+ * ingests, and `tool-output-not-in-audit-row` holds for every package by construction. All three are
+ * intended, not bugs. If someone later "fixes" them by dropping a gap, those cases go red on purpose.
  *
  * 这些用例钉的是「结论是**算出来的**」，以及登记表不会悄悄失去牙齿：id 稳定且唯一；出门的文本保持英文
  * （一份中文 `statement` 会被交给**没有 i18n 的第三方**）；只有 `high` 缺口才允许说「连漏了什么都说不出」。
  *
- * 最后两条值得读两遍：**今天没有一份包能判 `complete`** —— `chain-tail-deletion` 要靠外部锚，而本部署
- * 没有外部锚的端点；`tool-output-not-in-audit-row` 则按构造对每一份包都成立。两者都是**有意的**，不是 bug。
- * 若将来有人靠删掉缺口来「修」它，这些用例会**故意变红**。
+ * 最后两条案例值得读两遍：**今天没有一份包能判 `complete`** —— 有三条缺口把每一份包都挡在门外：
+ * `chain-tail-deletion` 要靠外部锚，而本部署没有外部锚的端点；`action-never-recorded` 要靠一份独立于
+ * 治理写入的动作清单，而今天没有摄取这样的源；`tool-output-not-in-audit-row` 则按构造对每一份包都成立。
+ * 三者都是**有意的**，不是 bug。若将来有人靠删掉缺口来「修」它，这些用例会**故意变红**。
  */
 const CLEAN: CoverageFacts = {
   runtime: 'ts',
@@ -38,6 +40,7 @@ const CLEAN: CoverageFacts = {
   packageHasOpenDispute: false,
   packageHasStalledRevoke: false,
   packageHasChatRow: false,
+  packageHasIndependentActionCensus: true,
   externalWriteTargetWithoutStatusQuery: false,
   recordReviewConfigured: true,
   packageHasUnreviewedRows: false,
@@ -125,6 +128,40 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
 
   it('结论：partial 与 unknown 并存时取 unknown（更强的那个说了算）', () => {
     expect(deriveVerdict(facts({ packageHasChatRow: true, hostOwnAiPath: true }))).toBe('unknown');
+  });
+
+  it('R-22：尾部被删与「动作从未写入」分成两条 —— 后者有自己的 id，前者的含义不变', () => {
+    const neverRecorded = COVERAGE_GAPS.find((g) => g.id === 'action-never-recorded');
+    expect(neverRecorded).toMatchObject({
+      severity: 'high',
+      affects: 'this_package',
+      verdictImpact: 'unknown',
+      appliesWhen: [{ fact: 'packageHasIndependentActionCensus', equals: false }],
+    });
+    // The tail gap keeps its original meaning: a row that *was* written and then removed. Reading it
+    // as «an action was never written» would put two different limitations under one id.
+    // 尾部那条保持原义：**写进去了、随后被删掉**。把它读成「动作从未写入」，就是让一个 id 同时承担
+    // 两条不同的限制。
+    expect(COVERAGE_GAPS.find((g) => g.id === 'chain-tail-deletion')!.statement).toMatch(
+      /removed from the tail/,
+    );
+    expect(neverRecorded!.statement).toMatch(/never reached a governed write point/);
+    expect(neverRecorded!.statement).toMatch(/not evidence that nothing occurred/);
+  });
+
+  it('R-22：没有独立动作清单 ⇒ 缺口适用、结论 unknown；有清单 ⇒ 这条不出现', () => {
+    // No ingested source enumerates actions independently of the governance writes, so the package
+    // cannot even name what it is missing.
+    // 没有任何已摄取的源能独立于治理写入地枚举动作，故这份包连漏了什么都说不出。
+    const without = facts({ packageHasIndependentActionCensus: false });
+    expect(applicableGaps(without).map((g) => g.id)).toContain('action-never-recorded');
+    expect(deriveVerdict(without)).toBe('unknown');
+
+    // A census closes it — and it is not the anchor: an anchor closes only the tail.
+    // 有清单才关得掉它 —— 而且它不是外部锚：锚只关链尾。
+    const withCensus = facts({ packageHasIndependentActionCensus: true });
+    expect(applicableGaps(withCensus).map((g) => g.id)).not.toContain('action-never-recorded');
+    expect(deriveVerdict(withCensus)).toBe('partial');
   });
 
   it('**今天没有外部锚的包一律判 unknown —— 这是有意的**', () => {

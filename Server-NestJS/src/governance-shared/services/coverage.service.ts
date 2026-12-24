@@ -32,7 +32,7 @@ import {
  * - **Scope facts** (`packageHas…`) — counted from the data in the scope, because "does this period
  *   contain an effect whose change was never captured" is not answerable from configuration.
  *
- * Two facts are deliberately pinned rather than derived; both say why, and neither is optimistic:
+ * Three facts are deliberately pinned rather than derived; each says why, and none is optimistic:
  * - `sharedCacheAcrossDeployments` — the code cannot see a second deployment sharing its Redis. `false`
  *   is the correct answer for the deployment shape this repository supports (one deployment, one set of
  *   databases), and the gap stays in the registry for the shape it does not support. There is no input
@@ -40,6 +40,9 @@ import {
  * - `packageHasExternalAnchor` — **the anchor has no endpoint** (measured 2026-10-16, AW-1). So a
  *   package cannot carry one, and the statement says `unknown` instead of pretending the chain is
  *   enough. This is the honest end of that finding.
+ * - `packageHasIndependentActionCensus` — nothing ingests a source that enumerates actions
+ *   independently of the governance writes (R-22), so `false`, and the statement says the package
+ *   cannot see an action that never reached a write point.
  *
  * 为某个口径组装覆盖声明 —— 「读了什么，以及这份读法**看不了**什么」。
  *
@@ -52,12 +55,14 @@ import {
  * - **口径事实**（`packageHas…`）—— 从该口径下的数据点出来，因为「这一期里有没有一次变更没被捕获」
  *   不是配置能回答的。
  *
- * 两条事实**有意写死**而不是派生，各自写明理由，且**都不乐观**：
+ * 三条事实**有意写死**而不是派生，各自写明理由，且**都不乐观**：
  * - `sharedCacheAcrossDeployments` —— 代码看不见是否另有部署共用它的 Redis。对本仓支持的部署形态
  *   （一个部署 + 一套库）取 `false` 是**正确**的，而那条缺口留在登记表里，供它不支持的形态用。今天
  *   没有那个输入口，**如实记下**而不是糊过去。
  * - `packageHasExternalAnchor` —— **外部锚没有端点**（2026-10-16 实测，`AW-1`）。故一份包带不了它，
  *   声明于是说 `unknown`，而不是假装链就够了。这是那条发现的**诚实收尾**。
+ * - `packageHasIndependentActionCensus` —— 没有任何源能独立于治理写入地枚举动作（R-22），故取 `false`，
+ *   声明如实说：从未走到写入点的动作，这份包看不见。
  */
 
 export interface CoverageSource {
@@ -272,6 +277,11 @@ export class CoverageService {
       packageHasOpenDispute: openDispute > 0,
       packageHasStalledRevoke: stalledRevoke > 0,
       packageHasChatRow: chatRows > 0,
+      // R-22: no ingested source enumerates actions independently of the governance writes, so an
+      // action that never reached a write point is invisible here — the honest `false`.
+      // R-22：没有任何已摄取的源能独立于治理写入地枚举动作，故从未走到写入点的动作在这里看不见 ——
+      // 诚实的 `false`。
+      packageHasIndependentActionCensus: false,
       externalWriteTargetWithoutStatusQuery: await this.hasWriteTargetWithoutStatusQuery(),
       recordReviewConfigured,
       packageHasUnreviewedRows: unreviewedRows > 0,
