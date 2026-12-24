@@ -67,6 +67,18 @@ export interface CoverageFacts {
   /** Package holds at least one chat row. / 包里至少有一条 chat 行。 */
   packageHasChatRow: boolean;
   /**
+   * The package carries a census of the actions that occurred in its window **independent** of the
+   * governance engine having written a row for them (for example a host-side write log), so an action
+   * that was never recorded can be noticed rather than merely absent. An external anchor does **not**
+   * count: it fixes the tail of the chain, not the set of actions that happened. False in both
+   * assemblies today — nothing ingests such a source.
+   *
+   * 本包带有一份「本窗口发生过哪些动作」的清单，且它**不依赖**治理引擎是否为该动作写过行（例如宿主侧
+   * 的写日志），于是「从未被记下来的动作」能被**发现**，而不只是缺席。外部锚**不算**：它固定的是链尾，
+   * 不是「发生过哪些动作」这个集合。今天两个装配点都取 `false` —— 没有摄取这样的源。
+   */
+  packageHasIndependentActionCensus: boolean;
+  /**
    * The deployment writes to at least one external target that offers **no status query**, so a
    * timed-out write's outcome cannot be resolved after the fact (AW-17).
    *
@@ -330,6 +342,26 @@ export const COVERAGE_GAPS: readonly CoverageGap[] = [
     statement:
       'Tool outputs are not part of the hash-chained audit record: a row records the tool and its arguments, not what the tool returned; where retention is enabled, the body is kept off-chain by audit row id after masking and sanitization, and by default only calls whose result was truncated for the model are retained. Bodies expire after 30 days with a 256 KB per-body cap, after which only a tombstone of hashes, sizes and state remains, so this package cannot be read as having retained what the tool returned.',
     origin: 'F-45 / C1（2026-12-12 裁 B，台账 L1249-1250）',
+  },
+  {
+    id: 'action-never-recorded',
+    severity: 'high',
+    affects: 'this_package',
+    // `unknown`, not `partial`: what is missing cannot be named, because an action that was never
+    // written leaves nothing to name. This is the other half of `chain-tail-deletion`, which is about
+    // a row that *was* written and then removed; this one is about the row that was never written at
+    // all. The governed path narrows it — the write guard claims a placeholder before executing
+    // (`tool-execution.service.ts` → `claimWrite`), so a crash mid-call leaves a visible row with an
+    // unknown outcome — but anything outside the governed path leaves no trace whatsoever.
+    // `unknown` 而不是 `partial`：漏了什么**叫不出**，因为从未被写入的动作什么也没留下。这是
+    // `chain-tail-deletion` 的**另一半** —— 那条说的是**写过之后被删掉**的行，这条说的是**从来没写过**
+    // 的行。受治路径把它收窄了一半 —— 写闸在执行前先落占位（`tool-execution.service.ts` 调 `claimWrite`），
+    // 崩在中间会留下一条结局未知的可见行 —— 但治理路径之外的动作不留任何痕迹。
+    verdictImpact: 'unknown',
+    appliesWhen: [{ fact: 'packageHasIndependentActionCensus', equals: false }],
+    statement:
+      'A row exists here only because the governance engine wrote it while processing an action; an action that occurred but never reached a governed write point leaves nothing behind. This package carries no independent census of what happened, so what is missing from it cannot even be named, and an absence here is not evidence that nothing occurred.',
+    origin: 'R-22（2026-12 dev.to 读者反馈，评论 413lf / 文章 4ekk）',
   },
 ];
 

@@ -1156,6 +1156,11 @@ export class AuditEvidenceService {
         // 仅当被打包的那条动作**就是** chat 行时为真：那才是「正文靠引用」适用于本包的时候。不是对
         // 「有没有会话」的猜测。
         packageHasChatRow: trigger?.action === 'chat',
+        // R-22: one action, packaged from the rows it left — this assembly holds no independent
+        // census of the actions that happened, so an action that was never written is outside it.
+        // R-22：单条动作，由它留下的行打包而成 —— 这次装配手上没有「发生过哪些动作」的独立清单，
+        // 故从未被写入的动作在包外。
+        packageHasIndependentActionCensus: false,
         externalWriteTargetWithoutStatusQuery,
         // AW-12: for a single-action package the question is that one row — is it covered by a review
         // receipt? Absent the review service the honest answer is «cannot establish», never «reviewed».
