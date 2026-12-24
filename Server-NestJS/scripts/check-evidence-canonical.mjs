@@ -129,19 +129,19 @@ function keysFromVerifier(src) {
   return directKeys(src.slice(open + anchor.length, end), 'verify-evidence.mjs');
 }
 
-/** `/1` / `/2` / `/5` package canonical: the export-side literal (compliance is unconditional here). */
-/** `/1` / `/2` / `/5` 整包 canonical：导出侧字面量（此处 compliance 无条件包含）。 */
+/** `/1`–`/10` package canonical: the export-side literal (compliance is unconditional here). */
+/** `/1`–`/10` 整包 canonical：导出侧字面量（此处 compliance 无条件包含）。 */
 function keysFromAuditPackage(src) {
   const anchor = 'const canonical = JSON.stringify({';
   const open = src.indexOf(anchor);
-  if (open < 0) throw new Error('audit-evidence.service.ts 未找到 /1|/2|/5 整包 canonical 字面量');
+  if (open < 0) throw new Error('audit-evidence.service.ts 未找到 /1–/10 整包 canonical 字面量');
   const end = src.indexOf('});', open);
-  if (end < 0) throw new Error('audit-evidence.service.ts 的 /1|/2|/5 整包 canonical 字面量没有闭合');
-  return directKeys(src.slice(open + anchor.length, end), 'audit-evidence.service.ts（/1|/2|/5 整包）');
+  if (end < 0) throw new Error('audit-evidence.service.ts 的 /1–/10 整包 canonical 字面量没有闭合');
+  return directKeys(src.slice(open + anchor.length, end), 'audit-evidence.service.ts（/1–/10 整包）');
 }
 
-/** `/1` / `/2` / `/5` package canonical: the scripts-side single source shared by verifier + period report. */
-/** `/1` / `/2` / `/5` 整包 canonical：脚本侧单源，离线验证与期间报告共用。 */
+/** `/1`–`/10` package canonical: the scripts-side single source shared by verifier + period report. */
+/** `/1`–`/10` 整包 canonical：脚本侧单源，离线验证与期间报告共用。 */
 function keysFromPackageCanonical(src) {
   const anchor = 'return JSON.stringify({';
   const open = src.indexOf(anchor);
@@ -256,10 +256,10 @@ if (auditPackageKeys.length > 0 && sameOrder(packageCanonicalKeys, auditPackageK
     bad('自我判据失效：/2 整包键序比较识别不出一次交换，绿灯不可信');
     failed = true;
   } else {
-    ok(`证据包 /1|/2|/5 canonical 键序两处一致（${auditPackageKeys.join(' → ')}）`);
+    ok(`证据包 /1–/10 canonical 键序两处一致（${auditPackageKeys.join(' → ')}）`);
   }
 } else {
-  bad('证据包 /1|/2|/5 canonical 键序发散：导出侧与 scripts/lib/evidence-package-canonical.mjs 未同键同序');
+  bad('证据包 /1–/10 canonical 键序发散：导出侧与 scripts/lib/evidence-package-canonical.mjs 未同键同序');
   console.error(`  导出侧: [${auditPackageKeys.join(', ')}]`);
   console.error(`  脚本侧: [${packageCanonicalKeys.join(', ')}]`);
   failed = true;

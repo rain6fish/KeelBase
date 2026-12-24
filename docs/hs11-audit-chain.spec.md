@@ -203,6 +203,20 @@ Neither shape makes the stamp **correct**. Both attest that this party recorded 
 
 两种形状都**不**让时间戳变**正确**。它们都只证明「这一方记下了这个值」。诚实的标签只有 `signed-by-receiver`，并且要带上与「产出方签名的时间戳」同样的那句告诫。
 
+### 6.5 周期证据包的覆盖声明 / 6.5 The period package's coverage statement
+
+Every period export (`GET /audit/action-report/export`) emits `keelbase-audit-evidence/10`: the `/9` shape plus a **signed** `coverage` statement. Outside the signed bytes a declaration can be rewritten after export into a prettier one and still verify — that is decoration, not evidence. The evidence root has carried this since `/4`; the period package — the artifact most easily read as a total ledger — now carries it too. The offline verifier checks the section's shape and its internal consistency (`complete` ⇔ no gaps); a package that lost the section does not verify as if it had said something.
+
+**Window.** The statement describes the **whole chain the package carries**: `since` is the earliest chained row's `createdAt`, `to` is `exportedAt`, and the request's `since` / `userId` do **not** narrow it. The `report` half is a projection inside that window; the chain half is deliberately whole, so a statement about the narrowed half alone would leave the rest of the chain undescribed — exactly the silence this section exists to break.
+
+**Facts.** The fact set is the one `CoverageService` already produces for a period (`coverage.service.ts`); the export defines none of its own, so this statement cannot drift from `GET /audit/coverage`. Each fact is counted over that window. Two are pinned rather than derived, both pessimistic: `packageHasExternalAnchor` is `false` because no endpoint produces an external anchor (AW-1), and `packageHasIndependentActionCensus` is `false` because nothing ingests a source that enumerates actions independently of the governed writes (R-22). The remaining `packageHas…` facts are counted from the window's rows (effects without a snapshot, open disputes, stalled revokes, chat rows, unreviewed and declared-exempt rows); deployment facts come from configuration and the governance policy.
+
+每次周期导出（`GET /audit/action-report/export`）产出 `keelbase-audit-evidence/10`：`/9` 形状再加一个**入签**的 `coverage` 声明。签名之外，声明可以在导出之后被改写成更漂亮的版本而仍然验过 —— 那只是装饰，不是证据。证据根自 `/4` 起就带着它；周期包 —— 最容易被读成一本完整总账的那件产物 —— 现在也带着。离线验证器检查该段的形状与其内部一致性（`complete` ⇔ 无缺口）；丢了这一段的包，不会验成「它已经说了什么」。
+
+**窗口。** 声明描述的是**这份包携带的整条链**：`since` 取最早一条已入链行的 `createdAt`，`to` 取 `exportedAt`，请求的 `since` / `userId` **不**收窄它。`report` 那一半是该窗口内的投影；链那一半有意保持完整，故只描述按范围收窄的那一半，会让链的其余部分无人陈述 —— 恰恰是这一段要打破的那种沉默。
+
+**事实。** 事实集就是 `CoverageService` 已经为周期产出的一组（`coverage.service.ts`）；导出侧不自己定义任何一条，故这份声明不会与 `GET /audit/coverage` 漂移。每条事实都在该窗口内计数。两条写死而非派生，且都取悲观侧：`packageHasExternalAnchor` 取 `false`，因为没有端点产出外部锚（AW-1）；`packageHasIndependentActionCensus` 取 `false`，因为没有任何源能独立于治理写入地枚举动作（R-22）。其余 `packageHas…` 从窗口内的行点出来（无快照的副作用、未了结争议、滞留补偿、对话行、未复核与声明豁免的行）；部署事实读自配置与治理策略。
+
 ---
 
 ## 7. 测试 / 7. Tests

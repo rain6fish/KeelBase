@@ -100,15 +100,17 @@ describe('CE-1 wire Schema 冻结（specs/protocol/schemas v1/v2/v3 + registry�
   // 只放「改过的那几个」schema，其余 `$ref` 要落到 v1，故不能按版本目录隔离注册。代价是同名 `$id`
   // 会被同键覆盖，而原先胜出者**取决于目录读取顺序**：一旦旧版本胜出，registry 里声明为 v3 的对象，
   // 其样例就会被 **v2 的 schema** 校验（假过或假红），且被覆盖的那份从未作为校验依据。
-  // 现按路径排序（v1 → v2 → v3）令最高版本确定性胜出，并把「被覆盖的旧版本文件」显式登记——
-  // 见下面「同名 $id」断言。
+  // 现按**数值版本**排序（v1 → v2 → … → v9 → v10）令最高版本确定性胜出，并把「被覆盖的旧版本文件」
+  // 显式登记——见下面「同名 $id」断言。纯字典序在两位数版本上会反向：`v10` 作为文本排在 `v9` 之前，
+  // 于是最高版本反而被上一版压掉（R-23 引入 v10 时暴露）。
   const root = resolve(SPECS, registry.schemasDir);
   const schemas = new Map<string, { schema: object; path: string }>();
   const superseded: Array<{ id: string; path: string }> = [];
+  const vnumOf = (p: string) => Number(/(?:^|\/)v(\d+)\//.exec(p)?.[1] ?? 0);
   const files = (readdirSync(root, { recursive: true }) as string[])
     .filter((f) => f.endsWith('.schema.json'))
     .map((f) => f.replace(/\\/g, '/'))
-    .sort();
+    .sort((a, b) => vnumOf(a) - vnumOf(b) || a.localeCompare(b));
   for (const f of files) {
     const schema = JSON.parse(readFileSync(resolve(root, f), 'utf8')) as { $id?: string };
     if (!schema.$id) {
@@ -134,9 +136,9 @@ describe('CE-1 wire Schema 冻结（specs/protocol/schemas v1/v2/v3 + registry�
   }
 
   it('同名 $id：高版本确定性胜出，被覆盖的旧版本如实登记（防旧版本反压 → 用错 schema 校验样例）', () => {
-    // 全库当前只有一处：`evidence-package.schema.json`（v2 冻结 / v3 现行）。这条把「旧版本被新版本
-    // 覆盖」从「读目录顺序的运气」变成受检事实：若排序或布局变化让 v2 反压 v3，本断言即红
-    // （届时 v3 样例会被 v2 schema 校验而无人察觉）。
+    // `evidence-package.schema.json` 在 v1–v10 各版本目录下同名发布（裸 `$id` 是跨文件 `$ref` 所需）。
+    // 这条把「旧版本被新版本覆盖」从「读目录顺序的运气」变成受检事实：若排序或布局变化让旧版反压新版，
+    // 本断言即红（届时新版本样例会被旧 schema 校验而无人察觉）。
     const vnum = (p: string) => Number(/^v(\d+)\//.exec(p)?.[1] ?? 0);
     for (const s of superseded) {
       const winner = schemas.get(s.id);

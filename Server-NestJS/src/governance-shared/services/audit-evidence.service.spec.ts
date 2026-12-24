@@ -35,6 +35,30 @@ const coverageStub = () => ({
     verdict: 'unknown',
     gaps: [],
   })),
+  // R-23: the package's own statement is assembled by `forScope` over the chain's span. Fixed here
+  // for the same reason: this spec pins that `/10` carries a non-empty, signed section, not how the
+  // facts are counted (`coverage.service.spec.ts` covers that).
+  // R-23：包自己的声明由 `forScope` 按链的跨度组装。这里同样固定：本 spec 钉的是 `/10` 带着一个
+  // 非空、入签的段，而不是事实怎么数（那由 `coverage.service.spec.ts` 覆盖）。
+  forScope: jest.fn(async (scope: { since: Date; until: Date }) => ({
+    registryRevision: 'test-rev',
+    scope: {
+      kind: 'period',
+      since: scope.since.toISOString(),
+      to: scope.until.toISOString(),
+      subjectRef: null,
+    },
+    sources: [{ id: 'ai_audit_chain', state: 'complete', rows: 0 }],
+    verdict: 'partial',
+    gaps: [
+      {
+        id: 'action-never-recorded',
+        severity: 'high',
+        affects: 'this_package',
+        statement: 'An action that never reached a write point leaves no row here.',
+      },
+    ],
+  })),
 });
 
 /**
@@ -911,7 +935,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           { id: 2, userId: '42', conversationId: null, action: 'chat', detail: 'hello', model: null, provider: null, promptTokens: null, completionTokens: null, durationMs: null, isError: false, errorMessage: null, authorization: null, prevHash: 'a'.repeat(64), hash: 'b'.repeat(64) },
         ]));
         const out = await service.getActionReportExport({});
-        expect(out.format).toBe('keelbase-audit-evidence/9');
+        expect(out.format).toBe('keelbase-audit-evidence/10');
         expect(out.generator).toBe('keelbase-audit-export');
         expect(out.compliance).toEqual([]); // mock report 无 samples → 空合规段
         expect(out.chain).toHaveLength(2);
@@ -921,14 +945,14 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
         // payload 与写入侧一致（feedback/businessEvent 恒 null，供离线重算）
         expect(out.chain[0].payload).toMatchObject({ userId: '42', action: 'tool_call', completionTokens: 5, feedback: null, businessEvent: null, evidence: null });
         expect(out.signature?.hmac).toMatch(/^[0-9a-f]{64}$/);
-        // The `/9` branch names every top-level key the export emits, `releaseReadings` and
-        // `rowRoles` included: exact equality is now the contract check (no off-chain exception).
-        // ② 绑定：证据包(/9)键集 == evidence-package v9 契约的 /9 分支
-        // `/9` 分支逐一点名导出会发出的顶层键，含 `releaseReadings` 与 `rowRoles`：精确相等。
+        // The `/10` branch names every top-level key the export emits, `releaseReadings`, `rowRoles`
+        // and `coverage` included: exact equality is now the contract check (no off-chain exception).
+        // ② 绑定：证据包(/10)键集 == evidence-package v10 契约的 /10 分支
+        // `/10` 分支逐一点名导出会发出的顶层键，含 `releaseReadings`、`rowRoles` 与 `coverage`：精确相等。
         const pkgSchema = JSON.parse(
-          readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v9/evidence-package.schema.json'), 'utf8'),
+          readFileSync(resolve(__dirname, '../../../specs/protocol/schemas/v10/evidence-package.schema.json'), 'utf8'),
         ) as { oneOf: Array<{ properties: Record<string, unknown> & { format?: { const: string } } }> };
-        const branch = pkgSchema.oneOf.find((b) => b.properties.format?.const === 'keelbase-audit-evidence/9');
+        const branch = pkgSchema.oneOf.find((b) => b.properties.format?.const === 'keelbase-audit-evidence/10');
         expect(branch).toBeDefined();
         expect(Object.keys(out).sort()).toEqual(Object.keys(branch!.properties).sort());
       } finally {
@@ -937,7 +961,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
       }
     });
 
-    it('R-16：/9 入签每行的角色（原样拷贝链外列；未记录为 null）', async () => {
+    it('R-16：/10 仍入签每行的角色（原样拷贝链外列；未记录为 null）', async () => {
       (service as any).getActionReport = jest.fn().mockResolvedValue({
         summary: { executed: 1 },
         hashChain: { valid: true, checked: 2, brokenIndex: null },
@@ -963,7 +987,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
         ]));
         const out = await service.getActionReportExport({});
 
-        expect(out.format).toBe('keelbase-audit-evidence/9');
+        expect(out.format).toBe('keelbase-audit-evidence/10');
         expect(out.rowRoles).toEqual([
           { auditRowId: 1, triggerUserId: '42', approverUserId: '7', executorKind: 'agent' },
           { auditRowId: 2, triggerUserId: null, approverUserId: null, executorKind: null },
@@ -979,6 +1003,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           chain: out.chain,
           releaseReadings: out.releaseReadings,
           rowRoles: out.rowRoles,
+          coverage: out.coverage,
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).toBe(createHmac('sha256', KEY).update(canonical).digest('hex'));
@@ -992,9 +1017,86 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           chain: out.chain,
           releaseReadings: out.releaseReadings,
           rowRoles: flippedRoles,
+          coverage: out.coverage,
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).not.toBe(createHmac('sha256', KEY).update(flipped).digest('hex'));
+      } finally {
+        if (prevKey === undefined) delete process.env.AUDIT_HMAC_KEY;
+        else process.env.AUDIT_HMAC_KEY = prevKey;
+      }
+    });
+
+    it('R-23：/10 入签覆盖声明（段存在且非空；改写结论即破签）', async () => {
+      (service as any).getActionReport = jest.fn().mockResolvedValue({
+        summary: { executed: 1 },
+        hashChain: { valid: true, checked: 1, brokenIndex: null },
+        effectDiffs: [],
+        samples: [],
+      });
+      const prevKey = process.env.AUDIT_HMAC_KEY;
+      const KEY = 'cd'.repeat(32);
+      process.env.AUDIT_HMAC_KEY = KEY;
+      try {
+        logRepo.find.mockResolvedValue(rows([
+          { id: 1, userId: '42', action: 'tool_call', detail: 'create_todo({})', createdAt: new Date('2026-09-01T00:00:00Z'), prevHash: null, hash: 'a'.repeat(64) },
+          { id: 2, userId: '42', action: 'chat', detail: 'hi', createdAt: new Date('2026-09-02T00:00:00Z'), prevHash: 'a'.repeat(64), hash: 'b'.repeat(64) },
+        ]));
+        const out = await service.getActionReportExport({});
+        expect(out.format).toBe('keelbase-audit-evidence/10');
+        expect(out.coverage.gaps.length).toBeGreaterThan(0);
+        // The window is the **chain's span**, not the request's narrowing: the earliest chained row
+        // to `exportedAt`. The `report` half is a projection inside it.
+        // 窗口是**链的跨度**，不是请求的收窄：最早一条链行到 `exportedAt`。`report` 那一半是其内的投影。
+        expect(out.coverage.scope).toMatchObject({
+          kind: 'period',
+          since: '2026-09-01T00:00:00.000Z',
+          to: out.exportedAt,
+          subjectRef: null,
+        });
+
+        // The section is inside the canonical: recomputing with it matches, rewriting the verdict breaks it.
+        // 本段在 canonical 里：带上它复现与签名一致，改写结论即破签。
+        const canonical = JSON.stringify({
+          summary: out.report.summary,
+          hashChain: out.report.hashChain,
+          effectDiffs: out.report.effectDiffs,
+          compliance: out.compliance,
+          chain: out.chain,
+          releaseReadings: out.releaseReadings,
+          rowRoles: out.rowRoles,
+          coverage: out.coverage,
+          exportedAt: out.exportedAt,
+        });
+        expect(out.signature?.hmac).toBe(createHmac('sha256', KEY).update(canonical).digest('hex'));
+        const flippedCoverage = { ...out.coverage, verdict: 'complete' };
+        const flipped = JSON.stringify({
+          summary: out.report.summary,
+          hashChain: out.report.hashChain,
+          effectDiffs: out.report.effectDiffs,
+          compliance: out.compliance,
+          chain: out.chain,
+          releaseReadings: out.releaseReadings,
+          rowRoles: out.rowRoles,
+          coverage: flippedCoverage,
+          exportedAt: out.exportedAt,
+        });
+        expect(out.signature?.hmac).not.toBe(createHmac('sha256', KEY).update(flipped).digest('hex'));
+
+        // The other half of the guarantee: `/1`–`/9` canonical bytes carry no `coverage` key. The
+        // shared single source gates it on the format; the exact historical bytes are pinned by the
+        // contract vector (`package-1-conditional-omission` / `package-8-fixed-order`) that
+        // `scripts/check-evidence-canonical.mjs` replays against the runtime.
+        // 另一半保证：`/1`–`/9` 的 canonical 字节不含 `coverage` 键。共享单源按格式条件化；精确的历史
+        // 字节由契约向量（`package-1-conditional-omission` / `package-8-fixed-order`）钉住，
+        // `scripts/check-evidence-canonical.mjs` 会拿它对运行时重放。
+        const canonicalSrc = readFileSync(
+          resolve(__dirname, '../../../scripts/lib/evidence-package-canonical.mjs'),
+          'utf8',
+        );
+        expect(canonicalSrc).toMatch(
+          /format === 'keelbase-audit-evidence\/10' \? \{ coverage: pkg\.coverage \} : \{\}/,
+        );
       } finally {
         if (prevKey === undefined) delete process.env.AUDIT_HMAC_KEY;
         else process.env.AUDIT_HMAC_KEY = prevKey;
@@ -1121,6 +1223,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           chain: out.chain,
           releaseReadings: out.releaseReadings,
           rowRoles: out.rowRoles,
+          coverage: out.coverage,
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).toBe(createHmac('sha256', KEY).update(canonical).digest('hex'));
@@ -1136,6 +1239,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           chain: out.chain,
           releaseReadings: flippedEntries,
           rowRoles: out.rowRoles,
+          coverage: out.coverage,
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).not.toBe(createHmac('sha256', KEY).update(flipped).digest('hex'));
@@ -1146,6 +1250,7 @@ describe('AuditEvidenceService（报表 / 链校验 / 证据装配）', () => {
           compliance: out.compliance,
           chain: out.chain,
           rowRoles: out.rowRoles,
+          coverage: out.coverage,
           exportedAt: out.exportedAt,
         });
         expect(out.signature?.hmac).not.toBe(

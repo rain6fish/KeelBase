@@ -188,14 +188,15 @@ export interface ActionReportExport {
   /** 生成的工具（AUDIT_HMAC_KEY 或 ENCRYPTION_KEY，非空时） */
   generator: string;
   /**
-   * A2: the evidence-package format version (`keelbase-audit-evidence/9` — the A-6 compliance
+   * A2: the evidence-package format version (`keelbase-audit-evidence/10` — the A-6 compliance
    * section, the signed `releaseReadings` section, each release entry's frozen `warrant` /
-   * `applicability` / `resolvedAt` since `/8`, and a signed `rowRoles` section since `/9`; `/1`–`/8`
-   * are historical).
+   * `applicability` / `resolvedAt` since `/8`, a signed `rowRoles` section since `/9`, and a signed
+   * `coverage` statement since `/10`; `/1`–`/9` are historical).
    *
-   * A2：证据包格式版本（`keelbase-audit-evidence/9` —— A-6 的 compliance 段 + 入签的
+   * A2：证据包格式版本（`keelbase-audit-evidence/10` —— A-6 的 compliance 段 + 入签的
    * `releaseReadings` 段，自 `/8` 起每个释放条目另带冻结的 `warrant` / `applicability` /
-   * `resolvedAt`，自 `/9` 起另带入签的 `rowRoles` 段；`/1`–`/8` 为历史版本）。
+   * `resolvedAt`，自 `/9` 起另带入签的 `rowRoles` 段，自 `/10` 起另带入签的 `coverage` 声明；
+   * `/1`–`/9` 为历史版本）。
    */
   format: string;
   /** ActionReport 全量（含 hashChain verify） */
@@ -284,6 +285,28 @@ export interface ActionReportExport {
     /** `null` = the row predates the column. / `null` = 该行早于这一列。 */
     executorKind: 'person' | 'agent' | 'service' | 'scheduler' | null;
   }>;
+  /**
+   * R-23, signed since `/10`: what the package's chain half can and cannot show. The evidence root
+   * has carried this declaration since `/4`; the period package — the artifact a reader is most
+   * likely to take as a complete ledger — did not. It is **inside** the canonical, because a
+   * declaration that can be rewritten after export is decoration, not evidence.
+   *
+   * <p><b>Window.</b> The statement describes the **whole chain this package carries**: `since` is
+   * the earliest chained row's `createdAt`, `to` is `exportedAt`, and it is **not** narrowed by the
+   * request's `since` / `userId`. The `report` half is a projection inside that window; the chain
+   * half is deliberately whole, so a statement about the scoped half alone would leave the rest of
+   * the chain undescribed — exactly the silence this section exists to break.
+   *
+   * R-23，自 `/10` 起入签：这份包的链那一半能看见什么、看不了什么。证据根自 `/4` 起就带着这份声明；
+   * 周期包 —— 最容易被读者当成一本完整总账的那件产物 —— 此前没有。它在 canonical **里面**，因为
+   * 导出之后还能被改写的声明只是装饰，不是证据。
+   *
+   * <p>**窗口**：本声明描述的是**这份包携带的整条链** —— `since` 取最早一条已入链行的 `createdAt`，
+   * `to` 取 `exportedAt`，**不**按请求的 `since` / `userId` 收窄。`report` 那一半是该窗口内的一个
+   * 投影；链那一半有意保持完整，故只描述按范围收窄的那一半，会让链的其余部分无人陈述 —— 恰恰是
+   * 这一段要打破的那种沉默。
+   */
+  coverage: CoverageStatement;
   /** 证据包签名（§3 / §11）：{hmac=HMAC-SHA256 应用内快验, sm2=非对称第三方独立验签}；未配任何密钥时为 null */
   signature: EvidenceSignature | null;
 }
@@ -857,6 +880,42 @@ export class AuditEvidenceService {
       approverUserId: r.approverUserId ?? null,
       executorKind: (r.executorKind ?? null) as ActionReportExport['rowRoles'][number]['executorKind'],
     }));
+    // R-23: the package's own coverage statement, over the **whole chain** it carries. The `report`
+    // half is a projection inside this window; the chain half is whole on purpose, so the window is
+    // the chain's span, not the request's `since` / `userId`. Facts come from `CoverageService` — the
+    // single producer of fact sets — so this section cannot drift from `/audit/coverage`. An empty
+    // chain yields a zero-length window at `exportedAt`: the statement still says what it read.
+    //
+    // Every `CoverageFacts` member applies here as it does to a period statement, because a package
+    // **is** a period reading: deployment facts (runtime, host, granularity) read from configuration
+    // and the governance policy; the pinned `packageHasExternalAnchor` (no endpoint produces one) and
+    // `packageHasIndependentActionCensus` (nothing ingests such a source) stay `false`, as at every
+    // assembly point; the rest are counted over the window's rows — effects without a snapshot, open
+    // disputes, stalled revokes, chat rows, review assignment, unreviewed and declared-exempt rows,
+    // and whether any outbound write target lacks a status query. Each fact's meaning and why it
+    // matters is documented where it is defined (`coverage-gaps.ts`); repeating them here would be a
+    // second definition of the same fact set.
+    //
+    // R-23：这份包自己的覆盖声明，口径是它携带的**整条链**。`report` 那一半是该窗口内的投影；链那一半
+    // 有意完整，故窗口取链的跨度，而不是请求的 `since` / `userId`。事实由 `CoverageService` 产出 ——
+    // 它是事实集的唯一生产者 —— 故本段不会与 `/audit/coverage` 漂移。空链得到 `exportedAt` 上的零长
+    // 窗口：声明仍如实说出它读了什么。
+    //
+    // `CoverageFacts` 的每个成员在这里都像对一份周期声明那样适用，因为包**就是**一次周期读法：部署
+    // 事实（runtime、host、粒度）读自配置与治理策略；两条写死的 `packageHasExternalAnchor`（没有端点
+    // 产出它）与 `packageHasIndependentActionCensus`（没有源可摄取）保持 `false`，与每个装配点一致；
+    // 其余从窗口内的行点出来 —— 无快照的副作用、未了结争议、滞留补偿、对话行、复核指派、未复核与
+    // 声明豁免的行，以及是否有出站写目标缺少状态查询。每条事实的含义与它为何要紧写在定义处
+    //（`coverage-gaps.ts`）；在这里复述，等于给同一组事实写第二份定义。
+    const chainSince = rows.reduce<Date>(
+      (min, r) => {
+        const at = r.createdAt ? new Date(r.createdAt) : null;
+        return at && at < min ? at : min;
+      },
+      new Date(exportedAt),
+    );
+    const coverage = await this.coverage.forScope({ since: chainSince, until: new Date(exportedAt) });
+    const format = 'keelbase-audit-evidence/10';
     const canonical = JSON.stringify({
       summary: report.summary,
       hashChain: report.hashChain,
@@ -873,23 +932,29 @@ export class AuditEvidenceService {
       // flipped role must break the signature rather than rest on bytes nobody signed.
       // 自 `/9` 起入签，理由相同：角色是链外列的拷贝，翻转它必须破签，而不是立在没有签过的字节上。
       rowRoles,
+      // Signed since `/10`: a coverage statement outside the signed bytes could be rewritten after
+      // export into a prettier one, and it would still verify — decoration. Signed, it is evidence.
+      // 自 `/10` 起入签：签名之外的覆盖声明可以在导出之后被改写成更漂亮的版本而不破签 —— 那只是装饰。
+      // 被签住，它才是证据。
+      ...(format === 'keelbase-audit-evidence/10' ? { coverage: coverage } : {}),
       exportedAt,
     });
     const signature = this._buildSignature(canonical, signingKey);
     return {
       exportedAt,
       generator: 'keelbase-audit-export',
-      // `/9` = the `/8` shape plus the signed `rowRoles` section (R-16). The format namespace is
-      // shared with the evidence root, where `/7` is taken by the revoke-state root; `/1`–`/8` keep
+      // `/10` = the `/9` shape plus the signed `coverage` statement (R-23). The format namespace is
+      // shared with the evidence root, where `/7` is taken by the revoke-state root; `/1`–`/9` keep
       // their historical bytes.
-      // `/9` = `/8` 形状 + 入签的 `rowRoles` 段（R-16）。格式号与证据根共用，`/7` 已给带撤销态的证据根；
-      // `/1`–`/8` 保持其历史字节。
-      format: 'keelbase-audit-evidence/9',
+      // `/10` = `/9` 形状 + 入签的 `coverage` 声明（R-23）。格式号与证据根共用，`/7` 已给带撤销态的证据根；
+      // `/1`–`/9` 保持其历史字节。
+      format,
       report,
       compliance,
       chain,
       releaseReadings,
       rowRoles,
+      coverage,
       signature,
     };
   }

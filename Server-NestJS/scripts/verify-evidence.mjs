@@ -5,7 +5,7 @@
  * A2 审计证据包离线机器验证（证据分层 L1 离线复核）：审计机构/第三方不装 KeelBase 即可独立验证证据包。
  *
  * 输入：
- *   - keelbase-audit-evidence/1、/2、/5、/8、/9：GET /audit/action-report/export 导出（单链全量，report+compliance+chain；
+ *   - keelbase-audit-evidence/1、/2、/5、/8、/9、/10：GET /audit/action-report/export 导出（单链全量，report+compliance+chain；
  *     /5 另加**入签**的 releaseReadings 段，/8 在释放条目内加冻结的 R-15 陈述，/9 另加**入签**的 rowRoles 段）。
  *   - keelbase-audit-evidence/3、/4、/6（① 证据根 AUDIT-ID）：GET /ai/governance/evidence-root/:resultType/:resultId 导出——
  *     单条业务动作跨链证据根（chains.aiAudit + chains.operationAudit 子链行 + side-effect 锚 + root 根锚；
@@ -305,17 +305,17 @@ console.log('═══ A2 审计证据包离线验证（不依赖 KeelBase）═
 console.log(`证据包：${fileArg}`);
 
 /**
- * The format namespace is **shared**: `/1` `/2` `/5` `/8` `/9` are packages, `/3` `/4` `/6` `/7` are
+ * The format namespace is **shared**: `/1` `/2` `/5` `/8` `/9` `/10` are packages, `/3` `/4` `/6` `/7` are
  * evidence roots. `/5` is the next package version (not `/3` — that number is the evidence root's) and
  * `/6` the next evidence-root version. `/6` adds a required `targetStatusReadings` section to the signed
  * canonical, `/7` adds a signed `revokeState`, `/8` the frozen R-15 statements inside each release
- * entry, and `/9` a signed `rowRoles` section (one entry per chain row); `/3`–`/8` keep their
- * historical bytes.
+ * entry, `/9` a signed `rowRoles` section (one entry per chain row), and `/10` a signed `coverage`
+ * statement — the package's own "what this reading cannot show"; `/3`–`/9` keep their historical bytes.
  *
- * 格式号是**共用**的：`/1` `/2` `/5` `/8` `/9` 是证据包，`/3` `/4` `/6` `/7` 是证据根。`/5` 是下一个包版本
+ * 格式号是**共用**的：`/1` `/2` `/5` `/8` `/9` `/10` 是证据包，`/3` `/4` `/6` `/7` 是证据根。`/5` 是下一个包版本
  * （不是 `/3` —— 那个号属于证据根），`/6` 是下一个证据根版本，`/7` 证据根另带入签的 `revokeState`，
- * `/8` 证据包在释放条目上另带入签的 R-15 陈述，`/9` 证据包另带入签的 `rowRoles` 段（每条链行一条）。
- * `/3`–`/8` 保持其历史字节不变。
+ * `/8` 证据包在释放条目上另带入签的 R-15 陈述，`/9` 证据包另带入签的 `rowRoles` 段（每条链行一条），
+ * `/10` 证据包另带入签的 `coverage` 声明 —— 这份包自己的「看不了什么」；`/3`–`/9` 保持其历史字节不变。
  */
 const isV7 = ev.format === 'keelbase-audit-evidence/7';
 /** `/7` is the `/6` shape plus the signed `revokeState`, so it carries `targetStatusReadings` too. */
@@ -337,6 +337,7 @@ if (
     'keelbase-audit-evidence/7',
     'keelbase-audit-evidence/8',
     'keelbase-audit-evidence/9',
+    'keelbase-audit-evidence/10',
   ].includes(ev.format)
 ) {
   ok('格式版本', ev.format);
@@ -344,27 +345,55 @@ if (
   bad('格式版本', ev.format ?? '(缺失)');
 }
 
+/**
+ * One coverage statement, checked the same way wherever it appears: `/4` (evidence root) and `/10`
+ * (period package). The section must exist, the verdict must be one of the three, every gap must
+ * carry an id, and the verdict and the gap list must agree — `complete` beside a non-empty gap list,
+ * or `partial` / `unknown` beside none, is a declaration that contradicts itself in the one
+ * direction a reader cannot check offline.
+ *
+ * 同一份覆盖声明，出现在哪里都按同一套判：`/4`（证据根）与 `/10`（周期包）。段必须在、结论必须是三者
+ * 之一、每条缺口必须有 id，且结论与缺口条数必须一致 —— `complete` 旁边挂着非空缺口，或
+ * `partial` / `unknown` 旁边一条缺口也没有，都是拿读者离线查不了的那一面自相矛盾。
+ */
+function checkCoverageSection(c, label) {
+  if (!c || typeof c !== 'object') {
+    bad(`coverage 段（${label} 必填）`, '缺失或不是对象');
+    return;
+  }
+  ok(
+    `coverage 段（${label} 必填）`,
+    `verdict=${c.verdict} · 缺口 ${Array.isArray(c.gaps) ? c.gaps.length : '?'} 条 · 登记表 ${c.registryRevision ?? '(缺失)'}`,
+  );
+  if (['complete', 'partial', 'unknown'].includes(c.verdict)) ok('coverage.verdict 取值合法', c.verdict);
+  else bad('coverage.verdict 取值合法', String(c.verdict));
+  let gapsReadable = false;
+  if (Array.isArray(c.gaps) && c.gaps.every((g) => typeof g?.id === 'string' && g.id)) {
+    ok('coverage.gaps 每条都有 id', `${c.gaps.length} 条`);
+    gapsReadable = true;
+  } else if (Array.isArray(c.gaps)) {
+    bad('coverage.gaps 每条都有 id', '有条目缺 id（消费方无从取词条）');
+  } else {
+    bad('coverage.gaps 是数组', String(typeof c.gaps));
+  }
+  // Only judge the pair once the list is readable: a malformed list already failed above, and
+  // comparing its length would say a second thing about the same defect.
+  // 缺口表可读时才判这一对：畸形表已在上面失败，再拿它的长度作比较，等于对同一个缺陷说两遍。
+  if (gapsReadable) {
+    if (c.verdict === 'complete' && c.gaps.length > 0) {
+      bad('coverage 自洽：complete ⇒ 无缺口', `${c.gaps.length} 条`);
+    } else if (c.verdict !== 'complete' && c.gaps.length === 0) {
+      bad('coverage 自洽：无缺口 ⇒ complete', `verdict=${c.verdict} 却一条缺口也没有`);
+    } else {
+      ok('coverage 自洽：结论与缺口条数一致', `verdict=${c.verdict} · ${c.gaps.length} 条`);
+    }
+  }
+}
+
 // `/4` and `/6` exist to state what they cannot show; missing that section means it is not that format.
 // /4 与 /6 的整段要点是「一份包**不能**省略它看不了什么」⇒ 缺了就不是那一档，在这里失败而不是放过。
 if (isV4) {
-  const c = ev.coverage;
-  if (!c || typeof c !== 'object') {
-    bad('coverage 段（/4 必填）', '缺失或不是对象');
-  } else {
-    ok(
-      'coverage 段（/4 必填）',
-      `verdict=${c.verdict} · 缺口 ${Array.isArray(c.gaps) ? c.gaps.length : '?'} 条 · 登记表 ${c.registryRevision ?? '(缺失)'}`,
-    );
-    if (['complete', 'partial', 'unknown'].includes(c.verdict)) ok('coverage.verdict 取值合法', c.verdict);
-    else bad('coverage.verdict 取值合法', String(c.verdict));
-    if (Array.isArray(c.gaps) && c.gaps.every((g) => typeof g?.id === 'string' && g.id)) {
-      ok('coverage.gaps 每条都有 id', `${c.gaps.length} 条`);
-    } else if (Array.isArray(c.gaps)) {
-      bad('coverage.gaps 每条都有 id', '有条目缺 id（消费方无从取词条）');
-    } else {
-      bad('coverage.gaps 是数组', String(typeof c.gaps));
-    }
-  }
+  checkCoverageSection(ev.coverage, '/4');
 }
 
 // `/7` exists to carry the revoke state: without it the section is not that format. This is the
@@ -401,11 +430,14 @@ if (isV7) {
 
 // `/9` exists to carry the row roles: one entry per chain row, copying the recorded role columns
 // (`triggerUserId` / `approverUserId` / `executorKind`) as stored. A package that lost the section
-// must fail here instead of letting the absence read as «no roles recorded».
+// must fail here instead of letting the absence read as «no roles recorded». `/10` is `/9` plus the
+// coverage statement, so it must still carry the roles.
 //
 // `/9` 的存在理由就是携带行角色：每条链行一条，原样拷贝记录的角色列（`triggerUserId` / `approverUserId` /
-// `executorKind`）。少了这一段必须在**这里**失败，而不是让缺席被读成「没有记录角色」。
-if (ev.format === 'keelbase-audit-evidence/9') {
+// `executorKind`）。少了这一段必须在**这里**失败，而不是让缺席被读成「没有记录角色」。`/10` = `/9` +
+// 覆盖声明，故仍必须携带角色。
+const carriesRowRoles = ev.format === 'keelbase-audit-evidence/9' || ev.format === 'keelbase-audit-evidence/10';
+if (carriesRowRoles) {
   if (!Array.isArray(ev.rowRoles)) {
     bad('rowRoles 段（/9 必填）', '缺失或不是数组');
   } else {
@@ -448,6 +480,16 @@ if (ev.format === 'keelbase-audit-evidence/9') {
       ? ok('rowRoles 与 chain 逐行对应（同序、同集合）', `seq 1–${chainIds.length}`)
       : bad('rowRoles 与 chain 逐行对应（同序、同集合）', '缺行 / 重复 / 多行 / 换序');
   }
+}
+
+// R-23: `/10` is `/9` plus a **required, signed** `coverage` statement. The period package is the
+// artifact most likely to be read as a total ledger, so its silence is the most likely to be taken
+// for completeness — the section must be here, and a package that lost it must not verify as if it
+// had said something.
+// R-23：`/10` = `/9` + **必填、入签**的 `coverage` 声明。周期包最容易被读成一本完整总账，它的沉默最
+// 容易被当成完整 —— 这一段必须在；丢了它的包，不能验成「它已经说了什么」。
+if (ev.format === 'keelbase-audit-evidence/10') {
+  checkCoverageSection(ev.coverage, '/10');
 }
 
 // ────────────────────────── v1 / v2（单链全量，原有逻辑不变）──────────────────────────
@@ -640,7 +682,8 @@ if (signatureProved && (ev.format === 'keelbase-audit-evidence/6' || isV7)) {
   signatureProved &&
   (ev.format === 'keelbase-audit-evidence/5' ||
     ev.format === 'keelbase-audit-evidence/8' ||
-    ev.format === 'keelbase-audit-evidence/9') &&
+    ev.format === 'keelbase-audit-evidence/9' ||
+    ev.format === 'keelbase-audit-evidence/10') &&
   Array.isArray(ev.releaseReadings)
 ) {
   const entries = ev.releaseReadings

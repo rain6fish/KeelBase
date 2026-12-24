@@ -87,12 +87,18 @@ backfilled from `userId`. The columns stay outside `buildPayload`, so no chain h
 signature attests is the copy. An auditor no longer has to read an execution row's approver out of an
 `errorMessage` note, or re-derive the executor kind from `source` + `agentId`.
 
+> Since R-23 the export emits `keelbase-audit-evidence/10` (the `/9` shape plus the signed `coverage`
+> statement); `rowRoles` travels unchanged in the same frozen position.
+
 **分段三：证据包为角色背书（2026-12-17）**。`GET /audit/action-report/export` 现在产出
 `keelbase-audit-evidence/9`：`/8` 形状再加一个**必填、入签**的 `rowRoles` 段 —— `chain` 中每行一条，
 原样携带该行记录的 `triggerUserId` / `approverUserId` / `executorKind`。`null` 表示「本行没有记录该
 角色」（列存在之前写下的每一行），绝不是「没有这个角色」；不从 `userId` 回填。三列仍在
 `buildPayload` 之外，故没有任何链 hash 移动 —— 签名背书的是这份拷贝。审计者不必再从一句
 `errorMessage` 注记里读执行行的批准人，也不必由 `source` + `agentId` 重推执行方。
+
+> R-23 起导出产出 `keelbase-audit-evidence/10`（`/9` 形状 + 入签的 `coverage` 声明）；`rowRoles`
+> 在同一个冻结位置上原样带走。
 
 ## 3.8 Slice 4 — a known automation job is named (2026-12-18)
 
