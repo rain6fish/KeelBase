@@ -8,9 +8,13 @@ import {
   GOVERNANCE_BASELINE_TABLES,
   GOVERNANCE_INDEXES,
   GOVERNANCE_MIGRATIONS,
+  addColumnSql,
+  createTableSql,
+  repairPrimaryKeySql,
 } from './governance-migrations';
 import { GovernanceBaseline0001 } from '../migrations-governance/0001-GovernanceBaseline';
 import { GovernanceBackfillAuditOutcomeTool0002 } from '../migrations-governance/0002-BackfillAuditOutcomeTool';
+import { GovernanceRepairSerialPrimaryKeys0003 } from '../migrations-governance/0003-RepairSerialPrimaryKeys';
 
 /**
  * The column-set guard for the governance migration chain.
@@ -113,6 +117,50 @@ describe('governance migration chain — static half (entities vs declared colum
       expect({ name, unique }).toEqual({ name, unique: entityIndexes.get(name) });
     }
   });
+
+  it('declares the primary key each entity declares', () => {
+    for (const meta of metadatas) {
+      const table = GOVERNANCE_BASELINE_TABLES.find((t) => t.table === meta.tableName)!;
+      const entityPrimary = meta.primaryColumns.map((c) => c.databaseName).sort();
+      const declaredPrimary = table.columns.filter((c) => c.primary).map((c) => c.name).sort();
+      expect({ table: table.table, pk: declaredPrimary }).toEqual({ table: table.table, pk: entityPrimary });
+    }
+  });
+
+  it('emits PRIMARY KEY on PostgreSQL for every declared primary column, exactly once', () => {
+    for (const table of GOVERNANCE_BASELINE_TABLES) {
+      const lines = createTableSql(table, 'postgres')
+        .split('\n')
+        .filter((line) => line.includes('PRIMARY KEY'));
+      const declared = table.columns.filter((c) => c.primary);
+      expect({ table: table.table, n: lines.length }).toEqual({ table: table.table, n: declared.length });
+      for (const column of declared) {
+        expect({ table: table.table, column: column.name, keyed: lines.some((l) => l.includes(`"${column.name}"`)) })
+          .toEqual({ table: table.table, column: column.name, keyed: true });
+      }
+    }
+  });
+
+  it('keeps SQLite’s inline key and never repeats it', () => {
+    for (const table of GOVERNANCE_BASELINE_TABLES) {
+      const lines = createTableSql(table, 'sqlite').split('\n');
+      for (const column of table.columns.filter((c) => c.primary)) {
+        const line = lines.find((l) => l.includes(`"${column.name}"`))!;
+        expect({ table: table.table, column: column.name, keys: line.match(/PRIMARY KEY/g)?.length ?? 0 })
+          .toEqual({ table: table.table, column: column.name, keys: 1 });
+      }
+    }
+  });
+
+  it('the ALTER path never carries a primary key', () => {
+    for (const table of GOVERNANCE_BASELINE_TABLES) {
+      for (const column of table.columns.filter((c) => c.primary)) {
+        const sql = addColumnSql(table.table, column, 'postgres');
+        expect({ table: table.table, column: column.name, keyed: sql.includes('PRIMARY KEY') })
+          .toEqual({ table: table.table, column: column.name, keyed: false });
+      }
+    }
+  });
 });
 
 describe('governance migration chain — list completeness', () => {
@@ -128,6 +176,7 @@ describe('governance migration chain — list completeness', () => {
     const classes = new Map<string, string>([
       ['0001-GovernanceBaseline', new GovernanceBaseline0001().name],
       ['0002-BackfillAuditOutcomeTool', new GovernanceBackfillAuditOutcomeTool0002().name],
+      ['0003-RepairSerialPrimaryKeys', new GovernanceRepairSerialPrimaryKeys0003().name],
     ]);
     for (const entry of GOVERNANCE_MIGRATIONS) {
       expect(classes.get(entry.file)).toBe(entry.migration);
@@ -280,5 +329,40 @@ describe('governance 0002 — backfill behaviour', () => {
     const columns = await tableColumns(ds, 'ai_audit_logs');
     expect(columns).not.toContain('outcome');
     expect(columns).not.toContain('tool');
+  });
+});
+
+describe('governance 0003 — serial primary-key repair', () => {
+  it('targets exactly the six serial tables with a guarded ADD PRIMARY KEY', () => {
+    const serial = GOVERNANCE_BASELINE_TABLES.filter((t) => t.primaryKey === 'serial');
+    expect(serial.map((t) => t.table).sort()).toEqual([
+      'ai_agents',
+      'ai_audit_logs',
+      'ai_confirmation_requests',
+      'ai_daily_usage',
+      'ai_governance_policy_history',
+      'ai_tool_side_effects',
+    ]);
+    for (const table of serial) {
+      const sql = repairPrimaryKeySql(table);
+      expect(sql).toContain(`ALTER TABLE "${table.table}" ADD PRIMARY KEY ("id")`);
+      expect(sql).toContain(`t.relname = '${table.table}'`);
+      expect(sql).toContain("c.contype = 'p'");
+    }
+  });
+
+  it('is a no-op on SQLite, where the serial type already carries the key', async () => {
+    const { ds, runner } = await executableBaseline();
+    try {
+      await new GovernanceBaseline0001().up(runner);
+      await expect(new GovernanceRepairSerialPrimaryKeys0003().up(runner)).resolves.toBeUndefined();
+      const sql = (await ds.query(
+        `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ai_audit_logs'`,
+      )) as Array<{ sql: string }>;
+      expect(sql[0].sql.match(/PRIMARY KEY/g)?.length ?? 0).toBe(1);
+    } finally {
+      await runner.release();
+      await ds.destroy();
+    }
   });
 });

@@ -282,6 +282,7 @@ export const GOVERNANCE_MIGRATIONS: readonly GovernanceMigrationSpec[] = [
     migration: 'GovernanceBackfillAuditOutcomeTool0002',
     columns: { ai_audit_logs: ['outcome', 'tool'] },
   },
+  { file: '0003-RepairSerialPrimaryKeys', migration: 'GovernanceRepairSerialPrimaryKeys0003' },
 ];
 
 export type GovernanceDialect = 'postgres' | 'sqlite';
@@ -323,9 +324,16 @@ function defaultSql(column: GovernanceColumnSpec, dialect: GovernanceDialect): s
 }
 
 /** A column as it appears inside `CREATE TABLE`. */
-export function columnDefinition(column: GovernanceColumnSpec, dialect: GovernanceDialect): string {
+export function columnDefinition(
+  column: GovernanceColumnSpec,
+  dialect: GovernanceDialect,
+  includePrimaryKey = true,
+): string {
   const parts = [`"${column.name}"`, sqlType(column, dialect)];
-  if (column.primary && column.type !== 'serial') parts.push('PRIMARY KEY');
+  // SQLite's serial type already contains PRIMARY KEY; PostgreSQL's SERIAL does not.
+  // SQLite 的 serial 类型串自带 PRIMARY KEY；PG 的 SERIAL 不带，必须显式补上。
+  const keyInsideType = column.type === 'serial' && dialect === 'sqlite';
+  if (column.primary && includePrimaryKey && !keyInsideType) parts.push('PRIMARY KEY');
   if (column.type === 'serial' && dialect === 'sqlite') {
     parts.push('NOT NULL');
   } else if (!column.nullable) {
@@ -342,6 +350,34 @@ export function createTableSql(table: GovernanceTableSpec, dialect: GovernanceDi
 }
 
 /**
+ * PostgreSQL only: add the primary key a table should already have, guarded by `pg_constraint`.
+ *
+ * `CREATE TABLE IF NOT EXISTS` cannot repair a table that already exists without a key, so fixing the
+ * emitter only covers fresh databases. This statement covers the other case and is idempotent: where a
+ * primary key is already present (fresh database, staging database built by `synchronize`) it does nothing.
+ *
+ * 仅 PostgreSQL：给「该有而还没有」主键的表补上，以 `pg_constraint` 为闸。`CREATE TABLE IF NOT EXISTS`
+ * 修不了已存在且无键的表，故发射器的修复只覆盖新库；本语句覆盖另一种，且幂等 —— 表已有主键时
+ * （新库、staging 由 `synchronize` 建的库）什么都不做。
+ */
+export function repairPrimaryKeySql(table: GovernanceTableSpec): string {
+  return `DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE t.relname = '${table.table}'
+      AND n.nspname = current_schema()
+      AND c.contype = 'p'
+  ) THEN
+    ALTER TABLE "${table.table}" ADD PRIMARY KEY ("id");
+  END IF;
+END $$`;
+}
+
+/**
  * A column as added to an existing table.
  *
  * SQLite rejects a function call as an `ADD COLUMN` default, so the ALTER path adds those columns as
@@ -355,8 +391,10 @@ export function addColumnSql(
   column: GovernanceColumnSpec,
   dialect: GovernanceDialect,
 ): string {
+  // The ALTER path never carries the key: adding a column must not also re-point a table's primary key.
+  // ALTER 路径不带主键：加列不兼管键（缺键由 `0003` 负责补）。
   if (dialect === 'postgres') {
-    return `ALTER TABLE "${table}" ADD COLUMN IF NOT EXISTS ${columnDefinition(column, dialect)}`;
+    return `ALTER TABLE "${table}" ADD COLUMN IF NOT EXISTS ${columnDefinition(column, dialect, false)}`;
   }
   const altered: GovernanceColumnSpec = column.now
     ? { ...column, nullable: true, now: false }

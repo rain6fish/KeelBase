@@ -13,6 +13,7 @@ import { AiGovernancePolicyHistory } from '../governance-shared/entities/ai-gove
 import { AuditChainLock } from '../common/audit-chain/audit-chain-lock.entity';
 import { GovernanceBaseline0001 } from '../migrations-governance/0001-GovernanceBaseline';
 import { GovernanceBackfillAuditOutcomeTool0002 } from '../migrations-governance/0002-BackfillAuditOutcomeTool';
+import { GovernanceRepairSerialPrimaryKeys0003 } from '../migrations-governance/0003-RepairSerialPrimaryKeys';
 
 // 加载 .env 文件（根据 NODE_ENV 选择环境文件）
 const nodeEnv = process.env.NODE_ENV || 'development';
@@ -62,6 +63,6 @@ export const GovernanceDataSource = new DataSource({
   // 未验证不打开。接线先行，开启留待 PG 窗口后单独一行。
   // Governance-owned chain, wired but not yet run: `migrationsRun` stays off until the PostgreSQL
   // branch has actually been executed against a real database.
-  migrations: [GovernanceBaseline0001, GovernanceBackfillAuditOutcomeTool0002],
+  migrations: [GovernanceBaseline0001, GovernanceBackfillAuditOutcomeTool0002, GovernanceRepairSerialPrimaryKeys0003],
   migrationsRun: false,
 } as DataSourceOptions);

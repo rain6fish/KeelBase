@@ -188,7 +188,7 @@ each column has exactly one owner.
 
 | 实体 / Entity | PostgreSQL | SQLite |
 |---|---|---|
-| `@PrimaryGeneratedColumn()` | `SERIAL` | `integer PRIMARY KEY AUTOINCREMENT NOT NULL` |
+| `@PrimaryGeneratedColumn()` | `SERIAL PRIMARY KEY` | `integer PRIMARY KEY AUTOINCREMENT NOT NULL` |
 | `@PrimaryColumn()`（非自增 / non-generated） | `integer PRIMARY KEY` | `integer PRIMARY KEY` |
 | `Number` / `int` / `integer` | `integer` | `integer` |
 | `String(length)` | `character varying(n)` | `varchar(n)` |
@@ -291,11 +291,14 @@ is seeded idempotently; the audit service also self-heals it, so this is parity 
 | 索引名 | 沿用实体 metadata 的名字（hash 名与可读名混用），与业务库同名 |
 | 既有库补列 | `CREATE TABLE IF NOT EXISTS` 是 no-op，逐列 `ADD COLUMN IF NOT EXISTS` 补齐缺列，索引 `IF NOT EXISTS` 补齐 |
 | 半建库（staging 用 synchronize 建过、后转生产） | 基线对其是幂等 no-op，随后 `migrations` 表记下已应用 |
+| 既有库补主键 | 基线只补列（`CREATE TABLE IF NOT EXISTS` 对已有表是 no-op）；已存在但**缺主键**的表由 `0003-RepairSerialPrimaryKeys` 补：PG 专用、以 `pg_constraint` 为闸、幂等（已有主键的表什么都不做） |
 
 **English.** The baseline covers exactly the eight governance entities and never creates business tables. Unique
 objects are created as uniquely-named indexes (functionally equivalent; `pg_constraint` will not list them,
 matching the limitation D7 already recorded). Column names are database names; there are no foreign keys; index
-names match the entities; an existing or partially built database is brought forward idempotently.
+names match the entities; an existing or partially built database is brought forward idempotently. A table that
+already exists but lacks its primary key is repaired by `0003` — PostgreSQL only, guarded by `pg_constraint`,
+a no-op wherever a key is present.
 
 ---
 
@@ -339,6 +342,8 @@ export const GOVERNANCE_MIGRATIONS = [
   { file: '0002-BackfillAuditOutcomeTool',
     migration: 'GovernanceBackfillAuditOutcomeTool0002',
     columns: { ai_audit_logs: ['outcome', 'tool'] } },
+  { file: '0003-RepairSerialPrimaryKeys',
+    migration: 'GovernanceRepairSerialPrimaryKeys0003' },
 ] as const;
 ```
 
@@ -417,6 +422,8 @@ columns without their values.
 ### 5.3 `down()` / Rollback semantics
 
 - `0002.down()`：`DROP COLUMN` 两列（与业务 `1838000000000` 的 down 同义）；数据是推导值，重跑 `up()` 可重算。
+- `0003.down()`：**抛出并说明「无逆向」**——它分不清主键是自己补的还是表本来就有的（`0001` 现在内联建出），
+  删错就是丢行身份；回滚走备份。
 - `0001.down()`：**抛出并说明「基线无逆向；请从备份恢复」**，不静默 `DROP TABLE`。理由：基线可能跑在
   **既有**库上，`down()` 无法区分「本基线建的表」与「原本就在的表」，删表即是灾难。
 
@@ -460,6 +467,10 @@ expect([...declared].filter((k) => !entityColumns.has(k))).toEqual([]); // 多�
 
 两侧都比：**缺**说明链条漏了实体要的列；**多**说明链条加了实体没有的列（同样会漂移）。迭代源是
 `GovernanceDataSource.entityMetadatas`（全部 8 张），不写死 `ai_*` 前缀，故新增第 9 个实体自动进入比对。
+
+**主键形态也被钉住**：常量的 `primary` ⇔ 实体的 `column.isPrimary`。另有一条**离线**断言补 PG 分支：
+`createTableSql` 对每个主键列必须**恰含一个** `PRIMARY KEY`（SQLite 也不得重复），`addColumnSql` 一律不含 ——
+`0001` 曾在 PG 上漏发主键（`SERIAL` 不隐含 PK），这是无库环境里能门住它的那一半。
 
 ### 6.3 可执行半边 / Executable half: really run the migrations
 
@@ -548,6 +559,7 @@ PG 分支无法在本机执行（§9），只能靠静态半边 + 人工审；�
 | 1b | 12 个索引对象按名存在（4 唯一 + 8 普通） | 删一个 `CREATE UNIQUE INDEX` ⇒ `PRAGMA index_list` 少项 ⇒ 红 |
 | 1c | 对同一 `:memory:` 库**直接再调一次 `up()`**（绕开 `migrations` 表记账）不抛 | 把 SQLite 的 PRAGMA 检查去掉 ⇒ 第二次 `duplicate column name` ⇒ 红 |
 | 1d | 基线常量 115 列 + `0002` 2 列 = 实体 117 列 | 任一侧改动不更新另一侧 ⇒ §6.2 红 |
+| 1e | PG 的 `createTableSql` 对 8 张表的主键列都发 `PRIMARY KEY`（恰一个），`addColumnSql` 一律不发 | 去掉 `columnDefinition` 的 PG 放行 ⇒ 6 张 serial 表读到 0 ⇒ 红 |
 | 2a | `GovernanceDataSource.options.migrations.length === GOVERNANCE_MIGRATIONS.length` | 清单加项不建文件 ⇒ 加载失败/§6.4 红 |
 | 2b | `NODE_ENV=production` ⇒ `migrationsRun === true && synchronize === false` | 两者同真 ⇒ 单测红（新 spec 断言互斥） |
 | 2c | `NODE_ENV=development` 或 `staging` ⇒ `migrationsRun === false && synchronize === true` | 生产语义泄漏到开发 ⇒ 红 |
@@ -565,6 +577,8 @@ PG 分支无法在本机执行（§9），只能靠静态半边 + 人工审；�
 
 - **没有可连的 PostgreSQL 治理库**：本设计中的任何 PG DDL 都**未执行**。§3 的类型与语句来自静态读业务迁移
   （`1785800000000` 等）与离线 metadata，不是执行结果。
+- **`0003` 的 DO 块也未在 PG 上执行**：目前只有离线字符串断言（6 张表名、`pg_constraint` 闸、
+  `ADD PRIMARY KEY ("id")`）与 SQLite 上的 no-op 用例。
 - **未跑 `migration:run` / `runMigrations`**：`:memory:` 方案是设计，不是已跑过的用例。
 - **未跑 `nest build`**：`dist/migrations-governance/*.js` 的产物路径按目录镜像推断，未实测。
 - **未起 Docker**：compose 中治理台健康与退出行为按代码与文档推断，未对新库实测。
@@ -572,7 +586,8 @@ PG 分支无法在本机执行（§9），只能靠静态半边 + 人工审；�
 - **本轮唯一实际执行**：§1.2 的离线 `buildMetadatas()` 列集 dump（只读 metadata，未连库）。
 
 **English.** No PostgreSQL was available: every PG statement here is static and unexecuted; the `:memory:` test,
-`migration:run`, `nest build`, and Docker behaviour are design only; the only thing actually run this round is
+`migration:run`, `nest build`, and Docker behaviour are design only; `0003`'s repair statement is pinned by an
+offline string assertion and a SQLite no-op test, nothing more; the only thing actually run this round is
 the offline metadata dump. No row above may be reported as "done" without a PG window.
 
 ---
@@ -581,7 +596,7 @@ the offline metadata dump. No row above may be reported as "done" without a PG w
 
 | 项 / Item | 估计 / Estimate |
 |---|---|
-| 新增文件 | `0001`、`0002`、`governance-migrations.ts`、`governance-migrations.spec.ts`（4 个） |
+| 新增文件 | `0001`、`0002`、`0003`、`governance-migrations.ts`、`governance-migrations.spec.ts`（5 个） |
 | 改动文件 | `governance-data-source.ts`（+`migrations`/`migrationsRun`）、`governance-data-source.spec.ts`（互斥断言）、三处文档、`release-precheck.md` |
 | 代码量 | 基线以常量 + 循环表达，不手写 117 条 SQL；净增约 500–800 行（含常量与测试） |
 | 风险 | 基线误建业务表（已用实体迭代而非手写表名规避）；SQLite 函数默认列（§3.3 已写）；PG 未核（§9） |
