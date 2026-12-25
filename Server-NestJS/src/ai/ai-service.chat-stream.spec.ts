@@ -1163,8 +1163,76 @@ beforeEach(installAiServiceTestbed);
       expect(order).toEqual(['tool_start', 'tool_end', 'tool_start', 'tool_end']);
     });
 
-    it('should emit a failed tool_end when tool execution throws', async () => {
-      async function* mockStreamWithReadTool() {
+    it('3-A: 一轮内 1 放行 + 1 拒绝 + 1 待批 → 恰好三条 tool_call 行，各一条', async () => {
+      async function* mockStreamWithThreeTools() {
+        yield {
+          type: 'tool_call' as const,
+          toolCall: { index: 0, id: 'call_1', name: 'query_events', arguments: '{}' },
+        };
+        yield {
+          type: 'tool_call' as const,
+          toolCall: { index: 1, id: 'call_2', name: 'query_tags', arguments: '{}' },
+        };
+        yield {
+          type: 'tool_call' as const,
+          toolCall: {
+            index: 2,
+            id: 'call_3',
+            name: 'create_event',
+            arguments: '{"title":"3A","startTime":"2026-08-10T09:00:00Z","endTime":"2026-08-10T10:00:00Z"}',
+          },
+        };
+      }
+      async function* mockStreamAfterTools() {
+        yield { type: 'text' as const, content: 'done' };
+        yield { type: 'done' as const };
+      }
+      mockProvider.stream
+        .mockReturnValueOnce(mockStreamWithThreeTools())
+        .mockReturnValueOnce(mockStreamAfterTools());
+
+      // query_events / query_tags 是读，create_event 是 R4 写（待第二人审批）。
+      mockToolRegistry.requiresConfirmation.mockImplementation((name: string) => name === 'create_event');
+      mockToolRegistry.riskLevel.mockImplementation((name: string) => (name === 'create_event' ? 'R4' : 'R1'));
+      mockToolRegistry.getTool.mockImplementation((name: string) =>
+        mockTool({
+          name,
+          requiresConfirmation: name === 'create_event',
+          riskLevel: name === 'create_event' ? 'R4' : 'R1',
+        }),
+      );
+      jest
+        .spyOn(r4Approval, 'createR4ApprovalRequest')
+        .mockResolvedValue({ token: 'r4-token', id: 1 });
+      mockToolRegistry.execute
+        .mockResolvedValueOnce({ success: true, data: [] })
+        .mockRejectedValueOnce(
+          new AuthorizationDeniedError('Tool "query_tags" is restricted to roles: admin', [
+            { name: 'role_allowed', ok: false, note: '需要角色 [admin]，当前 user' },
+          ]),
+        );
+
+      const chunks: StreamChunk[] = [];
+      for await (const chunk of aiService.chatStream('1', { message: '查事件、标签并建事件' })) {
+        chunks.push(chunk);
+      }
+
+      const toolRows = (mockAuditService.log as jest.Mock).mock.calls
+        .map((c) => c[0])
+        .filter((r) => r?.action === 'tool_call');
+      expect(toolRows).toHaveLength(3);
+      expect(toolRows.map((r) => r.tool)).toEqual(['query_events', 'query_tags', 'create_event']);
+      expect(toolRows.map((r) => r.outcome)).toEqual(['executed', 'refused', 'pending']);
+      // 每条调用各一行：没有少行，也没有同一工具两行。
+      expect(new Set(toolRows.map((r) => r.tool)).size).toBe(3);
+      // 待批那条另有它的 `tool_confirmation` 行（不混进 `tool_call` 计数）。
+      const confirmationRows = (mockAuditService.log as jest.Mock).mock.calls
+        .map((c) => c[0])
+        .filter((r) => r?.action === 'tool_confirmation');
+      expect(confirmationRows).toHaveLength(1);
+    });
+
+    it('should emit a failed tool_end when tool execution throws', async () => {      async function* mockStreamWithReadTool() {
         yield {
           type: 'tool_call' as const,
           toolCall: { index: 0, id: 'call_1', name: 'query_events', arguments: '{}' },

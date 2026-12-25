@@ -55,6 +55,13 @@ export class AuditQueryDto {
   @IsString()
   agentId?: string;
 
+  @ApiPropertyOptional({
+    description: '按委托轮次句柄过滤（AU-2 parent_action_id：一次查回同一轮的整批行）',
+  })
+  @IsOptional()
+  @IsString()
+  parentActionId?: string;
+
   @ApiPropertyOptional({ description: '按组织 ID 过滤（ORG-5 组织维度审计）' })
   @IsOptional()
   @Type(() => Number)

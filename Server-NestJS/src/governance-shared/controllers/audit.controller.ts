@@ -114,6 +114,7 @@ export class AuditController {
       // for callers that did not ask for it.
       // 缺席即「不过滤」—— 不请求它的调用方，查询对象保持与之前完全一致。
       ...(query.outcome ? { outcome: query.outcome } : {}),
+      ...(query.parentActionId ? { parentActionId: query.parentActionId } : {}),
     };
     const reader = { userId: user.sub, role: user.role };
     const rows = query.userId

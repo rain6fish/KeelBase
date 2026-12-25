@@ -88,6 +88,7 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
   let auditService: AuditService;
   let aiService: AiService;
   let ownerId: string;
+  let adminToken: string;
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -106,6 +107,22 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
       .set(authHeader(owner.accessToken))
       .expect(200);
     ownerId = String((me.body.data as { id: number }).id);
+
+    // 3-C 的读面需要管理员：注册后改角色，再重新登录拿带 admin 的 JWT。
+    const admin = await registerUser(app, {
+      username: 'attribution_admin',
+      email: 'attributionadmin@test.com',
+      password: 'AttributionAdmin1',
+      nickname: 'AttributionAdmin',
+    });
+    const adminMe = await request(app.getHttpServer())
+      .get('/api/v1/auth/me')
+      .set(authHeader(admin.accessToken))
+      .expect(200);
+    await ds
+      .getRepository('users')
+      .update((adminMe.body.data as { id: number }).id, { role: 'admin' });
+    adminToken = (await loginAs(app, 'attribution_admin', 'AttributionAdmin1')).accessToken;
   });
 
   afterAll(async () => {
@@ -184,6 +201,16 @@ describe('§22.19 委托链路归责验证（agentId / callerAgentId / parentAct
     expect(toolRow.parentActionId).toBeTruthy();
     expect(rows.find((r) => r.action === 'delegate')?.parentActionId).toBe(toolRow.parentActionId);
     expect(rows.every((r) => r.parentActionId === toolRow.parentActionId)).toBe(true);
+
+    // 3-C：一个句柄经审计读面一次查回整轮（无需再按 userId/时间窗拼多谓词）
+    const byHandle = await request(app.getHttpServer())
+      .get('/api/v1/audit/logs')
+      .query({ parentActionId: toolRow.parentActionId, limit: 200 })
+      .set(authHeader(adminToken))
+      .expect(200);
+    const returned = byHandle.body.data as Array<{ parentActionId: string | null }>;
+    expect(returned).toHaveLength(rows.length);
+    expect(returned.every((r) => r.parentActionId === toolRow.parentActionId)).toBe(true);
   });
 
   it('③ §22.19 AU-2：parentActionId 从此有写入方 —— 钉住它的形状，并说清它是什么', async () => {

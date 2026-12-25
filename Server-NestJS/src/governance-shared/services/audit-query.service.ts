@@ -90,6 +90,8 @@ interface AuditRowQueryOptions {
   feedback?: string;
   orgId?: number;
   agentId?: string;
+  /** AU-2: the delegation/plan turn handle; one query returns every row of that turn. / AU-2：委托/计划轮次句柄，一次查回整轮。 */
+  parentActionId?: string;
   isError?: 'true' | 'false';
   denied?: 'true';
   /**
@@ -122,7 +124,7 @@ export class AuditQueryService {
 
   async getUserLogs(
     userId: string,
-    options: { limit?: number; offset?: number; since?: Date; until?: Date; ids?: number[]; outcome?: string } = {},
+    options: { limit?: number; offset?: number; since?: Date; until?: Date; ids?: number[]; outcome?: string; parentActionId?: string } = {},
     reader?: AuditReaderContext,
   ): Promise<AiAuditLogWithUser[]> {
     return this._queryLogs({ userId, ...options }, reader);
@@ -203,6 +205,11 @@ export class AuditQueryService {
     if (options.until) qb.andWhere('log.createdAt <= :until', { until: options.until });
     if (options.feedback) qb.andWhere('log.feedback = :feedback', { feedback: options.feedback });
     if (options.agentId) qb.andWhere('log.agent_id = :agentId', { agentId: options.agentId });
+    if (options.parentActionId) {
+      qb.andWhere('log.parent_action_id = :parentActionId', {
+        parentActionId: options.parentActionId,
+      });
+    }
     if (options.isError) qb.andWhere('log.is_error = :isError', { isError: options.isError === 'true' });
     // B2: the refusal notification links to the audit list with `?outcome=refused`; without this
     // predicate the link opened a list that ignored its own filter.

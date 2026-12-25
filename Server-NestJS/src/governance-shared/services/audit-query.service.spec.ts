@@ -103,6 +103,14 @@ describe('AuditQueryService（从 AuditService 拆出的查询域）', () => {
       expect(qb.andWhere).toHaveBeenCalledWith('log.outcome = :outcome', { outcome: 'refused' });
     });
 
+    it('AU-2：getLogs 按 parentActionId 过滤，一次查回同一轮整批行', async () => {
+      const qb = mockQueryBuilder();
+      await service.getLogs({ parentActionId: 'run-1' });
+      expect(qb.andWhere).toHaveBeenCalledWith('log.parent_action_id = :parentActionId', {
+        parentActionId: 'run-1',
+      });
+    });
+
     it('B2：getUserLogs 也保留 outcome 过滤（用户维度与结果码取 AND）', async () => {
       const qb = mockQueryBuilder();
       await service.getUserLogs('42', { outcome: 'refused' });
