@@ -14,6 +14,7 @@ interface ContractsServiceLike {
 
 export class QueryContractsTool implements AiTool {
   readonly name = 'query_contracts';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询合同列表（本人数据）。用户问"有哪些合同"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

@@ -19,6 +19,7 @@ interface EventsServiceLike {
 
 export class QueryUserStatsTool implements AiTool {
   readonly name = 'get_user_stats';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description = '查询当前用户的基本信息和事件统计数据（总事件数、活跃事件数等）。用于数据概览和个人信息展示。';
   readonly parameters: ToolParameter[] = [];
 

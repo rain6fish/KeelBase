@@ -14,6 +14,7 @@ interface PmServiceLike {
 
 export class QueryProjectTasksTool implements AiTool {
   readonly name = 'query_project_tasks';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询某项目的任务列表（状态/截止日期）。分析项目进度或延期风险时配合 analyze_project_risk 使用。';
   readonly parameters: ToolParameter[] = [

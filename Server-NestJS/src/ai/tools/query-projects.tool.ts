@@ -16,6 +16,7 @@ interface PmServiceLike {
 
 export class QueryProjectsTool implements AiTool {
   readonly name = 'query_projects';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询项目列表（可按状态/关键词筛选）。用户问"有哪些项目/进行中的项目/延期风险项目"时使用。返回项目 id、名称、状态、风险等级、截止日期。';
   readonly parameters: ToolParameter[] = [

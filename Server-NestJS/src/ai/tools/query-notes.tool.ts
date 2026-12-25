@@ -14,6 +14,7 @@ interface NotesServiceLike {
 
 export class QueryNotesTool implements AiTool {
   readonly name = 'query_notes';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询笔记列表（本人数据）。用户问"有哪些笔记"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

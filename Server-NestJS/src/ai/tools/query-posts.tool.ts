@@ -14,6 +14,7 @@ interface PostsServiceLike {
 
 export class QueryPostsTool implements AiTool {
   readonly name = 'query_posts';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询帖子列表（本人数据）。用户问"有哪些帖子"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

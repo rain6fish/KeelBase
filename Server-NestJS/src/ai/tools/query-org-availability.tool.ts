@@ -26,6 +26,7 @@ interface EventsServiceLike {
 
 export class QueryOrgAvailabilityTool implements AiTool {
   readonly name = 'query_org_availability';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询组织内团队成员在某日期范围的忙闲情况（按事件数统计）。组织边界授权：仅返回请求用户所属组织的数据。';
   readonly parameters: ToolParameter[] = [

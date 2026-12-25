@@ -14,6 +14,7 @@ interface AssetLoansServiceLike {
 
 export class QueryAssetLoansTool implements AiTool {
   readonly name = 'query_asset_loans';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询资产借用列表（本人数据）。用户问"有哪些资产借用"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

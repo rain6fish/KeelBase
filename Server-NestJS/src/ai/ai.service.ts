@@ -737,7 +737,11 @@ export class AiService {
       );
     }
 
-    const reply = formatQueryReply(result, replyLang);
+    // 5-C: the scope basis in the answer comes from the executed tool's own declaration — not from
+    // the route layer, the caller's role, or the frontend. No audit column is added for it.
+    // 5-C：回答里的范围依据取自已执行工具自己的声明 —— 不取路由层、调用方角色或前端；不为此新增审计列。
+    const scopeBasis = this.toolRegistry.getTool(route.tool)?.scopeBasis;
+    const reply = formatQueryReply(result, replyLang, scopeBasis);
     await this.conversationService.appendMessage(conversationId, { role: 'assistant', content: reply });
     return { conversationId, reply, provider: providerName, model, toolCalls: [route.tool] };
   }

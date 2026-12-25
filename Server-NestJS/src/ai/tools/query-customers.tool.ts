@@ -20,6 +20,7 @@ interface CrmServiceLike {
 
 export class QueryCustomersTool implements AiTool {
   readonly name = 'query_customers';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询客户列表（可按状态/风险等级/关键词筛选）。用户问"有哪些客户 / 我的客户 / 高风险客户 / 待跟进客户"时使用。返回客户 id、名称、公司、状态、风险等级。';
   readonly parameters: ToolParameter[] = [

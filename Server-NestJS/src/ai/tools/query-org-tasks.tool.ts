@@ -25,6 +25,7 @@ interface OrgDirectoryLike {
 
 export class QueryOrgTasksTool implements AiTool {
   readonly name = 'query_org_tasks';
+  readonly scopeBasis = 'org' as const;
   readonly description =
     '查询组织审批待办统计（按成员聚合 pending/已处理任务数）。组织边界授权：仅返回请求用户所属组织的数据。';
   readonly parameters: ToolParameter[] = [];

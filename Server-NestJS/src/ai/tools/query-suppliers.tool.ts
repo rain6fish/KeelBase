@@ -14,6 +14,7 @@ interface SuppliersServiceLike {
 
 export class QuerySuppliersTool implements AiTool {
   readonly name = 'query_suppliers';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询供应商列表（本人数据）。用户问"有哪些供应商"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

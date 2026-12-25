@@ -86,6 +86,13 @@ export interface ToolResult {
 export type ToolAbortability = 'yes' | 'no' | 'unknown';
 
 /**
+ * The three scope mechanisms a read tool can declare (see `AiTool.scopeBasis`).
+ *
+ * 读工具可声明的三种范围机制（见 `AiTool.scopeBasis`）。
+ */
+export type ToolScopeBasis = 'own' | 'org' | 'descriptor';
+
+/**
  * 工具风险等级（W5 Risk-based Tool Contract，评审二 §7）。
  * 把工具执行从简单 Read/Write 升级为风险分级，对应执行策略：
  *   R0 Informational → auto；R1 Read → auto；R2 Low-risk Write → policy（治理决定）；
@@ -340,6 +347,22 @@ export interface AiTool {
    * 仅服务端关切，不暴露给 LLM。
    */
   readonly audience?: string;
+
+  /**
+   * The data-scope mechanism this read tool's rows go through, stated by the tool itself.
+   *
+   * `own` = the service filters by the caller's `userId`; `org` = the organisation directory /
+   * membership decides; `descriptor` = the service resolves a `DataScopeService` descriptor from
+   * the caller's role configuration. The query assistant renders this word in its answer, so a
+   * caller reading the answer learns the scope basis **without** a second lookup layer or a new
+   * audit column. Optional because write tools and non-query reads do not carry a scope basis.
+   *
+   * 该读工具的行走哪种数据范围机制，由工具自己声明。`own` = 服务按调用方 `userId` 过滤；
+   * `org` = 组织目录 / 成员关系决定；`descriptor` = 服务按调用方角色配置解析 `DataScopeService`
+   * 描述子。查询助手把这句话放进回答，读回答的人因此知道范围依据，**不需要**第二层查询或新增审计列。
+   * 可选：写工具与非查询读不带范围依据。
+   */
+  readonly scopeBasis?: ToolScopeBasis;
 
   /**
    * AW-18: whether a cancellation signal can stop this tool's **work**. Server-side concern only, not

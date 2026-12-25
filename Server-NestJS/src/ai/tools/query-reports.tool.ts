@@ -14,6 +14,7 @@ interface ReportsServiceLike {
 
 export class QueryReportsTool implements AiTool {
   readonly name = 'query_reports';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description = '查询报告列表（本人数据）。用户问"有哪些报告"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

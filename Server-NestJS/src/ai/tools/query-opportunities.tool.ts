@@ -14,6 +14,7 @@ interface CrmServiceLike {
 
 export class QueryCustomerOpportunitiesTool implements AiTool {
   readonly name = 'query_customer_opportunities';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询某客户的销售机会列表（名称/金额/阶段/成交概率/预期成交日）。销售分析时用——如"这个客户有哪些在谈机会"、判断客户销售潜力/续约扩增。';
   readonly parameters: ToolParameter[] = [

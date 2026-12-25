@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { ToolScopeBasis } from '../interfaces/tool.interface';
+
 /**
  * The closed set of read tools the query assistant may name, copied by hand from the S-12 design
  * (§2, the 29 registered read tools). It is deliberately **not** read from the tool registry: a
@@ -309,12 +311,37 @@ function idArgument(tool: QueryToolName): string | undefined {
  * A fixed, deterministic answer for one executed query: a count when the result carries one, a plain
  * completion sentence otherwise. No raw payload is echoed and no model is involved.
  *
+ * `scopeBasis` comes from the executed tool's own declaration, so the answer states how the rows
+ * were scoped without a second lookup layer. A tool that declares none yields no suffix.
+ *
  * 一次已执行查询的固定答案：结果里带条数就报条数，否则给一句完成话术。不回显原始载荷，也不经过模型。
+ * `scopeBasis` 取自已执行工具自己的声明，故回答里说出行范围是怎么收窄的，不需要第二层查询；
+ * 未声明的工具不加后缀。
  */
-export function formatQueryReply(result: { success: boolean; data?: unknown }, lang: 'en' | 'zh'): string {
+const SCOPE_BASIS_LABEL: Record<'en' | 'zh', Record<ToolScopeBasis, string>> = {
+  zh: { own: '本人数据', org: '本组织', descriptor: '角色数据范围' },
+  en: { own: 'own records', org: 'your organisation', descriptor: 'role-configured data scope' },
+};
+
+export function formatQueryReply(
+  result: { success: boolean; data?: unknown },
+  lang: 'en' | 'zh',
+  scopeBasis?: ToolScopeBasis,
+): string {
   if (!result.success) return QUERY_FAILED[lang];
   const data = result.data as { items?: unknown[]; total?: unknown } | undefined;
   const count = Array.isArray(data?.items) ? data.items.length : typeof data?.total === 'number' ? data.total : undefined;
-  if (lang === 'zh') return count === undefined ? '查询已完成。' : `查询已完成，共 ${count} 条记录。`;
-  return count === undefined ? 'The query completed.' : `The query completed with ${count} record${count === 1 ? '' : 's'}.`;
+  const suffix = scopeBasis
+    ? lang === 'zh'
+      ? `（范围依据：${SCOPE_BASIS_LABEL.zh[scopeBasis]}）`
+      : ` (Scope: ${SCOPE_BASIS_LABEL.en[scopeBasis]})`
+    : '';
+  if (lang === 'zh') {
+    return (count === undefined ? '查询已完成。' : `查询已完成，共 ${count} 条记录。`) + suffix;
+  }
+  return (
+    (count === undefined
+      ? 'The query completed.'
+      : `The query completed with ${count} record${count === 1 ? '' : 's'}.`) + suffix
+  );
 }

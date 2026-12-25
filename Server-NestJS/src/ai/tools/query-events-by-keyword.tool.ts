@@ -18,6 +18,7 @@ interface EventsServiceLike {
 
 export class QueryEventsByKeywordTool implements AiTool {
   readonly name = 'query_events_by_keyword';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description = '按关键词搜索事件标题和描述，支持日期范围筛选。用于快速查找特定内容的事件。';
   readonly parameters: ToolParameter[] = [
     {

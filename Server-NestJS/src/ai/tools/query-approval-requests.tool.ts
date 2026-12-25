@@ -16,6 +16,7 @@ interface ApprovalServiceLike {
 
 export class QueryApprovalRequestsTool implements AiTool {
   readonly name = 'query_approval_requests';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询我的申请列表（单人额度校验；可按状态筛选）。用户明确问"有哪些申请/待审批/已通过的申请/我的审批"时使用。' +
     '若用户未指明具体要查哪个审批或哪个状态（如只说"这个审批怎么样"），先询问澄清具体审批意图，不要直接查询全部。' +

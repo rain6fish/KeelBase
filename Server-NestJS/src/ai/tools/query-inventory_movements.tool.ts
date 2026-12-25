@@ -14,6 +14,7 @@ interface InventoryMovementsServiceLike {
 
 export class QueryInventoryMovementsTool implements AiTool {
   readonly name = 'query_inventory_movements';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询库存出入库列表（本人数据）。用户问"有哪些库存出入库"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

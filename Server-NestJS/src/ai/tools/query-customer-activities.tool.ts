@@ -14,6 +14,7 @@ interface CrmServiceLike {
 
 export class QueryCustomerActivitiesTool implements AiTool {
   readonly name = 'query_customer_activities';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询某客户的跟进记录（电话/会议/邮件/备注）。了解客户最近互动情况时使用。';
   readonly parameters: ToolParameter[] = [

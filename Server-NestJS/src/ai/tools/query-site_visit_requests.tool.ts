@@ -14,6 +14,7 @@ interface SiteVisitRequestsServiceLike {
 
 export class QuerySiteVisitRequestsTool implements AiTool {
   readonly name = 'query_site_visit_requests';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询拜访计划列表（本人数据，可按客户收窄）。用户问"有哪些拜访计划"或"某客户有哪些拜访"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

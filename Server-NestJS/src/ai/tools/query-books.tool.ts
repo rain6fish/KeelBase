@@ -14,6 +14,7 @@ interface BooksServiceLike {
 
 export class QueryBooksTool implements AiTool {
   readonly name = 'query_books';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询图书列表（本人数据）。用户问"有哪些图书"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

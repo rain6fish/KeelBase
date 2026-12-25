@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/auth'
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   list: vi.fn(),
+  conversation: vi.fn(),
   rename: vi.fn(),
   streamChat: vi.fn(),
   confirmTool: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }))
 vi.mock('@/api/admin', () => ({
   adminApi: {
     aiConversations: (...a: unknown[]) => mocks.list(...a),
-    aiConversation: vi.fn(),
+    aiConversation: (...a: unknown[]) => mocks.conversation(...a),
     deleteAiConversation: vi.fn(),
     renameAiConversation: (...a: unknown[]) => mocks.rename(...a),
   },
@@ -107,6 +108,27 @@ describe('AiChatPanel · 工作账本', () => {
     // 缺 messageCount / model 时不留「· ·」这类空占位
     expect(row.text()).not.toContain('undefined')
     expect(row.text()).not.toContain('· ·')
+  })
+
+  it('服务端回复里的范围依据原样显示，前端不另算', async () => {
+    const reply = '查询已完成，共 1 条记录。（范围依据：本人数据）'
+    const now = new Date().toISOString()
+    mocks.conversation.mockResolvedValue({
+      id: 'c1',
+      messages: [
+        { role: 'user', content: '供应商 名称：华', timestamp: now },
+        { role: 'assistant', content: reply, timestamp: now },
+      ],
+    })
+    const wrapper = await mountLedger([conv()])
+    await wrapper.find('.history-item').trigger('click')
+    await flushPromises()
+
+    // The basis travels inside the server reply and is rendered verbatim; the panel does not
+    // derive a scope phrase of its own.
+    // 范围依据随服务端回复一起到达并原样渲染；面板自己不会推出范围话术。
+    expect(wrapper.text()).toContain(reply)
+    expect(wrapper.text()).not.toContain('scopeBasis')
   })
 
   it('副行带条数与模型', async () => {

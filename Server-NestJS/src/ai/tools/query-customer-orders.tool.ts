@@ -14,6 +14,7 @@ interface CrmServiceLike {
 
 export class QueryCustomerOrdersTool implements AiTool {
   readonly name = 'query_customer_orders';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询某客户的订单列表（金额/状态/下单/到期）。分析客户价值或逾期风险时配合 analyze_customer_risk 使用。';
   readonly parameters: ToolParameter[] = [

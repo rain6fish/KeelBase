@@ -370,6 +370,12 @@ GET /api/v1/ai/conversations/:id/trace
 | get_user_stats | 查询当前用户统计 / Query current user statistics | — | UsersService.findOne() + EventsService |
 | query_events_by_keyword | 按关键词搜索事件 / Search events by keyword | keyword, startDate?, endDate? | EventsService.search() |
 
+### 6.1a 查询模式的范围依据 / 6.1a Scope basis in query mode
+
+`POST /api/v1/ai/chat` with `mode: "query"` runs one tool from the closed set without a model. The fixed answer appends the **scope basis** the executed tool declares (`own` / `org` / `descriptor`); the route layer does not infer it from the caller's role, and no audit column is added for it. The Web chat renders the assistant reply verbatim, so the displayed basis is the tool's own statement rather than a frontend computation.
+
+`POST /api/v1/ai/chat` 的 `mode: "query"` 只跑闭集里的一个工具、不调模型。固定回答会带上**已执行工具自己声明**的范围依据（`own` / `org` / `descriptor`）；路由层不按调用方角色推断，也不为此新增审计列。Web 聊天原样渲染助手回复，故界面上显示的依据是工具自己的声明，不是前端另算。`scopeBasis` 声明见 `Server-NestJS/src/ai/interfaces/tool.interface.ts`，29 个查询工具各自在类上声明；回答格式化在 `src/ai/routing/query-intent.ts`。
+
 ### 6.2 Fallback 链 / 6.2 Fallback Chain
 
 ```typescript

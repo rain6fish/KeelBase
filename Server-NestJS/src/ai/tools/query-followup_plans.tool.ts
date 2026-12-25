@@ -14,6 +14,7 @@ interface FollowupPlansServiceLike {
 
 export class QueryFollowupPlansTool implements AiTool {
   readonly name = 'query_followup_plans';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询跟进计划列表（本人数据）。用户问"有哪些跟进计划"时使用。';
   // Its list endpoint takes no filter (the hand-extended service reads no `q`), so the tool declares
   // none: a parameter the model could pass and the tool would silently drop is worse than no parameter.

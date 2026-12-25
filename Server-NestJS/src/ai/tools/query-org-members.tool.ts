@@ -22,6 +22,7 @@ interface OrgDirectoryLike {
 
 export class QueryOrgMembersTool implements AiTool {
   readonly name = 'query_org_members';
+  readonly scopeBasis = 'org' as const;
   readonly description =
     '查询组织成员目录（昵称/部门/角色）。组织边界授权：仅返回请求用户所属组织的数据。';
   readonly parameters: ToolParameter[] = [

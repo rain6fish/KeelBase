@@ -14,6 +14,7 @@ interface TagsServiceLike {
 
 export class QueryTagsTool implements AiTool {
   readonly name = 'query_tags';
+  readonly scopeBasis = 'own' as const;
   readonly description = '查询标签列表（本人数据）。用户问"有哪些标签"时使用。';
   readonly parameters: ToolParameter[] = [
     { name: 'keyword', type: 'string', description: '关键字（可选）', required: false },

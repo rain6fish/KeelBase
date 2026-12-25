@@ -14,6 +14,7 @@ interface CrmServiceLike {
 
 export class QueryCustomerContactsTool implements AiTool {
   readonly name = 'query_customer_contacts';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description =
     '查询某客户的联系人列表（姓名/邮箱/电话/角色/部门/是否主联系人）。销售触达时用——如"这个客户找谁对接""有没有决策人"。';
   readonly parameters: ToolParameter[] = [

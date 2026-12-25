@@ -15,6 +15,7 @@ interface EventsServiceLike {
 
 export class QueryEventsTool implements AiTool {
   readonly name = 'query_events';
+  readonly scopeBasis = 'descriptor' as const;
   readonly description = '查询用户的事件列表（日程/任务/安排），可按日期范围、状态筛选。如果用户没有指定日期，默认查本月（从本月1日到今天）。';
   readonly parameters: ToolParameter[] = [
     {
