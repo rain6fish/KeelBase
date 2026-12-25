@@ -1311,6 +1311,61 @@ beforeEach(installAiServiceTestbed);
       );
     });
 
+    it('4-A：拒绝写工具 → 零执行、零外部调用、恰一行 refused 审计', async () => {
+      async function* mockStreamWithWriteTool() {
+        yield {
+          type: 'tool_call' as const,
+          toolCall: {
+            index: 0,
+            id: 'call_1',
+            name: 'create_event',
+            arguments: '{"title":"x","startTime":"2026-08-10T09:00:00Z","endTime":"2026-08-10T10:00:00Z"}',
+          },
+        };
+      }
+      async function* mockStreamAfterDeny() {
+        yield { type: 'text' as const, content: 'denied' };
+        yield { type: 'done' as const };
+      }
+      mockProvider.stream
+        .mockReturnValueOnce(mockStreamWithWriteTool())
+        .mockReturnValueOnce(mockStreamAfterDeny());
+
+      mockToolRegistry.getTool.mockReturnValue(
+        mockTool({ name: 'create_event', requiresConfirmation: true, riskLevel: 'R3' }),
+      );
+      mockToolRegistry.requiresConfirmation.mockReturnValue(true);
+      mockToolRegistry.riskLevel.mockReturnValue('R3');
+      const reasons = [{ name: 'role_allowed', ok: false, note: '需要角色 [admin]，当前 user' }];
+      jest
+        .spyOn(mockToolGate, 'assertToolAllowed')
+        .mockRejectedValue(
+          new AuthorizationDeniedError('Tool "create_event" is restricted to roles: admin', reasons),
+        );
+      const fetchSpy = jest.spyOn(globalThis, 'fetch');
+
+      const chunks: StreamChunk[] = [];
+      for await (const chunk of aiService.chatStream('1', { message: 'create an event' })) {
+        chunks.push(chunk);
+      }
+
+      // 零业务写：工具一次都没被执行（写路径只有这一条）。
+      expect(mockToolRegistry.execute).not.toHaveBeenCalled();
+      // 零外部调用：拒绝发生在任何出站之前。
+      expect(fetchSpy).not.toHaveBeenCalled();
+      // 恰一行拒绝审计；拒绝发生在确认之前，故没有 tool_confirmation 行。
+      const toolRows = (mockAuditService.log as jest.Mock).mock.calls
+        .map((c) => c[0])
+        .filter((r) => r?.action === 'tool_call');
+      expect(toolRows).toHaveLength(1);
+      expect(toolRows[0]).toMatchObject({ tool: 'create_event', outcome: 'refused', isError: true });
+      expect(toolRows[0].authorization).toBe(JSON.stringify(reasons));
+      const confirmationRows = (mockAuditService.log as jest.Mock).mock.calls
+        .map((c) => c[0])
+        .filter((r) => r?.action === 'tool_confirmation');
+      expect(confirmationRows).toHaveLength(0);
+    });
+
     it('should not hijack a write request containing a page keyword (帮我创建事件)', async () => {
       // 写操作动词「创建」命中 → 不走导航拦截，进入工具循环（最终 text + done，而非导航文本）
       async function* mockStream() {
