@@ -33,6 +33,12 @@ jobs:
       # 严格 lint（不带 --fix）：CI 不得改写被判的那棵树。`npm run lint` 保留 --fix 供本地开发；
       # 这里的文件集与那个脚本的 glob 保持一致。
       - run: npx eslint "{src,test}/**/*.ts"
+      # Type-check the whole program, specs included. `nest build` only compiles
+      # tsconfig.build.json, which excludes test files, so a spec type error would otherwise be
+      # seen nowhere (BL-134, 2026-12-25).
+      # 类型检查整棵程序（含测试文件）。`nest build` 只编译 tsconfig.build.json，其中排除了测试
+      # 文件，否则测试里的类型错误在哪里都看不到（BL-134，2026-12-25）。
+      - run: npm run typecheck
 
   # 密钥泄漏扫描（gitleaks）：防真实密钥/令牌/私钥入库。
   # demo 凭据（README/docs 中故意公开的演示账号）在 .gitleaks.toml 白名单内，属预期。
