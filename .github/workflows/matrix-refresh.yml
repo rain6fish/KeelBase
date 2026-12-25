@@ -83,6 +83,12 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The job checks out with fetch-depth: 1, so HEAD carries no history and the guard below
+          # would see every author inherited from main as foreign. Deepen first; this step runs only
+          # when the rows changed, so the common path does not pay for it.
+          # 本作业以 fetch-depth: 1 检出，HEAD 没有历史，下面的守卫会把从 main 继承的作者都判为外来。
+          # 先补全历史；本步骤只在行有改动时执行，常态路径不付这份代价。
+          git fetch --unshallow origin main 2>/dev/null || true
           git fetch origin "$BRANCH" || true
           # Never force-push over commits a person put on the refresh branch.
           # 若刷新分支上有人为提交，拒绝强推覆盖。
