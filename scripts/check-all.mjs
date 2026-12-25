@@ -34,12 +34,12 @@
  * 原因；数据在 `scripts/gate-coverage.mjs`，而 `scripts/gate-coverage.test.mjs` 会在「冒出一个验证脚本、
  * 声明却没跟上」时判红（2026-10-31 CTO 周会 §13）。
  */
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { coveredNames, EXTRA_STEPS, NOT_COVERED, GATE_EXCLUDED } from './gate-coverage.mjs';
 import { contractSubmoduleProblem, SUBMODULE_FIX } from './require-contract-submodule.mjs';
+import { runSteps, summarize, exitCodeFor } from './check-all-core.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -52,11 +52,30 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 // 的按名工具（`check:ci-jobs`）。该集合由 `gate-coverage.mjs` 导出，于是本过滤、「未覆盖」打印与守卫
 // 用的是同一份定义。
 const names = coveredNames(pkg, { exclude: GATE_EXCLUDED });
-const steps = names.concat(EXTRA_STEPS.map((s) => s.label));
+// One entry per step: `dir` is how the cwd reads in the log, `cwd` is where the child runs.
+// 每步一条：`dir` 是该步 cwd 在日志里的写法，`cwd` 是子进程实际所在。
+const steps = [
+  ...names.map((name) => ({ label: name, script: name, cwd: ROOT, dir: '.' })),
+  ...EXTRA_STEPS.map((s) => ({ label: s.label, script: s.npm, cwd: path.join(ROOT, s.cwd), dir: s.cwd })),
+];
 
-const width = Math.max(...steps.map((n) => n.length));
-const failures = [];
 const started = Date.now();
+
+// The runner identity, once, before anything else: if this log ever stops mid-line, these three facts
+// are what say whether `node`/`npm` were even there. `npm_config_user_agent` carries the running npm's
+// version and costs no spawn.
+//
+// 运行环境的自述，一次，放在最前：若这份日志哪天停在半行，这三个事实就是「当时的 node / npm 到底在不在」
+// 的答案。`npm_config_user_agent` 自带正在跑的 npm 版本，不必再起一个进程去问。
+console.log(
+  `\n── runner: node ${process.version} · ${process.platform} ${process.arch} · cwd=${ROOT} · ` +
+    `${process.env.npm_config_user_agent ?? '(not started through npm)'} ──\n` +
+    '   每步 = 在该目录跑 `npm run --silent <脚本>`。日志若停在半行（步名后什么都没有），说明整条进程在\n' +
+    '   那一行所属的步骤里被外部终止 —— 本脚本此后不会再有输出，127 一类读数来自外层 shell，不是门禁。\n' +
+    '   Each step runs `npm run --silent <script>` in its cwd. A log that stops mid-line means the whole\n' +
+    '   process was killed inside that step; nothing here prints after that, and a 127 from the outer\n' +
+    '   shell is not a gate verdict.\n',
+);
 
 // The scope is stated on every run: this instrument answers "is the tree clean before a push", not
 // "do the tests pass".
@@ -107,30 +126,7 @@ if (prerequisites.length > 0) {
   );
 }
 
-function runStep(label, cwd, script) {
-  process.stdout.write(`▶ ${label.padEnd(width)} `);
-  const t0 = Date.now();
-  try {
-    execFileSync('npm', ['run', '--silent', script], { cwd, stdio: 'pipe', shell: true });
-    console.log(`✓  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-  } catch (err) {
-    const out = `${err.stdout ?? ''}${err.stderr ?? ''}`.trim().split('\n').slice(-6).join('\n    ');
-    console.log(`✗  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-    console.log(`    ${out}`);
-    // The child's own exit status: a 127/ENOENT here is a missing command, not a failing gate.
-    // 子进程自己的退出码：这里的 127/ENOENT 是命令缺失，不是门禁失败。
-    const exit = [
-      err.status != null ? `exit ${err.status}` : null,
-      err.signal ? `signal ${err.signal}` : null,
-      err.code ? `code ${err.code}` : null,
-    ].filter(Boolean).join(', ');
-    console.log(`    [${exit || 'no exit status'}]`);
-    failures.push(label);
-  }
-}
-
-for (const name of names) runStep(name, ROOT, name);
-for (const step of EXTRA_STEPS) runStep(step.label, path.join(ROOT, step.cwd), step.npm);
+const failures = runSteps({ steps });
 
 /**
  * The half this table cannot show. Printed on every run — pass or fail — because the reader who sees a
@@ -160,10 +156,13 @@ printNotCovered();
 
 const total = steps.length;
 const secs = ((Date.now() - started) / 1000).toFixed(1);
-if (failures.length > 0) {
-  console.error(`\n[check-all] ${total - failures.length}/${total} 通过，${failures.length} 未过（${secs}s）：`);
-  for (const f of failures) console.error(`  ✗ ${f}`);
-  console.error(`\n逐条单跑看原因：npm run <名字>。\nRun one on its own for the detail: npm run <name>.\n`);
-  process.exit(1);
-}
-console.log(`\n[check-all] ${total}/${total} 全过（${secs}s）`);
+const summary = summarize({ total, failures, seconds: secs });
+const exitCode = exitCodeFor(failures);
+// `exitCode` rather than `process.exit`: a hard exit can drop the last lines of a pipe on Windows, and
+// the summary is exactly what a failure needs to keep. The code is the same 0/1 either way.
+//
+// 用 `exitCode` 而不是 `process.exit`：硬退出在 Windows 上会丢掉管道末尾几行，而收尾块正是失败时要留下的。
+// 两条路径的退出码都是同一个 0/1。
+if (exitCode === 0) console.log(summary);
+else console.error(summary);
+process.exitCode = exitCode;
