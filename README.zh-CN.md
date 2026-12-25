@@ -318,6 +318,7 @@ Docker）· 想让存量 Java 系统具备 AI 能力：
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.20`，已被取代 | **v1.22.0**——vendor 快照，取自契约仓 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.17`，已被取代 | **v1.20.0**——vendor 快照，取自契约仓 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J)（Java） | `v0.1.16`，已被取代 | **v1.17.0**——vendor 快照，取自契约仓 |
+| [`KeelBase-Vue-Pro`](https://github.com/rain6fish/KeelBase-Vue-Pro)（宿主，钉 `KeelBase4J`） | `v0.1.25` | **v1.30.0**——经其钉住的 4J runtime 应答 |
 
 `contract-matrix` 闸把 TypeScript 的 `main` 行对齐 submodule pin。上面最新的三条 4J 行由 4J 发布
 tag 自身的 pin 生成，并由同一条 workflow 校验；更旧的行原样保留。发了版却没跟上矩阵行，会在读者

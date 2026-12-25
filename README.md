@@ -329,6 +329,7 @@ first release rather than assembled when someone asks.
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.20`, superseded | **v1.22.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.17`, superseded | **v1.20.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.16`, superseded | **v1.17.0** — vendored snapshot, taken from the contract repository |
+| [`KeelBase-Vue-Pro`](https://github.com/rain6fish/KeelBase-Vue-Pro) (host, pins `KeelBase4J`) | `v0.1.25` | **v1.30.0** — answers through the 4J runtime it pins |
 
 The `contract-matrix` gate verifies the TypeScript `main` row against the submodule pin. The three
 newest 4J rows above are generated from the 4J release tags' own pins and checked by the same
