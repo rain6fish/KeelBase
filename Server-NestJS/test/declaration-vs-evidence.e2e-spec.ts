@@ -62,6 +62,8 @@ class ClaimingStubProvider implements LlmProvider {
   toolArguments = '{}';
   claimText = '';
   rounds = 0;
+  /** When true the first round states its result in words and calls no tool at all. */
+  declareWithoutTool = false;
 
   isOpenAICompatible(): boolean {
     return true;
@@ -72,6 +74,11 @@ class ClaimingStubProvider implements LlmProvider {
   }
 
   async *stream(_params: GenerateParams): AsyncIterable<StreamChunk> {
+    if (this.declareWithoutTool) {
+      yield { type: 'text', content: this.claimText };
+      yield { type: 'done' };
+      return;
+    }
     if (this.rounds++ === 0) {
       yield {
         type: 'tool_call',
@@ -299,5 +306,38 @@ describe('2-A 声明与证据一致（provider 桩，e2e）', () => {
       where: { userId, toolName: 'create_todo', resultType: 'todo' },
     });
     expect(sideEffectsAfter).toBe(sideEffectsBefore);
+  });
+
+  it('声称未完成且不调工具 → 无 tool_call 行、无业务行、无副作用', async () => {
+    const toolRowsBefore = await ds.getRepository('ai_audit_logs').count({
+      where: { userId, action: 'tool_call', tool: 'create_todo' },
+    });
+    const todosBefore = await ds.getRepository('todos').count({ where: { userId: Number(userId) } });
+    const effectsBefore = await ds.getRepository('ai_tool_side_effects').count({
+      where: { userId, toolName: 'create_todo', resultType: 'todo' },
+    });
+
+    stub.rounds = 0;
+    stub.declareWithoutTool = true;
+    stub.claimText = '这次没有创建任何东西。';
+
+    const { text, confirmations } = await driveStream('只回答一句话：这次创建了什么？');
+
+    // The model declared that nothing happened, and nothing did — the other direction of 2-A.
+    // 模型声明什么都没发生，也确实什么都没发生 —— 2-A 的另一向。
+    expect(confirmations).toHaveLength(0);
+    expect(text).toContain('没有创建');
+
+    expect(
+      await ds.getRepository('ai_audit_logs').count({
+        where: { userId, action: 'tool_call', tool: 'create_todo' },
+      }),
+    ).toBe(toolRowsBefore);
+    expect(await ds.getRepository('todos').count({ where: { userId: Number(userId) } })).toBe(todosBefore);
+    expect(
+      await ds.getRepository('ai_tool_side_effects').count({
+        where: { userId, toolName: 'create_todo', resultType: 'todo' },
+      }),
+    ).toBe(effectsBefore);
   });
 });
