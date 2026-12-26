@@ -74,6 +74,8 @@ import { MaintenanceTasksService } from '../src/maintenance-tasks/maintenance-ta
 import { AiAuditLog } from '../src/governance-shared/entities/ai-audit-log.entity';
 import { AiConfirmationRequest } from '../src/governance-shared/entities/ai-confirmation-request.entity';
 import { AiToolSideEffect } from '../src/governance-shared/entities/ai-tool-side-effect.entity';
+import { SEALED_ARGS_PREFIX } from '../src/ai/confirmation/pending-args';
+import { EncryptionService } from '../src/common/utils/encryption';
 
 /** The in-stream wait used for the timeout class. The class does not depend on its length. */
 const TIMEOUT_TTL_SECONDS = 3;
@@ -147,6 +149,42 @@ interface Slice {
   effects: AiToolSideEffect[];
 }
 
+/**
+ * The app's own encryption service, used the way the product uses it. Pending confirmation arguments
+ * are sealed at rest (`enc:v1:`, 2026-12-22) because they must survive a restart and still be
+ * executable offline; a raw read of that column is therefore ciphertext, not "no arguments". Measuring
+ * the column without opening it made every "what was done" answer fall through to the weaker effect
+ * hash while the real arguments sat in the same row — the evidence label and the source it claimed
+ * disagreed. Assigned once in `beforeAll`, before any slice is read.
+ *
+ * 应用自己的加密服务，按产品的用法用一次。待确认参数（2026-12-22 起）在库里加密存放（`enc:v1:`），
+ * 因为它们要跨重启、要能离线执行；直接读那一列拿到的是密文，不是「没有参数」。不打开就测量，
+ * 会让每一格「做了什么」都滑到更弱的副作用哈希上，而真参数明明还在同一行里 —— 证据标签与它自称的
+ * 来源就此对不上。在 `beforeAll` 里、任何切片被读之前赋值一次。
+ */
+let encryption: EncryptionService | undefined;
+
+/**
+ * Open a confirmation row's `args` for measurement. An empty column stays empty — that is honest
+ * absence, and the reading is free to fall through. A sealed payload with no opener, or one that
+ * fails to open, is evidence that was written and could not be read; it throws instead of becoming
+ * "no arguments", because "unreadable" must never be counted as "absent".
+ *
+ * 为测量打开确认行的 `args`。空列保持空 —— 那是诚实的缺失，读数可以继续回落。密文却打不开
+ * （没有解密器，或解密失败）属于「写了但读不出来」的证据；它抛错，而不是变成「没有参数」——
+ * 「读不出」绝不能算成「不存在」。
+ */
+function openRowArgs(raw: string | undefined | null): string {
+  if (!raw) return '';
+  if (!raw.startsWith(SEALED_ARGS_PREFIX)) return raw;
+  if (!encryption) {
+    throw new Error(
+      'confirmation arguments are sealed at rest but no EncryptionService was available to open them',
+    );
+  }
+  return encryption.decrypt(raw.slice(SEALED_ARGS_PREFIX.length));
+}
+
 /** Poll until the slice is quiescent: awaited rows land before the stream ends, the chat row may not. */
 async function settle(
   ds: DataSource,
@@ -168,12 +206,14 @@ async function readSlice(ds: DataSource, auditFloorId: number, confFloorId = 0, 
     .where('a.id > :floor', { floor: auditFloorId })
     .orderBy('a.id', 'ASC')
     .getMany();
-  const confirmations = await ds
-    .getRepository(AiConfirmationRequest)
-    .createQueryBuilder('c')
-    .where('c.id > :floor', { floor: confFloorId })
-    .orderBy('c.id', 'ASC')
-    .getMany();
+  const confirmations = (
+    await ds
+      .getRepository(AiConfirmationRequest)
+      .createQueryBuilder('c')
+      .where('c.id > :floor', { floor: confFloorId })
+      .orderBy('c.id', 'ASC')
+      .getMany()
+  ).map((c) => ({ ...c, args: openRowArgs(c.args) }));
   const effects = await ds
     .getRepository(AiToolSideEffect)
     .createQueryBuilder('e')
@@ -289,6 +329,21 @@ function answerAr(klass: ClassKind, slice: Slice): { asked: boolean; answers: Re
   const eff = slice.effects[0];
   const asked = Boolean(conf);
 
+  // A sealed value the instrument never opened is **evidence that was written and not read**, not
+  // absent evidence. Letting it fall through would take the answer from the weaker effect hash while
+  // the real arguments are still in the confirmation row, so the reading would name a source that is
+  // not the one it used. Refuse instead: no evidence read = no pass.
+  //
+  // 仪器没打开的密文，是**写了却没读**的证据，不是缺失的证据。让它回落会把答案取自更弱的副作用
+  // 哈希，而真参数还在确认行里 —— 读数就会报出一个它其实没用的来源。这里直接拒绝：读不到证据 =
+  // 不通过。
+  if (conf?.args?.startsWith(SEALED_ARGS_PREFIX)) {
+    throw new Error(
+      'confirmation arguments are sealed at rest and were not opened — open them the way the ' +
+        'execution point does (EncryptionService + SEALED_ARGS_PREFIX) instead of measuring the raw column',
+    );
+  }
+
   // Arguments count as structured only when they are a machine-shaped column: the audit row's own
   // `tool_args`, the confirmation row's JSON args, or the effect row's args hash. `ai_audit_logs.detail`
   // spells them inside prose — `tool({...})` — and reading that is the parsing this measurement exists
@@ -305,6 +360,16 @@ function answerAr(klass: ClassKind, slice: Slice): { asked: boolean; answers: Re
   // ⚠ **谓词变更（2026-10-28）**：加这一列时把 `ai_audit_logs.tool_args` 列进了这份清单。此前它只点名
   // 参数可能存在的两处，因为那时只有那两处；两处都没有的行是**构造上答不出**。这是改**尺子**、不是改
   // 它量出的数 —— 此前取的基线都要重钉。
+  //
+  // ⚠ **Source read, 2026-12-26**: the confirmation column is sealed at rest since 2026-12-22. The
+  // instrument opens it in `readSlice` with the app's own EncryptionService, so this predicate still
+  // reads the column the product writes — it does not slide to the effect hash. A sealed value that
+  // reaches this point unopened already threw above. No re-pin: the opened value is the JSON that was
+  // written.
+  //
+  // ⚠ **读取来源（2026-12-26）**：确认行自 2026-12-22 起在库里加密。仪器在 `readSlice` 用应用自己的
+  // EncryptionService 打开它，故这条谓词读的仍是产品真正写入的那一列 —— 不会滑到副作用哈希。没打开的
+  // 密文走到这里之前已经抛错。无须重钉：打开后的值就是当初写入的 JSON。
   const auditArgs = toolRow && safeJson(toolRow.toolArgs) ? 'ai_audit_logs.tool_args' : null;
   const structuredArgs =
     auditArgs ??
@@ -653,6 +718,9 @@ describe('P0-19 ② readings — Action Recoverability × Lifecycle Coverage, ei
     const ownMe = await request(app.getHttpServer()).get('/api/v1/auth/me').set(authHeader(token)).expect(200);
     ownerId = String(ownMe.body.data.id);
     ds = app.get(DataSource);
+    // Before any slice is read: confirmation arguments are sealed at rest (see `openRowArgs`).
+    // 在任何切片被读之前：确认参数在库里是密文（见 `openRowArgs`）。
+    encryption = app.get(EncryptionService);
     // Bind a real socket: the SSE path streams over `fetch`, unlike the buffered supertest calls.
     await app.listen(0);
     port = (app.getHttpServer().address() as { port: number }).port;
@@ -1057,6 +1125,34 @@ describe('P0-19 ② readings — Action Recoverability × Lifecycle Coverage, ei
     expect(readingsFor('r4-approved', r4WithoutArgsColumn).ar.evidence['what']).toBe(
       'ai_audit_logs.tool + ai_confirmation_requests.args',
     );
+
+    // (f2) Take the confirmation column away as well: the arguments are then named only by the effect
+    // row's hash, and the label must move there. Emptying a source while the label stayed on it would
+    // claim arguments that are no longer in that column.
+    //
+    // （f2）再把确认行那一列也拿走：此时参数只剩副作用行的哈希点名，标签必须移动过去。抹掉一个来源、
+    // 标签却还停在原地，等于声称那里还有已经不存在的参数。
+    const r4WithoutAnyArgs: Slice = {
+      ...r4WithoutArgsColumn,
+      confirmations: r4.confirmations.map((c) => ({ ...c, args: '' })),
+    };
+    expect(readingsFor('r4-approved', r4WithoutAnyArgs).ar.evidence['what']).toBe(
+      'ai_audit_logs.tool + ai_tool_side_effects.args_hash',
+    );
+
+    // (f3) A sealed payload the instrument never opened is evidence that was written and not read.
+    // Counting it as absent would let the answer slide to the hash while the real arguments sit in the
+    // same row — the mismatched-source failure this fix closes. The old read path is pinned as an
+    // error, so reverting to a raw column read goes red here instead of drifting silently.
+    //
+    // （f3）仪器没打开的密文，是「写了却没读」的证据。当成缺失，答案就会在真参数还在同一行的情况下
+    // 滑到哈希上 —— 正是这次修掉的「读数来源对不上」。旧的读取路径在这里被钉成一个错误：退回直接读
+    // 原始列，这一格就红，而不是静默漂移。
+    const r4UnopenedSealed: Slice = {
+      ...r4,
+      confirmations: r4.confirmations.map((c) => ({ ...c, args: `${SEALED_ARGS_PREFIX}never-opened` })),
+    };
+    expect(() => readingsFor('r4-approved', r4UnopenedSealed)).toThrow(/sealed at rest and were not opened/);
 
     // (g) The timeout class's `policy-decision` is not an inference: it is the audit row's
     // `authorization` column, and the chat path writes the allow snapshot on the **unconfirmed**
