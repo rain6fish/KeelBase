@@ -383,6 +383,32 @@ export interface AuthorizationFacts {
     approverId?: string | null;
     approverName?: string | null;
   } | null;
+  /**
+   * The row itself records how a confirmation ended **without an execution**: `expired` (the window
+   * closed with no decision) or `declined` (a person said no). Such a row has no write claim — the
+   * claim is created when a tool executes — so there is no `authorizationRef` to follow and the
+   * joined answer above is simply unavailable. `pending` is deliberately absent: a call still waiting
+   * for a second approval and one whose approval was since decided look identical on this row, and
+   * that is a gap to name, not to guess.
+   *
+   * 这一行**自己**记下一次确认**未经执行**的收场：`expired`（窗口到期、无人裁决）或 `declined`（有人
+   * 拒绝）。这样的行没有写占位行 —— 占位行在工具执行时才建 —— 故没有 `authorizationRef` 可跟，上面
+   * 那条联表答案根本取不到。`pending` 有意不在其中：仍在等第二人批准、与批准后来已被裁决过，在这一行
+   * 上长得一模一样，那是要如实说出的缺口，不是可以猜的。
+   */
+  endedWithoutExecution?: 'expired' | 'declined' | null;
+  /**
+   * The row is itself the decision row (`action: tool_confirmation`) and its structured `outcome`
+   * says a person approved or declined it. `name` is that person's username snapshot. This row does
+   * **not** record whether they were the operator or a second person — only the call row's joined
+   * answer can tell, from the confirmation's `approverId` — so the cell names the decider and claims
+   * no role.
+   *
+   * 这一行**本身**就是裁决行（`action: tool_confirmation`），其结构化 `outcome` 说明有人批准或拒绝了
+   * 它；`name` 是那个人的用户名快照。**这一行**并不记他是操作人本人还是第二个人 —— 只有调用行的联表
+   * 答案能凭确认上的 `approverId` 分辨；故这一格**点名裁决人**，不声称角色。
+   */
+  decidedBy?: { outcome: 'approved' | 'declined'; name: string | null } | null;
   /** The operator's display name, when the audit row has one. */
   operatorName?: string | null;
   /** `authorization` parses to a JSON array — the deny-reasons shape. */
@@ -432,6 +458,32 @@ export function productAuthorizationLabel(facts: AuthorizationFacts): string {
       default:
         return 'Decision recorded';
     }
+  }
+  // The row's own word, before the parked snapshot. A confirmation that ended without executing is
+  // unreachable through a claim (see the field above), and the allow snapshot parked on the row at
+  // issue time says why the call was allowed to ask — for a write it even records that a
+  // confirmation *was* required — so reading it as «not required» answers a question nobody asked.
+  // These are the same sentences the joined path gives for a confirmation whose status is `timeout`
+  // or `declined`, so the two routes cannot disagree about the same event.
+  //
+  // 行自己的词，先于签发时的快照。未经执行就收场的确认经占位行到不了（见上面的字段说明），而签发时停在
+  // 行上的放行快照说明的是「凭什么允许它来问」—— 对一次写它甚至记着**需要**确认 —— 把它读成「不需要」
+  // 是在回答没人问的问题。这两句正是联表路径对 `timeout` / `declined` 状态的确认给出的那两句，故两条路
+  // 不会对同一件事各说各的。
+  if (facts.endedWithoutExecution === 'expired') return 'Window expired without a decision';
+  if (facts.endedWithoutExecution === 'declined') return 'Declined by the operator';
+  // The decision row's own record: who signed it. The role — operator or second person — is not on
+  // this row, so the cell names the decider and stops there; a decision with no name snapshot keeps
+  // its outcome and says the name is missing rather than dropping the fact.
+  //
+  // 裁决行自己的记录：谁签的。角色 —— 本人还是第二人 —— 不在这行上，故这一格点名裁决人就到此为止；
+  // 没有姓名快照的裁决仍说出结局，并明说姓名缺失，而不是把事实丢掉。
+  if (facts.decidedBy) {
+    const name = facts.decidedBy.name?.trim();
+    if (facts.decidedBy.outcome === 'approved') {
+      return name ? `Approved by ${name}` : 'Approved (decider name not recorded)';
+    }
+    return name ? `Declined by ${name}` : 'Declined (decider name not recorded)';
   }
   if (facts.denied) return 'Refused (no approval recorded)';
   if (facts.allowed) return 'Not required (trusted scope)';

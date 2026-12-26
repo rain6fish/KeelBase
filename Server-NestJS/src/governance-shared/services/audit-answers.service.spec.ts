@@ -354,6 +354,145 @@ describe('AuditAnswersService', () => {
     expect(scanForInternalNames(matrix.rows.flat())).toEqual([]);
   });
 
+  /**
+   * A confirmation that ended without executing has **no claim** — the claim is created when a write
+   * executes, and these calls never did — yet each row carries the allow snapshot parked at issue
+   * time. The Authorization cell must answer from the row's own `action` + `outcome` instead of
+   * turning that snapshot into «Not required (trusted scope)», which for a write even contradicts it.
+   * Four shapes: the sweep's expiry row, the call whose window closed (`not_executed`), the call a
+   * person declined, and — deliberately unchanged — the call still `pending` a second approval,
+   * which on this row cannot be told apart from one decided since. The executed row is the control.
+   *
+   * 未经执行就收场的确认**没有占位行** —— 占位行在写执行时才建，而这些调用从未执行 —— 却各自带着
+   * 签发时停在行上的放行快照。「授权」列须由行自己的 `action` + `outcome` 作答，而不是把那份快照读成
+   * 「Not required (trusted scope)」—— 对一次写，那个读法甚至与快照相反。四种形状：清扫的到期行、
+   * 窗口关闭的调用（`not_executed`）、被人拒绝的调用，以及**有意不动**的、仍在等第二人批准的调用
+   * （那一行上它与「此后已裁决」分辨不了）。执行过的行是对照。
+   */
+  it('a confirmation that ended without executing answers the authorization cell itself', async () => {
+    const parkedAllowance = JSON.stringify({
+      allowed: true,
+      tool: 'create_event',
+      riskLevel: 'R2',
+      checks: [{ name: 'risk_policy', ok: true, note: 'write → requires confirmation' }],
+    });
+    const { service } = build([
+      {
+        id: 51,
+        action: 'tool_confirmation',
+        outcome: 'timeout',
+        isError: true,
+        tool: 'create_event',
+        username: 'alice',
+        userId: '7',
+        conversationId: 'conv-51',
+        source: AUDIT_SOURCE.AUTOMATION,
+        authorization: parkedAllowance,
+      },
+      {
+        id: 52,
+        action: 'tool_call',
+        outcome: 'executed',
+        tool: 'create_event',
+        authorization: parkedAllowance,
+      },
+      // A decided confirmation row names who signed it, from its own username snapshot.
+      // 已裁决的确认行用行自己的用户名快照点名签下它的人。
+      {
+        id: 53,
+        action: 'tool_confirmation',
+        outcome: 'approved',
+        tool: 'create_event',
+        username: 'audit_admin',
+        authorization: parkedAllowance,
+      },
+      // The call whose window closed with no decision (contract v1.15.0's `not_executed`).
+      // 窗口到期、无人裁决的那次调用（契约 v1.15.0 的 `not_executed`）。
+      {
+        id: 54,
+        action: 'tool_call',
+        outcome: 'not_executed',
+        isError: true,
+        tool: 'create_event',
+        authorization: parkedAllowance,
+      },
+      // The call a person declined.
+      // 被人拒绝的那次调用。
+      {
+        id: 55,
+        action: 'tool_call',
+        outcome: 'declined',
+        isError: true,
+        tool: 'create_event',
+        authorization: parkedAllowance,
+      },
+      // Still waiting for a second approval: from this row alone it cannot be told whether the
+      // approval is outstanding or was decided afterwards, so nothing is inferred.
+      // 仍在等第二人批准：单凭这一行分不清批准是尚未发生还是此后已被裁决，故不作推断。
+      {
+        id: 56,
+        action: 'tool_call',
+        outcome: 'pending',
+        tool: 'create_event',
+        authorization: parkedAllowance,
+      },
+    ]);
+
+    const matrix = await service.export({ limit: 500 }, undefined, reader);
+
+    expect(matrix.rows[0][4]).toBe('Window expired without a decision');
+    expect(matrix.rows[0][4]).not.toBe('Not required (trusted scope)');
+    expect(matrix.rows[1][4]).toBe('Not required (trusted scope)');
+    expect(matrix.rows[2][4]).toBe('Approved by audit_admin');
+    expect(matrix.rows[3][4]).toBe('Window expired without a decision');
+    expect(matrix.rows[4][4]).toBe('Declined by the operator');
+    expect(matrix.rows[4][4]).not.toBe('Not required (trusted scope)');
+    expect(matrix.rows[5][4]).toBe('Not required (trusted scope)');
+    expect(
+      scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['audit_admin'] }),
+    ).toEqual([]);
+  });
+
+  /**
+   * A decision row names the decider from its own username snapshot. Whether that person was the
+   * operator or a second person is not on the row, so the cell claims no role; and a decision whose
+   * name snapshot is missing keeps its outcome and says the name is missing.
+   *
+   * 裁决行用行自己的用户名快照点名裁决人。他是操作人本人还是第二个人不在这行上，故这一格不声称角色；
+   * 姓名快照缺失的裁决仍说出结局，并明说姓名缺失。
+   */
+  it('a decision row names who signed it, even though the row records no role', async () => {
+    const { service } = build([
+      {
+        id: 61,
+        action: 'tool_confirmation',
+        outcome: 'declined',
+        isError: true,
+        tool: 'create_event',
+        username: 'audit_admin',
+        userId: '9',
+      },
+      {
+        id: 62,
+        action: 'tool_confirmation',
+        outcome: 'approved',
+        tool: 'create_event',
+        username: null,
+      },
+    ]);
+
+    const matrix = await service.export({ limit: 500 }, undefined, reader);
+
+    expect(matrix.rows[0][4]).toBe('Declined by audit_admin');
+    expect(matrix.rows[1][4]).toBe('Approved (decider name not recorded)');
+    // Never the «trusted scope» reading: a decision is an authorization answer, not a snapshot.
+    // 绝不是「trusted scope」那个读法：一次裁决就是授权答案，不是快照。
+    expect(matrix.rows.map((r) => r[4])).not.toContain('Not required (trusted scope)');
+    expect(
+      scanForInternalNames(matrix.rows.flat(), { allowedHumanNames: ['audit_admin'] }),
+    ).toEqual([]);
+  });
+
   it('a release says what its newest reading was based on — current state versus receipt', async () => {
     // R-10: the kind already reaches the list projection and the claims read face; the export must
     // carry it too, or a CSV taken away loses the difference between "not there now" and "never

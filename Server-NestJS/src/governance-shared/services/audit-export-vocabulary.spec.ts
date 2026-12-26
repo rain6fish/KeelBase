@@ -311,6 +311,125 @@ describe('audit export vocabulary', () => {
     ).toBe('Not recorded');
   });
 
+  /**
+   * A confirmation that ended without executing has no write claim — the claim is created when a
+   * tool executes, and this call never did — so the join cannot reach the confirmation row, and the
+   * allow snapshot parked at issue time would otherwise answer «Not required (trusted scope)». For a
+   * write that snapshot even records that a confirmation *was* required, so that reading inverts the
+   * fact. `action` + `outcome` are facts the row carries itself, and the sentences are the ones the
+   * joined path already gives for `timeout` and `declined`.
+   *
+   * 未经执行就收场的确认没有写占位行 —— 占位行在工具执行时才建，而这次调用从未执行 —— 故联表到不了
+   * 确认行，签发时停下的放行快照便会被读成「Not required (trusted scope)」。对一次写，那份快照甚至
+   * 记着**需要**确认，于是这个读法把事实说反了。`action` + `outcome` 是行自己带着的事实，而这两句话
+   * 正是联表路径已对 `timeout` 与 `declined` 给出的那两句。
+   */
+  it('authorization: a confirmation that ended without executing answers from the row itself', () => {
+    const expired = productAuthorizationLabel({
+      confirmation: null,
+      endedWithoutExecution: 'expired',
+      operatorName: 'alice',
+      denied: false,
+      allowed: true,
+    });
+    expect(expired).toBe('Window expired without a decision');
+    expect(expired).not.toBe('Not required (trusted scope)');
+    expect(scanForInternalNames([expired])).toEqual([]);
+
+    // The same words the joined path uses for a declined confirmation.
+    // 与联表路径对被拒的确认用的是同一句话。
+    const declined = productAuthorizationLabel({
+      confirmation: null,
+      endedWithoutExecution: 'declined',
+      operatorName: 'alice',
+      denied: false,
+      allowed: true,
+    });
+    expect(declined).toBe('Declined by the operator');
+    expect(declined).not.toBe('Not required (trusted scope)');
+    expect(scanForInternalNames([declined])).toEqual([]);
+
+    // Joined evidence is direct and keeps its answer even when the row also looks ended.
+    // 联表取到的证据是直接的，即便行上同时像是已收场，也维持它的答案。
+    expect(
+      productAuthorizationLabel({
+        confirmation: { status: 'approved', approverId: null },
+        endedWithoutExecution: 'expired',
+        operatorName: 'alice',
+        denied: false,
+        allowed: true,
+      }),
+    ).toBe('Confirmed by alice');
+
+    // Rows without the fact are untouched.
+    // 没有这一事实的行一字不动。
+    expect(
+      productAuthorizationLabel({ confirmation: null, denied: false, allowed: true }),
+    ).toBe('Not required (trusted scope)');
+    expect(
+      productAuthorizationLabel({ confirmation: null, denied: true, allowed: false }),
+    ).toBe('Refused (no approval recorded)');
+  });
+
+  /**
+   * A decision row is the decision itself: its own `outcome` says approved or declined, and its
+   * username snapshot says who signed. The row does not record whether that person was the operator
+   * or a second person, so the cell names the decider and claims no role. A decision with no name
+   * snapshot keeps its outcome and names the gap instead of dropping the fact.
+   *
+   * 裁决行就是那次决定：行自己的 `outcome` 说批准或拒绝，用户名快照说谁签的。这一行不记那个人是
+   * 操作人本人还是第二个人，故这一格点名裁决人、不声称角色。没有姓名快照的裁决仍说出结局，并明说缺口，
+   * 而不是把事实丢掉。
+   */
+  it('authorization: a decision row names who signed it', () => {
+    expect(
+      productAuthorizationLabel({
+        confirmation: null,
+        decidedBy: { outcome: 'approved', name: 'audit_admin' },
+        denied: false,
+        allowed: false,
+      }),
+    ).toBe('Approved by audit_admin');
+    expect(
+      productAuthorizationLabel({
+        confirmation: null,
+        decidedBy: { outcome: 'declined', name: 'audit_admin' },
+        denied: false,
+        allowed: false,
+      }),
+    ).toBe('Declined by audit_admin');
+    expect(
+      productAuthorizationLabel({
+        confirmation: null,
+        decidedBy: { outcome: 'approved', name: null },
+        denied: false,
+        allowed: false,
+      }),
+    ).toBe('Approved (decider name not recorded)');
+    expect(
+      productAuthorizationLabel({
+        confirmation: null,
+        decidedBy: { outcome: 'declined', name: '  ' },
+        denied: false,
+        allowed: false,
+      }),
+    ).toBe('Declined (decider name not recorded)');
+
+    // Joined evidence still wins; rows without the fact are untouched.
+    // 联表证据仍优先；没有这一事实的行一字不动。
+    expect(
+      productAuthorizationLabel({
+        confirmation: { status: 'declined', approverId: '9', approverName: 'audit_admin' },
+        decidedBy: { outcome: 'approved', name: 'alice' },
+        denied: true,
+        allowed: false,
+      }),
+    ).toBe('Declined by audit_admin');
+    expect(
+      productAuthorizationLabel({ confirmation: null, denied: false, allowed: false }),
+    ).toBe('Not recorded');
+  });
+
   it('initiator: the AI-or-human distinction the published page could not make', () => {
     expect(productInitiatorLabel({ username: 'alice', action: 'tool_call' })).toBe(
       'alice (through the AI assistant)',

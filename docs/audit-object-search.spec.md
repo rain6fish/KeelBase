@@ -32,7 +32,7 @@ The minute (§7.1, the AI-simulated audit reader) names six, and this slice foll
 | 2 | **Action** | `ai_audit_logs.tool` → its business label; otherwise the action kind in product words |
 | 3 | **Result** | the single state already derived by `explainState()` |
 | 4 | **Object** | the side-effect row reached through the write claim: `result_type` → business noun, `result_id` → `#id` |
-| 5 | **Authorization** | the confirmation row reached through the claim's `authorizationRef`, as a sentence |
+| 5 | **Authorization** | the confirmation row reached through the claim's `authorizationRef`, as a sentence; a confirmation that ended without executing, and a decision row's signer, are stated by the row itself (§2) |
 | 6 | **Initiated by** | a background task's channel (`source`) when it wrote the row; otherwise the `username` snapshot + whether the action ran through the AI assistant |
 
 The 2026-10-31 minute names a slightly different six (who / when / object / before-after /
@@ -60,6 +60,27 @@ reading carries no `source`, and its Initiated-by cell still names the person
 than something the person did, read `action` and `outcome` — `tool_confirmation` with `timeout` says
 the window closed with nobody deciding. That pair does not by itself say which writer produced the
 row; this export does not guess, and the stored history stays as written.
+
+**The Authorization cell states an ended confirmation from the row itself.** A confirmation that
+ended without executing has no write claim — the claim is created when a tool executes, and these
+calls never did — so there is no `authorizationRef` and no route from the row to the confirmation it
+was about. What the row does carry is the allow snapshot parked at issue time (P0-19 ⑧); that
+snapshot answers «why was this call allowed to ask» — for a write it even records that a confirmation
+*was* required — so reading it as «Not required (trusted scope)» answers a question nobody asked, and
+can invert the fact. Three shapes are read from the row's own `action` + `outcome`: the sweep's expiry
+row (`tool_confirmation` + `timeout`) and the call whose window closed (`tool_call` + `not_executed`)
+answer **"Window expired without a decision"**; the call a person declined (`tool_call` + `declined`)
+answers **"Declined by the operator"**. These are the same sentences the joined path gives for a
+confirmation whose status is `timeout` or `declined`, so the two routes cannot describe one event
+differently, and the cell claims nothing about any particular confirmation row — it repeats what this
+row records. A call still `pending` a second approval is deliberately **not** derived: on that row it
+is indistinguishable from one decided afterwards, so the cell keeps saying what it said rather than
+guess. The decision row itself answers too: `tool_confirmation` + `approved` / `declined` names the
+person who signed it from the row's username snapshot (`Approved by <name>` / `Declined by <name>`),
+and says the name is not recorded when the snapshot is missing rather than dropping the outcome. That
+row does **not** record whether the decider was the operator or a second person — only the call row's
+joined answer can tell — so the decision cell names the person and claims no role. Joined evidence,
+when it exists, still wins.
 
 **The Result cell says what a release's newest reading was based on.** A release row records a
 decision, so its Result word is the state (usually `Result unknown`, or `Rejected` for a refused
@@ -178,7 +199,7 @@ zero-internal-names property is testable without a browser.
 | 2 | **动作** | `ai_audit_logs.tool` → 业务标签；无工具时用动作种类的产品词 |
 | 3 | **结果** | 复用 `explainState()` 已算出的那**一个**状态 |
 | 4 | **对象** | 经写占位行到达副作用行：`result_type` → 业务名词，`result_id` → `#id` |
-| 5 | **授权** | 经占位行 `authorizationRef` 到达确认行，写成句子 |
+| 5 | **授权** | 经占位行 `authorizationRef` 到达确认行，写成句子；未经执行就收场的确认、以及裁决行的签署人，由行自己说出（§2） |
 | 6 | **发起人** | 后台任务写下的行走频道（`source`）；其余用 `username` 快照 + 这次动作是否经 AI 助手 |
 
 2026-10-31 纪要点的是另一组六项（谁 / 何时 / 对象 / 改前改后 / 授权 / 结果）。本切片以
@@ -199,6 +220,21 @@ zero-internal-names property is testable without a browser.
 这一行是「确认到期」而非这个人做过什么，读 `action` 与 `outcome` —— `tool_confirmation` 配
 `timeout` 表示窗口关上了、无人裁决。这一对并不说明是哪一路写入方产出了该行；本导出不去猜，历史照
 原样留着。
+
+**「授权」列对已收场的确认由行自己作答。** 未经执行就收场的确认没有写占位行 —— 占位行在工具执行时
+才建，而这些调用从未执行 —— 故没有 `authorizationRef`，也就没有一条从行通往它所问那次确认的路。行上
+确实带着的是签发时停下的放行快照（P0-19 ⑧）；那份快照回答的是「凭什么允许这次调用来问」—— 对一次写
+它甚至记着**需要**确认 —— 把它读成「Not required (trusted scope)」是在回答没人问的问题，还可能把事实
+说反。三种形状读行自己的 `action` + `outcome`：清扫写的到期行（`tool_confirmation` + `timeout`）与
+窗口关闭的调用（`tool_call` + `not_executed`）答 **「Window expired without a decision」**；被人拒绝
+的调用（`tool_call` + `declined`）答 **「Declined by the operator」**。这两句正是联表路径对 `timeout`
+与 `declined` 状态的确认给出的那两句，故两条路不会对同一件事各说各的；这一格也不声称任何关于某条确认行
+的细节 —— 它重复的是**这一行**记下的事。仍在等第二人批准的调用（`pending`）**有意不推导**：那一行上
+它与「此后已被裁决」分辨不了，故这一格维持原读法，不去猜。裁决行本身也作答：
+`tool_confirmation` + `approved` / `declined` 用行自己的用户名快照点名签下它的人
+（`Approved by <name>` / `Declined by <name>`），快照缺失时明说姓名未记录，而不是把结局丢掉。这一行
+**不**记裁决人是操作人本人还是第二个人 —— 只有调用行的联表答案能分辨 —— 故裁决那一格点名本人、不声称
+角色。联表证据存在时，仍以联表为准。
 
 **「结果」列写出释放行最新读数基于什么。** 释放行记的是一次决定，故其结果词是状态（通常是
 `Result unknown`，被拒的释放是 `Rejected`）。它的证据 —— 拷进链外 `releaseLookups` 列的最新读数
