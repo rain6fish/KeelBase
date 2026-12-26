@@ -578,6 +578,7 @@ describe('AiToolsView', () => {
       },
       total: 2,
       items: [
+        { id: 3, conclusion: 'unknown', reason: 'history-starts-after-attempt', basis: 'unknown', at: '2026-11-05T02:20:00Z', queryMethod: 'GET', queryPath: '/contracts/k/history', lookedUpBy: 'admin', asUserId: '7', seq: 3, intervalSeconds: 600 },
         { id: 2, conclusion: 'unknown', reason: 'history-no-verdict', basis: 'unknown', at: '2026-11-05T02:10:00Z', queryMethod: 'GET', queryPath: '/contracts/k/history', lookedUpBy: 'admin', asUserId: '7', seq: 2, intervalSeconds: 600 },
         { id: 1, conclusion: 'unknown', reason: 'history-truncated', basis: 'unknown', at: '2026-11-05T02:00:00Z', queryMethod: 'GET', queryPath: '/contracts/k/history', lookedUpBy: 'system:sweep', asUserId: '7', seq: 1, intervalSeconds: null },
       ],
@@ -595,8 +596,12 @@ describe('AiToolsView', () => {
     const dialog = document.body.textContent ?? ''
     expect(dialog).toContain('历史未给判决')
     expect(dialog).toContain('历史被截断')
+    // R-24: the computed cause is translated too, not shown as its raw enum value.
+    // R-24：算出来的成因同样有译文，而不是把原始枚举值直接显示。
+    expect(dialog).toContain('历史保留起点晚于本次尝试')
     expect(dialog).not.toContain('history-no-verdict')
     expect(dialog).not.toContain('history-truncated')
+    expect(dialog).not.toContain('history-starts-after-attempt')
   })
 
   /**

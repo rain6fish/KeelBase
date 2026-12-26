@@ -93,21 +93,61 @@ function declaredBasis(raw: unknown): TargetStatusBasis | null {
 }
 
 /**
- * Why a **history** answer without a verdict is silent. Every branch is something the target said
- * about what it kept; the fallback is a history it showed without saying what it means, which is
- * material, not a decision. A response that is not a history object at all is a shape we cannot
- * recognise. None of these means "it did not run".
+ * R-24: the instant the target's retained history begins, read from its optional `historyStartsAt`.
+ * A missing value, a non-string, or something that does not parse as a time all read as **absent** —
+ * an unusable disclosure cannot prove coverage failed, so it leaves the old behaviour in place. It is
+ * never read as "covers everything", because we do not use its absence to conclude anything.
  *
- * 历史模式**没有判决**时为什么是沉默。每个分支都是目标就「它保留了什么」说过的话；兜底是它给了历史却
- * 没说这意味着什么 —— 那是材料，不是判决。连历史对象都不是的响应，是认不出的形状。没有一种意思是
- * 「它没跑」。
+ * R-24：目标保留历史的起点，读自可选的 `historyStartsAt`。缺席、不是字符串、或解析不出时间，一律
+ * 读作**缺席** —— 一份用不了的披露证明不了覆盖失败，故留给老行为。它绝不会被读成「全都覆盖」，因为
+ * 我们从不拿它的缺席去下任何结论。
  */
-function historySilence(body: { history?: unknown } | null): TargetStatusLookup['reason'] {
+function retainedStart(raw: unknown): Date | null {
+  if (typeof raw !== 'string') return null;
+  const ms = Date.parse(raw);
+  return Number.isNaN(ms) ? null : new Date(ms);
+}
+
+/**
+ * Why a **history** answer without a verdict is silent. Every branch is something the target said
+ * about what it kept, or — since R-24 — a comparison we made ourselves; the fallback is a history it
+ * showed without saying what it means, which is material, not a decision. A response that is not a
+ * history object at all is a shape we cannot recognise. None of these means "it did not run".
+ *
+ * **R-24:** when the target discloses the start of its retention window, we compare it with the write
+ * attempt (`attemptedAt`, the claim's `claimedAt`) instead of trusting `coversActionKey`. A window that
+ * begins **after** the attempt cannot reach the key's moment, so the absence inside the list is outside
+ * what was kept — `history-starts-after-attempt`, a value distinct from the target's own
+ * `history-does-not-cover` so a reader can tell who said it. A start at or before the attempt leaves the
+ * old determination intact. This can only **tighten**: it never turns an `unknown` into a release, and a
+ * target that omits `historyStartsAt` behaves exactly as it did before. A target's own
+ * `coversActionKey: false` still wins, because its explicit statement is direct evidence and needs no
+ * computation of ours.
+ *
+ * 历史模式**没有判决**时为什么是沉默。每个分支都是目标就「它保留了什么」说过的话，或 —— 自 R-24 起 ——
+ * 我们自己做过的一次比较；兜底是它给了历史却没说这意味着什么 —— 那是材料，不是判决。连历史对象都不是
+ * 的响应，是认不出的形状。没有一种意思是「它没跑」。
+ *
+ * **R-24**：目标披露保留窗口起点时，我们拿它与写尝试（`attemptedAt`，即占位行的 `claimedAt`）比较，
+ * 而不是信 `coversActionKey`。起点**晚于**尝试的窗口到不了这个键的时刻，故列表里的「没有」落在它保留的
+ * 范围之外 —— `history-starts-after-attempt`，与目标自己的 `history-does-not-cover` 分开成值，读的人
+ * 便分得清是谁说的。起点早于等于尝试时，原有判定原封不动。这只能**收紧**：绝不会把 `unknown` 变成释放，
+ * 缺席 `historyStartsAt` 的目标行为与从前完全一致。目标自己说的 `coversActionKey: false` 仍然优先 ——
+ * 它的明确陈述是直接证据，不需要我们再去算。
+ */
+function historySilence(
+  body: { history?: unknown } | null,
+  attemptedAt: Date,
+): TargetStatusLookup['reason'] {
   const history = body?.history;
   if (!history || typeof history !== 'object' || Array.isArray(history)) return 'unrecognized_answer';
   const h = history as Record<string, unknown>;
   if (h.available === false) return 'history-unavailable';
   if (h.coversActionKey === false) return 'history-does-not-cover';
+  const startsAt = retainedStart(h.historyStartsAt);
+  if (startsAt !== null && startsAt.getTime() > attemptedAt.getTime()) {
+    return 'history-starts-after-attempt';
+  }
   if (h.complete === false || h.hasMore === true) return 'history-truncated';
   return 'history-no-verdict';
 }
@@ -135,7 +175,20 @@ export class ProxyTargetStatusProbe implements TargetStatusProbe {
     private readonly delegationService: DelegationTokenService,
   ) {}
 
-  async lookup(toolName: string, actionKey: string, userId: string): Promise<TargetStatusLookup> {
+  /**
+   * One read-only lookup. `attemptedAt` is when **this** write attempt began (the claim's `claimedAt`,
+   * not "now"): in history mode it is the instant a target's disclosed retention start must reach, so
+   * the comparison is against the attempt rather than the moment of the query (R-24).
+   *
+   * 一次只读查询。`attemptedAt` 是**本次**写尝试开始的时刻（占位行的 `claimedAt`，不是「现在」）：
+   * 历史模式下，目标披露的保留起点必须够得着它，故比较的是尝试时刻而非查询时刻（R-24）。
+   */
+  async lookup(
+    toolName: string,
+    actionKey: string,
+    userId: string,
+    attemptedAt: Date,
+  ): Promise<TargetStatusLookup> {
     const tool = this.tool(toolName);
     if (!tool) return unanswered('target-status-unavailable');
     // AW-19: the **declaration** decides whether a query may be attempted, not the incidental shape
@@ -226,7 +279,7 @@ export class ProxyTargetStatusProbe implements TargetStatusProbe {
         queryMethod: method,
         queryPath: path,
         conclusion: TARGET_STATUS.UNKNOWN,
-        reason: tool.historyPath ? historySilence(body) : 'unrecognized_answer',
+        reason: tool.historyPath ? historySilence(body, attemptedAt) : 'unrecognized_answer',
         basis: null,
       };
     } catch (err) {

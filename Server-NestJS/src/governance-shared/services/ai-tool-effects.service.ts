@@ -552,7 +552,15 @@ export class AiToolEffectsService {
     // 一次查询，绝不是写。没有探针时答案是坦白的「问不到」—— 用哪个词比走哪个分支更要紧：
     // `target-status-unavailable` 说的是没问过目标，而 `not_executed` 会断言那次写没发生。
     const evidence = this.statusProbe
-      ? await this.statusProbe.lookup(claim.toolName, claim.idempotencyKey, claim.userId)
+      ? await this.statusProbe.lookup(
+          claim.toolName,
+          claim.idempotencyKey,
+          claim.userId,
+          // R-24: the attempt instant, not "now" — a history window that starts after this cannot
+          // reach the key's moment, and comparing against the query time would miss that.
+          // R-24：尝试时刻，不是「现在」—— 晚于它才开始的保留窗口到不了该键的时刻，拿查询时刻比会漏掉。
+          claim.claimedAt,
+        )
       : {
           queriedAt: new Date().toISOString(),
           queryMethod: 'GET',

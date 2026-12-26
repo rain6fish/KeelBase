@@ -21,6 +21,9 @@
  *   broken route and not an answer;
  * - declaring both `statusPath` and `historyPath` is refused as `misconfigured` **before** anything is
  *   sent — zero requests leave the process, and the console's query button (`canAsk`) stays dark.
+ * - R-24: a target that discloses its retention start (`history.historyStartsAt`) is checked against
+ *   the hold's `claimedAt`; a window that starts after the attempt is `history-starts-after-attempt`,
+ *   never a release, and a target that omits the field behaves as before.
  *
  * Run it alone: `npx jest --config test/jest-e2e.json test/target-status-history.e2e-spec.ts`
  *
@@ -40,6 +43,8 @@
  *   一个答案；
  * - 同时声明 `statusPath` 与 `historyPath` ⇒ 发送**之前**按 `misconfigured` 拒绝，进程零请求，控制台的
  *   查询按钮（`canAsk`）不亮。
+ * - R-24：披露保留起点（`history.historyStartsAt`）的目标会与占位的 `claimedAt` 比较；起点晚于尝试 ⇒
+ *   `history-starts-after-attempt`，绝不释放；缺席该字段的目标行为与从前一致。
  *
  * 单独跑：`npx jest --config test/jest-e2e.json test/target-status-history.e2e-spec.ts`
  */
@@ -455,6 +460,48 @@ describe('AW-17 history mode: the target answer, through the real reconcile path
       });
     });
   }
+
+  /**
+   * R-24: the target discloses where its retained window starts, and we compare it with the hold's
+   * attempt instead of trusting `coversActionKey`. The claim above began 90 minutes ago, so a window
+   * that starts now cannot reach it — the conclusion stays `unknown` with the computed cause, and the
+   * ledger does not move. This walks the real HTTP + DI path, so the `claimedAt` that feeds the
+   * comparison is the one the database holds, not a value passed at a unit seam.
+   *
+   * R-24：目标披露保留窗口起点，我们拿它与占位的尝试比较，而不是信 `coversActionKey`。上面的占位在
+   * 90 分钟前开始，故从「现在」起算的窗口够不着它 —— 结论保持 `unknown`、成因是我们算出来的，账不动。
+   * 本用例走真 HTTP + 真 DI，故喂给比较的 `claimedAt` 是库里那一行，而不是在单元接缝上传入的值。
+   */
+  it('R-24：保留起点晚于尝试 ⇒ history-starts-after-attempt，账保持 claimed（绝非 not_executed）', async () => {
+    const { id: claimId, key } = await seedStaleClaim(TOOL_HISTORY, 'starts-after');
+    target.answers.set(key, {
+      type: 'json',
+      // The target claims coverage, but its own window starts after the attempt.
+      // 目标自称覆盖，但它自己的窗口在尝试之后才开始。
+      body: { history: { coversActionKey: true, historyStartsAt: new Date().toISOString() } },
+    });
+
+    const res = await reconcile(claimId).expect(200);
+    expect(res.body.data).toMatchObject({
+      outcome: 'unresolved',
+      conclusion: 'unknown',
+      claimStatus: 'claimed',
+    });
+    expect(res.body.data.evidence).toMatchObject({
+      conclusion: 'unknown',
+      reason: 'history-starts-after-attempt',
+    });
+
+    expectSingleHistoryGet(key);
+
+    const [lookup] = await lookupsRepo().find({ where: { idempotencyKey: key } });
+    expect(lookup).toMatchObject({ conclusion: 'unknown', reason: 'history-starts-after-attempt' });
+
+    // Silence is not a no: the ledger stays put and no release decision is written.
+    // 沉默不是「没有」：账不动，也不写释放决定。
+    expect((await claimRow(claimId)).status).toBe('claimed');
+    expect(await releaseRowsFor(claimId)).toHaveLength(0);
+  });
 
   for (const status of [401, 403]) {
     it(`目标回 ${status} ⇒ not_permitted（拒绝展示不是坏了，也不是没跑）`, async () => {

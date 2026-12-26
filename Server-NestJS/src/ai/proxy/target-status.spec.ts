@@ -33,6 +33,15 @@ import { ToolRegistry } from '../tools/tool-registry';
 const base = 'http://localhost:4000/api';
 const audience = 'legacy-erp';
 
+/**
+ * R-24: the write attempt's instant the probe compares a disclosed retention start against. It is
+ * passed explicitly (never "now") so each case pins one side of the comparison.
+ *
+ * R-24：探针拿目标披露的保留起点去比较的写尝试时刻。显式传入（绝不取「现在」），每个用例因此钉住比较
+ * 的一侧。
+ */
+const attempt = new Date('2026-11-01T00:00:00.000Z');
+
 const delegation = {
   sign: jest.fn(async (userId: string, aud: string) => ({ token: `jwt-${userId}-${aud}` })),
 };
@@ -92,7 +101,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
   it('没配 statusPath ⇒ 不可问：结论 unknown，绝不猜成 not_executed', async () => {
     const probe = probeFor(writeTool());
 
-    const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+    const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
 
     expect(r.conclusion).toBe('unknown');
     expect(r.reason).toBe('target-status-unavailable');
@@ -103,7 +112,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
     const f = stubFetch(async () => answer({ status: 'executed' }));
     try {
-      const r = await probe.lookup('proxy_create_contract', 'key/one', 'u-alice');
+      const r = await probe.lookup('proxy_create_contract', 'key/one', 'u-alice', attempt);
       expect(r.conclusion).toBe('executed');
       expect(r.reason).toBeNull();
       expect(r.queryMethod).toBe('GET');
@@ -126,7 +135,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
     const f = stubFetch(async () => answer({ status: 'not_executed' }));
     try {
-      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
       expect(r.conclusion).toBe('not_executed');
       expect(r.reason).toBeNull();
     } finally {
@@ -161,7 +170,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
     for (const c of cases) {
       const f = stubFetch(async () => answer(c.body));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect({ body: c.body, basis: r.basis }).toEqual({ body: c.body, basis: c.basis });
       } finally {
         f.restore();
@@ -174,7 +183,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
     const f = stubFetch(async () => answer({ status: 'executed' }));
     try {
-      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
       expect(r.conclusion).toBe('unknown');
       expect(r.reason).toBe('misconfigured');
     } finally {
@@ -188,7 +197,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       const probe = probeFor(writeTool({ statusPath }));
       const f = stubFetch(async () => answer({ status: 'executed' }));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('unknown');
         expect(r.reason).toBe('misconfigured');
       } finally {
@@ -213,7 +222,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       });
     }) as unknown as typeof fetch;
     try {
-      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
       expect(r.conclusion).toBe('unknown');
       expect(r.reason).toBe('timeout');
     } finally {
@@ -231,7 +240,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
     }) as unknown as typeof fetch;
     try {
-      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
       expect(r.conclusion).toBe('unknown');
       expect(r.reason).toBe('unreachable');
     } finally {
@@ -244,7 +253,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       const probe = probeFor(writeTool({ statusPath: 'GET /contracts/status/{key}' }));
       const f = stubFetch(async () => answer({ error: 'denied' }, status));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('unknown');
         expect(r.reason).toBe('not_permitted');
       } finally {
@@ -258,7 +267,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       const probe = probeFor(writeTool({ statusPath: 'GET /contracts/status/{key}' }));
       const f = stubFetch(async () => answer({ error: 'boom' }, status));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('unknown');
         expect(r.reason).toBe('non_2xx');
       } finally {
@@ -271,7 +280,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
     const probe = probeFor(writeTool({ statusPath: 'GET /contracts/status/{key}' }));
     const f1 = stubFetch(async () => answer({ status: 'executed' }, 500));
     try {
-      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+      const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
       expect(r.conclusion).toBe('unknown');
       expect(r.reason).toBe('non_2xx');
     } finally {
@@ -306,7 +315,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
       const f = stubFetch(async () => answer({ status: 'executed' }));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u-alice');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u-alice', attempt);
         expect(r.conclusion).toBe('executed');
         expect(r.reason).toBeNull();
         expect(r.queryPath).toBe('/contracts/key-1/history');
@@ -325,7 +334,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
         answer({ status: 'not_executed', basis: 'receipt', history: { complete: false } }),
       );
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('not_executed');
         expect(r.reason).toBeNull();
         expect(r.basis).toBe('receipt');
@@ -344,7 +353,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       ]) {
         const f = stubFetch(async () => answer(body));
         try {
-          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
           expect({ body, conclusion: r.conclusion }).toEqual({ body, conclusion: 'unknown' });
           expect(r.reason).toBe('history-no-verdict');
         } finally {
@@ -369,7 +378,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       for (const c of cases) {
         const f = stubFetch(async () => answer(c.body));
         try {
-          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
           expect({ body: c.body, reason: r.reason }).toEqual({ body: c.body, reason: c.reason });
           expect(r.conclusion).toBe('unknown');
         } finally {
@@ -378,13 +387,107 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       }
     });
 
+    /**
+     * R-24: the target discloses **where its retention window starts**; we compare it with the write
+     * attempt instead of trusting `coversActionKey`. A start after the attempt means the kept history
+     * cannot reach the key — a distinct cause from the target's own admission, so a reader can tell
+     * who said it. A start at or before the attempt changes nothing, and a target that omits the field
+     * behaves exactly as before.
+     *
+     * R-24：目标披露**保留窗口从哪里开始**，我们拿它与写尝试比较，而不是信 `coversActionKey`。
+     * 起点晚于尝试 ⇒ 保留的历史到不了该键 —— 与目标自己的陈述分开成值，读的人分得清是谁说的。
+     * 起点早于等于尝试 ⇒ 什么都不变；缺席该字段的目标行为与从前完全一致。
+     */
+    describe('R-24 起点晚于尝试 ⇒ 算出来的未覆盖', () => {
+      it('起点晚于尝试 ⇒ history-starts-after-attempt（即便目标自称 coversActionKey:true）', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        const afterAttempt = new Date(attempt.getTime() + 60 * 60_000).toISOString();
+
+        for (const body of [
+          { history: { historyStartsAt: afterAttempt } },
+          // The exact gap: the target says it covers, but its own window starts after the attempt.
+          // 正是那个缺口：目标自称覆盖，但它自己的窗口在尝试之后才开始。
+          { history: { coversActionKey: true, historyStartsAt: afterAttempt, events: [] } },
+        ]) {
+          const f = stubFetch(async () => answer(body));
+          try {
+            const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+            expect({ body, reason: r.reason }).toEqual({ body, reason: 'history-starts-after-attempt' });
+            expect(r.conclusion).toBe('unknown');
+          } finally {
+            f.restore();
+          }
+        }
+      });
+
+      it('起点早于等于尝试 ⇒ 覆盖成立，继续原有判定', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        const before = new Date(attempt.getTime() - 86_400_000).toISOString();
+        const cases: Array<{ body: unknown; reason: string }> = [
+          // Exactly at the attempt still covers it. / 恰在尝试时刻，仍算覆盖。
+          { body: { history: { historyStartsAt: attempt.toISOString() } }, reason: 'history-no-verdict' },
+          { body: { history: { historyStartsAt: before } }, reason: 'history-no-verdict' },
+          // The target's own non-coverage still wins: direct evidence needs no computation of ours.
+          // 目标自己说的不覆盖仍然优先：直接证据不需要我们再去算。
+          { body: { history: { coversActionKey: false, historyStartsAt: before } }, reason: 'history-does-not-cover' },
+          // Truncation remains readable when the window does reach the attempt.
+          // 窗口够得着尝试时，截断仍照读。
+          { body: { history: { historyStartsAt: before, complete: false } }, reason: 'history-truncated' },
+        ];
+        for (const c of cases) {
+          const f = stubFetch(async () => answer(c.body));
+          try {
+            const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+            expect({ body: c.body, reason: r.reason }).toEqual({ body: c.body, reason: c.reason });
+          } finally {
+            f.restore();
+          }
+        }
+      });
+
+      it('缺席 historyStartsAt ⇒ 与今天完全一致（覆盖仍来自目标的陈述）', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        const cases: Array<{ body: unknown; reason: string }> = [
+          { body: { history: {} }, reason: 'history-no-verdict' },
+          { body: { history: { events: [] } }, reason: 'history-no-verdict' },
+          { body: { history: { coversActionKey: true } }, reason: 'history-no-verdict' },
+          { body: { history: { coversActionKey: false } }, reason: 'history-does-not-cover' },
+          { body: { history: { complete: false } }, reason: 'history-truncated' },
+          { body: { history: { available: false } }, reason: 'history-unavailable' },
+        ];
+        for (const c of cases) {
+          const f = stubFetch(async () => answer(c.body));
+          try {
+            const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+            expect({ body: c.body, reason: r.reason }).toEqual({ body: c.body, reason: c.reason });
+          } finally {
+            f.restore();
+          }
+        }
+      });
+
+      it('无法解析的 historyStartsAt ⇒ 按缺席读，不冒充「覆盖不到」', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        for (const value of ['not-a-time', 42, null]) {
+          const body = { history: { historyStartsAt: value } };
+          const f = stubFetch(async () => answer(body));
+          try {
+            const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+            expect({ value, reason: r.reason }).toEqual({ value, reason: 'history-no-verdict' });
+          } finally {
+            f.restore();
+          }
+        }
+      });
+    });
+
     it('连历史对象都不是的响应 ⇒ unrecognized_answer（不猜）', async () => {
       const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
 
       for (const body of [{ ok: true }, { history: null }, { history: [1, 2] }, null, 'executed']) {
         const f = stubFetch(async () => answer(body));
         try {
-          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
           expect({ body, reason: r.reason }).toEqual({ body, reason: 'unrecognized_answer' });
         } finally {
           f.restore();
@@ -402,7 +505,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
       const f = stubFetch(async () => answer({ status: 'executed' }));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('unknown');
         expect(r.reason).toBe('misconfigured');
       } finally {
@@ -437,7 +540,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
   it('工具不在注册表 / 不是代理工具 ⇒ 不可问（unknown），不抛', async () => {
     const probe = probeFor();
-    const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+    const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
     expect(r.conclusion).toBe('unknown');
     expect(r.reason).toBe('target-status-unavailable');
   });
@@ -485,7 +588,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
       const f = stubFetch(async () => answer({ status: 'executed' }));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('unknown');
         expect(r.reason).toBe('target-status-unavailable');
       } finally {
@@ -514,7 +617,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
       const f = stubFetch(async () => answer({ status: 'executed' }));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('unknown');
         expect(r.reason).toBe('target-status-unavailable');
       } finally {
@@ -546,7 +649,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
 
       const f = stubFetch(async () => answer({ status: 'executed' }));
       try {
-        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('unknown');
         expect(r.reason).toBe('target-status-unavailable');
       } finally {

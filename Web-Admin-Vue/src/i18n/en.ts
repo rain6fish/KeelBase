@@ -1320,6 +1320,7 @@ const en: ZhDict = {
   lookupReasonUnrecognized: 'Unrecognised answer',
   lookupReasonHistoryUnavailable: 'Target keeps no history',
   lookupReasonHistoryNotCovering: 'History does not reach that time',
+  lookupReasonHistoryStartsAfter: 'Retained history starts after the attempt',
   lookupReasonHistoryTruncated: 'History truncated',
   lookupReasonHistoryNoVerdict: 'History gave no verdict',
   reconcileDoneExecuted: 'Target says executed — the claim is settled',
