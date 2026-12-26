@@ -12,9 +12,9 @@ import {
   createTableSql,
   repairPrimaryKeySql,
 } from './governance-migrations';
-import { GovernanceBaseline0001 } from '../migrations-governance/0001-GovernanceBaseline';
-import { GovernanceBackfillAuditOutcomeTool0002 } from '../migrations-governance/0002-BackfillAuditOutcomeTool';
-import { GovernanceRepairSerialPrimaryKeys0003 } from '../migrations-governance/0003-RepairSerialPrimaryKeys';
+import { GovernanceBaseline1785000000001 } from '../migrations-governance/0001-GovernanceBaseline';
+import { GovernanceBackfillAuditOutcomeTool1785000000002 } from '../migrations-governance/0002-BackfillAuditOutcomeTool';
+import { GovernanceRepairSerialPrimaryKeys1785000000003 } from '../migrations-governance/0003-RepairSerialPrimaryKeys';
 
 /**
  * The column-set guard for the governance migration chain.
@@ -174,9 +174,9 @@ describe('governance migration chain — list completeness', () => {
 
   it('every list entry names the class its file exports', () => {
     const classes = new Map<string, string>([
-      ['0001-GovernanceBaseline', new GovernanceBaseline0001().name],
-      ['0002-BackfillAuditOutcomeTool', new GovernanceBackfillAuditOutcomeTool0002().name],
-      ['0003-RepairSerialPrimaryKeys', new GovernanceRepairSerialPrimaryKeys0003().name],
+      ['0001-GovernanceBaseline', new GovernanceBaseline1785000000001().name],
+      ['0002-BackfillAuditOutcomeTool', new GovernanceBackfillAuditOutcomeTool1785000000002().name],
+      ['0003-RepairSerialPrimaryKeys', new GovernanceRepairSerialPrimaryKeys1785000000003().name],
     ]);
     for (const entry of GOVERNANCE_MIGRATIONS) {
       expect(classes.get(entry.file)).toBe(entry.migration);
@@ -189,6 +189,89 @@ describe('governance migration chain — list completeness', () => {
       for (const table of Object.keys(migration.columns ?? {})) {
         expect(tables.has(table)).toBe(true);
       }
+    }
+  });
+});
+
+describe('governance migration chain — TypeORM runner contract', () => {
+  // TypeORM's MigrationExecutor validates `migration.name.slice(-13)` as a number *before* it runs
+  // anything, then records that same string in `migrations.name` and skips by name on later runs.
+  // Calling `up()` directly bypasses that path, which is how a name ending in `0001` slipped through.
+  // These cases go through `runMigrations()` on purpose.
+  //
+  // TypeORM 在跑任何 SQL 之前先校验 `migration.name.slice(-13)`，随后把**同一个字符串**写进
+  // `migrations.name`、以后按名跳过。直接调 `up()` 绕过这条路径 —— `0001` 结尾的类名就是这样漏过去的。
+  // 下面几条特意走 `runMigrations()`。
+
+  it('suffixes every registered name with a 13-digit timestamp', () => {
+    for (const entry of GOVERNANCE_MIGRATIONS) {
+      expect({ name: entry.migration, ok: /^\D*\d{13}$/.test(entry.migration) }).toEqual({
+        name: entry.migration,
+        ok: true,
+      });
+    }
+  });
+
+  it('orders the chain by that timestamp and keeps the timestamps unique', () => {
+    const stamps = GOVERNANCE_MIGRATIONS.map((m) => Number(m.migration.slice(-13)));
+    expect(stamps).toEqual([...stamps].sort((a, b) => a - b));
+    expect(new Set(stamps).size).toBe(stamps.length);
+  });
+
+  const runnerDataSource = (): DataSource =>
+    new DataSource({
+      type: 'better-sqlite3',
+      database: ':memory:',
+      entities: [],
+      synchronize: false,
+      migrations: [
+        GovernanceBaseline1785000000001,
+        GovernanceBackfillAuditOutcomeTool1785000000002,
+        GovernanceRepairSerialPrimaryKeys1785000000003,
+      ],
+    });
+
+  it('runMigrations() applies the chain on an empty database and a second run is a no-op', async () => {
+    const ds = runnerDataSource();
+    await ds.initialize();
+    try {
+      const first = await ds.runMigrations();
+      expect(first.map((m) => m.name).sort()).toEqual(GOVERNANCE_MIGRATIONS.map((m) => m.migration).sort());
+      const recorded = (await ds.query(`SELECT "name" FROM "migrations"`)) as Array<{ name: string }>;
+      expect(recorded.map((r) => r.name).sort()).toEqual(GOVERNANCE_MIGRATIONS.map((m) => m.migration).sort());
+      expect(await ds.runMigrations()).toEqual([]);
+    } finally {
+      await ds.destroy();
+    }
+  });
+
+  it('an existing populated database runs once without duplicating or overwriting values', async () => {
+    const ds = runnerDataSource();
+    await ds.initialize();
+    try {
+      // Simulate a database whose tables predate the migration ledger (synchronize / manual DDL):
+      // build the schema out of band and keep a row whose derived columns are already set.
+      // 模拟「表早于迁移台账」的库（synchronize / 手工 DDL）：带外建表，并留一行已填好的派生列。
+      const qr = ds.createQueryRunner();
+      await qr.connect();
+      await new GovernanceBaseline1785000000001().up(qr);
+      await new GovernanceBackfillAuditOutcomeTool1785000000002().up(qr);
+      await ds.query(
+        `INSERT INTO "ai_audit_logs" ("id","user_id","action","detail","is_error","outcome","tool")
+         VALUES (1,'7','tool_call','create_event({"a":1})',0,'kept','kept_tool')`,
+      );
+      await qr.release();
+
+      const first = await ds.runMigrations();
+      expect(first.map((m) => m.name).sort()).toEqual(GOVERNANCE_MIGRATIONS.map((m) => m.migration).sort());
+
+      const row = (await ds.query(
+        `SELECT "outcome","tool" FROM "ai_audit_logs" WHERE "id"=1`,
+      )) as Array<{ outcome: string; tool: string }>;
+      expect(row).toEqual([{ outcome: 'kept', tool: 'kept_tool' }]);
+      expect(await ds.runMigrations()).toEqual([]);
+    } finally {
+      await ds.destroy();
     }
   });
 });
@@ -207,7 +290,7 @@ describe('governance baseline — executable half on SQLite', () => {
   });
 
   it('creates exactly the eight governance tables and no business table', async () => {
-    await new GovernanceBaseline0001().up(runner);
+    await new GovernanceBaseline1785000000001().up(runner);
     const tables = ((await ds.query(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
     )) as Array<{ name: string }>)
@@ -217,8 +300,8 @@ describe('governance baseline — executable half on SQLite', () => {
   });
 
   it('after both migrations every table has the entity column set (117 in total)', async () => {
-    await new GovernanceBaseline0001().up(runner);
-    await new GovernanceBackfillAuditOutcomeTool0002().up(runner);
+    await new GovernanceBaseline1785000000001().up(runner);
+    await new GovernanceBackfillAuditOutcomeTool1785000000002().up(runner);
     let total = 0;
     for (const table of GOVERNANCE_BASELINE_TABLES) {
       const expected = table.columns.map((c) => c.name);
@@ -232,7 +315,7 @@ describe('governance baseline — executable half on SQLite', () => {
   });
 
   it('creates all twelve index objects with the right uniqueness', async () => {
-    await new GovernanceBaseline0001().up(runner);
+    await new GovernanceBaseline1785000000001().up(runner);
     const found = new Map<string, boolean>();
     for (const table of GOVERNANCE_BASELINE_TABLES) {
       const rows = (await ds.query(`PRAGMA index_list("${table.table}")`)) as Array<{
@@ -250,8 +333,8 @@ describe('governance baseline — executable half on SQLite', () => {
   });
 
   it('re-running up() is a no-op that neither throws nor duplicates the seed row', async () => {
-    const baseline = new GovernanceBaseline0001();
-    const backfill = new GovernanceBackfillAuditOutcomeTool0002();
+    const baseline = new GovernanceBaseline1785000000001();
+    const backfill = new GovernanceBackfillAuditOutcomeTool1785000000002();
     await baseline.up(runner);
     await backfill.up(runner);
     await expect(baseline.up(runner)).resolves.toBeUndefined();
@@ -267,7 +350,7 @@ describe('governance baseline — executable half on SQLite', () => {
       `CREATE TABLE "ai_agents" ("id" integer PRIMARY KEY AUTOINCREMENT NOT NULL, "name" varchar(100) NOT NULL)`,
     );
     await ds.query(`INSERT INTO "ai_agents" ("name") VALUES ('existing')`);
-    await new GovernanceBaseline0001().up(runner);
+    await new GovernanceBaseline1785000000001().up(runner);
     const columns = (await ds.query(`PRAGMA table_info("ai_agents")`)) as Array<{
       name: string;
       notnull: number;
@@ -284,7 +367,7 @@ describe('governance 0002 — backfill behaviour', () => {
 
   beforeEach(async () => {
     ({ ds, runner } = await executableBaseline());
-    await new GovernanceBaseline0001().up(runner);
+    await new GovernanceBaseline1785000000001().up(runner);
     await ds.query(
       `INSERT INTO "ai_audit_logs" ("id", "user_id", "action", "detail", "is_error", "authorization") VALUES
         (1, '7', 'tool_call', 'create_event({"a":1})', 0, NULL),
@@ -305,7 +388,7 @@ describe('governance 0002 — backfill behaviour', () => {
     )) as Array<Record<string, unknown>>;
 
   it('derives values for classifiable rows and leaves unclassifiable ones NULL', async () => {
-    await new GovernanceBackfillAuditOutcomeTool0002().up(runner);
+    await new GovernanceBackfillAuditOutcomeTool1785000000002().up(runner);
     expect(await rows()).toEqual([
       { id: 1, outcome: 'executed', tool: 'create_event' },
       { id: 2, outcome: 'blocked', tool: 'delete_customer' },
@@ -315,7 +398,7 @@ describe('governance 0002 — backfill behaviour', () => {
   });
 
   it('a second run changes nothing', async () => {
-    const migration = new GovernanceBackfillAuditOutcomeTool0002();
+    const migration = new GovernanceBackfillAuditOutcomeTool1785000000002();
     await migration.up(runner);
     const first = await rows();
     await migration.up(runner);
@@ -323,7 +406,7 @@ describe('governance 0002 — backfill behaviour', () => {
   });
 
   it('down() drops the two columns', async () => {
-    const migration = new GovernanceBackfillAuditOutcomeTool0002();
+    const migration = new GovernanceBackfillAuditOutcomeTool1785000000002();
     await migration.up(runner);
     await migration.down(runner);
     const columns = await tableColumns(ds, 'ai_audit_logs');
@@ -354,8 +437,8 @@ describe('governance 0003 — serial primary-key repair', () => {
   it('is a no-op on SQLite, where the serial type already carries the key', async () => {
     const { ds, runner } = await executableBaseline();
     try {
-      await new GovernanceBaseline0001().up(runner);
-      await expect(new GovernanceRepairSerialPrimaryKeys0003().up(runner)).resolves.toBeUndefined();
+      await new GovernanceBaseline1785000000001().up(runner);
+      await expect(new GovernanceRepairSerialPrimaryKeys1785000000003().up(runner)).resolves.toBeUndefined();
       const sql = (await ds.query(
         `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ai_audit_logs'`,
       )) as Array<{ sql: string }>;

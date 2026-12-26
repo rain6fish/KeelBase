@@ -308,16 +308,19 @@ a no-op wherever a key is present.
 
 ```
 Server-NestJS/src/migrations-governance/
-├── 0001-GovernanceBaseline.ts            # class GovernanceBaseline0001
-└── 0002-BackfillAuditOutcomeTool.ts      # class GovernanceBackfillAuditOutcomeTool0002
+├── 0001-GovernanceBaseline.ts            # class GovernanceBaseline1785000000001
+└── 0002-BackfillAuditOutcomeTool.ts      # class GovernanceBackfillAuditOutcomeTool1785000000002
 Server-NestJS/src/config/
 ├── governance-migrations.ts              # 有序清单 + 基线列常量 + 后续迁移职责
 └── governance-migrations.spec.ts         # 守卫（§6）
 ```
 
-命名纪律：类名后缀 = 时间戳，`name` 属性与该后缀一致（TypeORM 以 `name` 记录已应用行），时间戳**递增且唯一**
-（不重复 bl130 D5 那类同前缀两文件）。本轮两个迁移用 `0001` / `0002`，后续沿用递增序号而非真实时钟，避免与业务链
-时间戳混读；若日后需要跨仓排序再议。
+命名纪律：**类名（即 `name` 属性）末 13 位必须是数字时间戳** —— TypeORM 的 `MigrationExecutor` 在跑任何 SQL
+之前先 `parseInt(name.slice(-13))`，非数字即抛 `migration name is wrong`；同一个 `name` 还会写进 `migrations.name`
+并在下次按名跳过。文件名保留可读的 `NNNN-` 序号，时间戳放进类名，取自固定的治理段
+`1785000000000 + 序号`（`0001` → `1785000000001`，依此类推），该段低于业务链基址 `1785800000000`，故即便共用
+一张表也不会交错；排序按时间戳而非文件名。守卫 `governance-migrations.spec.ts` 走 `runMigrations()` 钉住这条
+（直接调 `up()` 会绕过校验，正是 `0001` 结尾的类名曾漏过去的原因）。后续迁移继续用同一段的下一序号。
 
 ### 4.2 有序清单 / The ordered list
 
@@ -338,18 +341,18 @@ export const GOVERNANCE_BASELINE_TABLES = [
 // 有序清单：file 是编译产物的文件名（加载用），migration 是类的 name（记账用），
 // columns 是这条迁移「负责」的列（守卫用）。加列与回填同属 `0002`。
 export const GOVERNANCE_MIGRATIONS = [
-  { file: '0001-GovernanceBaseline', migration: 'GovernanceBaseline0001' },
+  { file: '0001-GovernanceBaseline', migration: 'GovernanceBaseline1785000000001' },
   { file: '0002-BackfillAuditOutcomeTool',
-    migration: 'GovernanceBackfillAuditOutcomeTool0002',
+    migration: 'GovernanceBackfillAuditOutcomeTool1785000000002',
     columns: { ai_audit_logs: ['outcome', 'tool'] } },
   { file: '0003-RepairSerialPrimaryKeys',
-    migration: 'GovernanceRepairSerialPrimaryKeys0003' },
+    migration: 'GovernanceRepairSerialPrimaryKeys1785000000003' },
 ] as const;
 ```
 
 `GovernanceDataSource` 由此派生 `migrations`，运行器与守卫读同一份清单。**`file` 与 `migration` 必须成对**：
 `migrations` 选项吃的是文件路径，`migrations` 表记的是类的 `name`——把类名当文件名拼路径会得到一个不存在的
-`GovernanceBaseline0001.js`（文件实际叫 `0001-GovernanceBaseline.js`）。
+`GovernanceBaseline1785000000001.js`（文件实际叫 `0001-GovernanceBaseline.js`）。
 
 ### 4.3 `GovernanceDataSource` 接线 / Wiring the data source
 
@@ -403,7 +406,7 @@ that adding columns without backfilling silently changes computed rates, and tha
 
 ### 5.2 同一条迁移里加列 + UPDATE / Add and update in one migration
 
-`GovernanceBackfillAuditOutcomeTool0002.up()`：
+`GovernanceBackfillAuditOutcomeTool1785000000002.up()`：
 
 1. `ADD COLUMN IF NOT EXISTS "outcome"` / `"tool"`（SQLite 走 PRAGMA 先查；两列普通可空，无函数默认，ALTER 路径安全）；
 2. `SELECT id, action, detail, is_error, authorization FROM ai_audit_logs WHERE outcome IS NULL`；
@@ -480,7 +483,7 @@ expect([...declared].filter((k) => !entityColumns.has(k))).toEqual([]); // 多�
 const ds = new DataSource({
   type: 'better-sqlite3', database: ':memory:',
   entities: [/* 8 个治理实体 */],
-  migrations: [GovernanceBaseline0001, GovernanceBackfillAuditOutcomeTool0002],
+  migrations: [GovernanceBaseline1785000000001, GovernanceBackfillAuditOutcomeTool1785000000002],
 });
 await ds.initialize();
 await ds.runMigrations();                 // 跑 SQLite 分支（首轮）
@@ -494,8 +497,8 @@ for (const table of tables) {
 // 幂等用例**不能**再跑 runMigrations：第二轮会被 migrations 表挡掉、根本不执行 SQL。
 // 直接对同一连接再调一次 up()，才测得到 SQL 本身。
 const qr = ds.createQueryRunner();
-await new GovernanceBaseline0001().up(qr);              // 不抛
-await new GovernanceBackfillAuditOutcomeTool0002().up(qr); // 不抛，且不重复写值
+await new GovernanceBaseline1785000000001().up(qr);              // 不抛
+await new GovernanceBackfillAuditOutcomeTool1785000000002().up(qr); // 不抛，且不重复写值
 await qr.release();
 ```
 

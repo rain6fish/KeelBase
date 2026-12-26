@@ -273,16 +273,26 @@ export const GOVERNANCE_INDEXES: readonly GovernanceIndexSpec[] = [
  * Ordered chain. `file` and `migration` must stay paired: the runner records the class `name`, while
  * the file basename is what a directory scan sees. `columns` is what the guard reads.
  *
- * 有序清单：`file`/`migration` 成对；`columns` 供守卫读取。
+ * `migration` must satisfy TypeORM's naming contract: the class `name` (what TypeORM both validates
+ * and records in `migrations.name`) has to end in 13 digits. The chain therefore keeps its `NNNN-`
+ * file ordinals for readability and carries the timestamp in the class name, from a fixed governance
+ * block (`1785000000000 + ordinal`) that sits below the business chain's base (`1785800000000`), so
+ * the two can never interleave even if a table were shared. Ordering comes from the timestamp, not
+ * the filename. See `governance-migrations.spec.ts` for the assertion that pins this.
+ *
+ * 有序清单：`file`/`migration` 成对；`columns` 供守卫读取。`migration` 必须满足 TypeORM 的命名约定
+ * —— 类名（TypeORM 既校验又写入 `migrations.name` 的那个字符串）末 13 位须为数字。链条保留可读的
+ * `NNNN-` 文件序号，时间戳放进类名，取自固定治理段（`1785000000000 + 序号`），低于业务链基址
+ * （`1785800000000`），故即便共用一张表也不会交错。排序按时间戳，不按文件名。
  */
 export const GOVERNANCE_MIGRATIONS: readonly GovernanceMigrationSpec[] = [
-  { file: '0001-GovernanceBaseline', migration: 'GovernanceBaseline0001' },
+  { file: '0001-GovernanceBaseline', migration: 'GovernanceBaseline1785000000001' },
   {
     file: '0002-BackfillAuditOutcomeTool',
-    migration: 'GovernanceBackfillAuditOutcomeTool0002',
+    migration: 'GovernanceBackfillAuditOutcomeTool1785000000002',
     columns: { ai_audit_logs: ['outcome', 'tool'] },
   },
-  { file: '0003-RepairSerialPrimaryKeys', migration: 'GovernanceRepairSerialPrimaryKeys0003' },
+  { file: '0003-RepairSerialPrimaryKeys', migration: 'GovernanceRepairSerialPrimaryKeys1785000000003' },
 ];
 
 export type GovernanceDialect = 'postgres' | 'sqlite';
