@@ -539,20 +539,6 @@ function parseReadingKinds(raw: string | null | undefined): ReadingKindFacts | n
 }
 
 /**
- * How a confirmation ended when no confirmation row is reachable from this row, read from the row's
- * own structured columns: the sweep's expiry row (`tool_confirmation` + `timeout`), the call that
- * never ran because the window closed (`tool_call` + `not_executed`), and the call a person said no
- * to (`tool_call` + `declined`). All three have no write claim — the claim is created on execution —
- * so the join is unavailable and the parked allow snapshot would otherwise answer «not required».
- * A `pending` call is absent on purpose: still waiting and decided-since are identical on that row.
- *
- * 这一行够不到确认行时，确认是如何收场的 —— 只读行自己的结构化列：清扫写的到期行
- * （`tool_confirmation` + `timeout`）、窗口关闭因此从未执行的调用（`tool_call` + `not_executed`）、
- * 以及被人拒绝的调用（`tool_call` + `declined`）。三者都没有占位行 —— 占位行在执行时才建 —— 故联表
- * 取不到，签发时的放行快照便会答「不需要」。`pending` 的调用有意不在其中：那一行上「仍在等」与
- * 「此后已被裁决」长得一模一样。
- */
-/**
  * The decision a `tool_confirmation` row records, and who signed it: its structured `outcome` plus
  * the username snapshot the writer left on the row (the chat path gets it from the request's actor
  * context, R4's approver row carries theirs explicitly). The row does not say whether that person
@@ -571,6 +557,20 @@ function decisionRecord(
   return { outcome: row.outcome, name: row.username ?? null };
 }
 
+/**
+ * How a confirmation ended when no confirmation row is reachable from this row, read from the row's
+ * own structured columns: the sweep's expiry row (`tool_confirmation` + `timeout`), the call that
+ * never ran because the window closed (`tool_call` + `not_executed`), and the call a person said no
+ * to (`tool_call` + `declined`). All three have no write claim — the claim is created on execution —
+ * so the join is unavailable and the parked allow snapshot would otherwise answer «not required».
+ * A `pending` call is absent on purpose: still waiting and decided-since are identical on that row.
+ *
+ * 这一行够不到确认行时，确认是如何收场的 —— 只读行自己的结构化列：清扫写的到期行
+ * （`tool_confirmation` + `timeout`）、窗口关闭因此从未执行的调用（`tool_call` + `not_executed`）、
+ * 以及被人拒绝的调用（`tool_call` + `declined`）。三者都没有占位行 —— 占位行在执行时才建 —— 故联表
+ * 取不到，签发时的放行快照便会答「不需要」。`pending` 的调用有意不在其中：那一行上「仍在等」与
+ * 「此后已被裁决」长得一模一样。
+ */
 function confirmationEnding(row: AiAuditLogWithUser): 'expired' | 'declined' | null {
   if (row.action === 'tool_confirmation' && row.outcome === 'timeout') return 'expired';
   if (row.action === 'tool_call' && row.outcome === 'not_executed') return 'expired';

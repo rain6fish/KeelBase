@@ -386,7 +386,7 @@ describe('AuditAnswersService', () => {
         username: 'alice',
         userId: '7',
         conversationId: 'conv-51',
-        source: AUTOMATION_SOURCE,
+        source: AUDIT_SOURCE.AUTOMATION,
         authorization: parkedAllowance,
       },
       {
