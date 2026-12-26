@@ -10,7 +10,7 @@
     ],
     "runtimeOverrides": "GovernancePolicyService can override enabled / requiresConfirmation / approval mode / role allow-list / feature flag at runtime; this fixture records the declarations the runtime ships with, not a configured policy."
   },
-  "count": 61,
+  "count": 63,
   "tools": [
     {
       "name": "analyze_customer_risk",
@@ -276,6 +276,19 @@
       "name": "create_report",
       "class": "CreateReportTool",
       "file": "src/ai/tools/create-reports.tool.ts",
+      "riskLevel": "R3",
+      "riskStrategy": "confirmation",
+      "requiresConfirmation": true,
+      "requiresApproval": false,
+      "revokeClass": "local_compensate",
+      "adminOnly": false,
+      "requireVerifiedEmail": true,
+      "featureFlag": null
+    },
+    {
+      "name": "create_site_visit_request",
+      "class": "CreateSiteVisitRequestTool",
+      "file": "src/ai/tools/create-site_visit_requests.tool.ts",
       "riskLevel": "R3",
       "riskStrategy": "confirmation",
       "requiresConfirmation": true,
@@ -718,6 +731,19 @@
       "name": "query_reports",
       "class": "QueryReportsTool",
       "file": "src/ai/tools/query-reports.tool.ts",
+      "riskLevel": "R1",
+      "riskStrategy": "auto",
+      "requiresConfirmation": false,
+      "requiresApproval": false,
+      "revokeClass": "none",
+      "adminOnly": false,
+      "requireVerifiedEmail": false,
+      "featureFlag": null
+    },
+    {
+      "name": "query_site_visit_requests",
+      "class": "QuerySiteVisitRequestsTool",
+      "file": "src/ai/tools/query-site_visit_requests.tool.ts",
       "riskLevel": "R1",
       "riskStrategy": "auto",
       "requiresConfirmation": false,
