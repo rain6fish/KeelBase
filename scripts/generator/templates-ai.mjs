@@ -41,6 +41,13 @@ function whitelistReads(fields) {
 export function queryToolTemplate(ctx) {
   const q = ctx.aiTools && typeof ctx.aiTools.query === 'object' ? ctx.aiTools.query : {};
   const riskLine = q.riskLevel ? `  readonly riskLevel = '${q.riskLevel}';\n` : '';
+  // The scope basis the tool states is the mechanism its service really uses: an org-scoped module
+  // resolves a DataScopeService descriptor (see `templates-backend`'s `scoped`), everything else
+  // filters by userId. Declaring it here keeps the tool's word and the service's rows in step.
+  // 工具声明的范围依据就是其服务真正用的机制：org 作用域的模块解析 DataScopeService 描述子
+  // （见 `templates-backend` 的 `scoped`），其余按 userId 过滤。在这里发射，工具的说法与服务的行才一致。
+  const scopeBasis = (ctx.scope ?? []).includes('org') ? 'descriptor' : 'own';
+  const scopeBasisLine = `  readonly scopeBasis = '${scopeBasis}' as const;\n`;
   // The filter exists only when the service can honour it. The service template emits `q` from this
   // same function, so the tool and the list endpoint agree by construction rather than by convention.
   // 只有当 service 能兑现过滤时，工具才声明它。service 模板用**同一个函数**决定是否发射 `q`，
@@ -70,7 +77,7 @@ interface ${ctx.pluralPascal}ServiceLike {
 
 export class Query${ctx.pluralPascal}Tool implements AiTool {
   readonly name = 'query_${ctx.plural}';
-${riskLine}  readonly description = '查询${ctx.label}列表（本人数据）。用户问"有哪些${ctx.label}"时使用。';
+${riskLine}${scopeBasisLine}  readonly description = '查询${ctx.label}列表（本人数据）。用户问"有哪些${ctx.label}"时使用。';
   readonly parameters: ToolParameter[] = ${parametersLiteral};
 
   constructor(private readonly ${ctx.plural}Service: ${ctx.pluralPascal}ServiceLike) {}
