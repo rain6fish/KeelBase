@@ -57,6 +57,28 @@
       "reason": "Dev-only (dev:true) instance reached through vitest. That chain is build/test tooling, not application code, so the package is not in the shipped bundle. Accepted until the chain is upgraded or the advisory is cleared.\n\n仅开发期（dev:true）实例，经 vitest 到达。该链路属于构建/测试工具，不是应用代码，故该包不进产物。接受至该链路升级或该公告被清除为止。",
       "owner": "maintainer",
       "expiry": "2027-02-08"
+    },
+    {
+      "scope": "dev",
+      "lockfile": "Web-Admin-React/package-lock.json",
+      "package": "parse5",
+      "version": "7.3.0",
+      "id": "GHSA-wp8c-jm64-5g84",
+      "severity": "HIGH",
+      "reason": "Dev-only (dev:true) instance reached through jsdom 25.0.1, the vitest test environment. It is outside every production dependency closure — `npm ls parse5 --omit=dev` is empty in both web consoles — so the package never enters the shipped bundle and the parser handles only test fixtures, not runtime input. The advisory's first patched release is parse5 8.1.1, which jsdom only pulls from 27.x on, so clearing it means a major test-tooling upgrade (jsdom 25 -> 27+). Accepted until that upgrade lands or the advisory is cleared. Re-review when jsdom is upgraded (>=27 ships parse5 8.x), on expiry, or if jsdom ever enters a runtime path.\n\n仅开发期（dev:true）实例，经 vitest 的测试环境 jsdom 25.0.1 到达。该包不在任何生产依赖闭包里 —— 两个 Web 控制台跑 `npm ls parse5 --omit=dev` 均为空 —— 故它不进产物，解析的也只是测试夹具而非运行时输入。该公告的首个修复版本是 parse5 8.1.1，而 jsdom 从 27.x 起才依赖 parse5 8.x，要清除它得做一次测试工具链大版本升级（jsdom 25 → 27+）。接受至该升级落地或公告被清除为止。复审触发：jsdom 升到 27 及以上、到期日、或 jsdom 进入运行时路径时。",
+      "owner": "maintainer",
+      "expiry": "2027-03-26"
+    },
+    {
+      "scope": "dev",
+      "lockfile": "Web-Admin-Vue/package-lock.json",
+      "package": "parse5",
+      "version": "7.3.0",
+      "id": "GHSA-wp8c-jm64-5g84",
+      "severity": "HIGH",
+      "reason": "Dev-only (dev:true) instance reached through jsdom 25.0.1, the vitest test environment. It is outside every production dependency closure — `npm ls parse5 --omit=dev` is empty in both web consoles — so the package never enters the shipped bundle and the parser handles only test fixtures, not runtime input. The advisory's first patched release is parse5 8.1.1, which jsdom only pulls from 27.x on, so clearing it means a major test-tooling upgrade (jsdom 25 -> 27+). Accepted until that upgrade lands or the advisory is cleared. Re-review when jsdom is upgraded (>=27 ships parse5 8.x), on expiry, or if jsdom ever enters a runtime path.\n\n仅开发期（dev:true）实例，经 vitest 的测试环境 jsdom 25.0.1 到达。该包不在任何生产依赖闭包里 —— 两个 Web 控制台跑 `npm ls parse5 --omit=dev` 均为空 —— 故它不进产物，解析的也只是测试夹具而非运行时输入。该公告的首个修复版本是 parse5 8.1.1，而 jsdom 从 27.x 起才依赖 parse5 8.x，要清除它得做一次测试工具链大版本升级（jsdom 25 → 27+）。接受至该升级落地或公告被清除为止。复审触发：jsdom 升到 27 及以上、到期日、或 jsdom 进入运行时路径时。",
+      "owner": "maintainer",
+      "expiry": "2027-03-26"
     }
   ]
 }
