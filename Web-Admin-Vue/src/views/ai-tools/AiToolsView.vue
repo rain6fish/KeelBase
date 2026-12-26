@@ -815,6 +815,10 @@ const LOOKUP_REASON_KEYS: Record<string, string> = {
   // 历史模式（AW-17）：问了目标的历史，它没有给出判决。
   'history-unavailable': 'lookupReasonHistoryUnavailable',
   'history-does-not-cover': 'lookupReasonHistoryNotCovering',
+  // R-24: computed by us — the target's retained window starts after the write attempt, so this is
+  // not the target admitting non-coverage but our comparison of the two clocks.
+  // R-24：我们算出来的 —— 目标保留窗口晚于写尝试起点，故这不是目标承认不覆盖，而是我们比过两只钟。
+  'history-starts-after-attempt': 'lookupReasonHistoryStartsAfter',
   'history-truncated': 'lookupReasonHistoryTruncated',
   'history-no-verdict': 'lookupReasonHistoryNoVerdict',
 }

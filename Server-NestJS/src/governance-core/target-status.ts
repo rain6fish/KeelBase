@@ -195,6 +195,20 @@ export type TargetStatusLookupReason =
    */
   | 'history-does-not-cover'
   /**
+   * History mode only: the target gave the start of the window it retains (`historyStartsAt`), and
+   * that start is **later** than this write attempt — so its kept history cannot reach the key's
+   * moment. Unlike `history-does-not-cover`, this cause is **computed by us**, not declared by the
+   * target's own boolean: the target cannot talk its way past it by claiming `coversActionKey: true`.
+   * It is a separate value precisely so a reader can tell "the target said it does not cover" from
+   * "the retained window starts after the attempt, and we compared the two clocks ourselves".
+   *
+   * 仅历史模式：目标给出了它保留窗口的起点（`historyStartsAt`），而该起点**晚于**本次写尝试 ——
+   * 故它留的历史到不了这个键的时刻。与 `history-does-not-cover` 不同，这个成因是**我们算出来的**，
+   * 而非目标自己声明的布尔：目标不能靠声称 `coversActionKey: true` 绕过它。单独成值正是为了让人
+   * 分得出「目标自己说覆盖不到」与「保留窗口晚于尝试、两只钟由我们比过」。
+   */
+  | 'history-starts-after-attempt'
+  /**
    * History mode only: the target returned part of its history and disclosed that there is more.
    * What is missing from this page was never shown, which is not the same as never happened.
    *

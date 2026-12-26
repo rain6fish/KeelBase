@@ -1317,6 +1317,7 @@ const zh = {
   lookupReasonUnrecognized: '响应无法识别',
   lookupReasonHistoryUnavailable: '目标不保留历史',
   lookupReasonHistoryNotCovering: '历史覆盖不到该时段',
+  lookupReasonHistoryStartsAfter: '历史保留起点晚于本次尝试',
   lookupReasonHistoryTruncated: '历史被截断',
   lookupReasonHistoryNoVerdict: '历史未给判决',
   reconcileDoneExecuted: '目标说已执行 —— 该占位已落定',

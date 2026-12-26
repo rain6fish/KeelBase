@@ -15,6 +15,9 @@ import { buildKey } from './effect-shared';
 import { AuditService } from './audit.service';
 import { WriteClaimStore } from './write-claim.store';
 import { WriteClaimDecisionService } from './write-claim-decision.service';
+import { ProxyTool } from '../../ai/proxy/proxy-tool';
+import { ProxyTargetStatusProbe } from '../../ai/proxy/target-status';
+import { ToolRegistry } from '../../ai/tools/tool-registry';
 import type { TargetStatusLookup } from '../../governance-core/target-status';
 import type { DedupDeclarationInput } from '../../governance-core/tool-dedup';
 
@@ -103,6 +106,11 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
     // R-9：工具的能力声明决定弱读数能否释放。默认替身什么都不声明，故 `dedup` 解析为 `unknown` ——
     // 失败关闭的读法。
     tool: ToolFake = { capabilities: {} },
+    // R-24: an override lets a case wire the **real** probe through the entry point, so `claimedAt`
+    // travels from the claim row into the comparison instead of being stubbed at the seam.
+    // R-24：允许覆写，以便用例把**真**探针接到入口上 —— 于是 `claimedAt` 从占位行一路走到比较处，
+    // 而不是在接缝上被替身挡掉。
+    probeOverride?: unknown,
   ): void => {
     probe = { available: jest.fn(() => true), canAsk: jest.fn(() => true), lookup: jest.fn() };
     // R-3: the release row's one builder is the decision service's — the reconcile path calls it, and
@@ -132,7 +140,7 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
       undefined, // snapshotCaptor
       claims(), // claimsRepo
       undefined, // comparabilityRepo
-      (probeOrUndefined ? probe : undefined) as any, // statusProbe
+      (probeOverride ?? (probeOrUndefined ? probe : undefined)) as any, // statusProbe
       lookupStore, // lookupsRepo
       decision, // writeClaimDecision (R-3)
     );
@@ -172,9 +180,11 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
     // future revoke at the wrong record.
     expect(after?.effectId ?? null).toBeNull();
 
-    // The query carried the **original writer's** identity, not the administrator's.
+    // The query carried the **original writer's** identity, not the administrator's — and the
+    // attempt instant (R-24), so a history window can be measured against when the write began.
+    // 查询带的是**原写入者**的身份，不是管理员的 —— 以及尝试时刻（R-24），历史窗口才有得比。
     expect(probe.lookup).toHaveBeenCalledTimes(1);
-    expect(probe.lookup).toHaveBeenCalledWith(TOOL, KEY, 'u-alice');
+    expect(probe.lookup).toHaveBeenCalledWith(TOOL, KEY, 'u-alice', row.claimedAt);
 
     const evidence = await lookups().find({ where: { idempotencyKey: KEY } });
     expect(evidence).toHaveLength(1);
@@ -605,6 +615,83 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
   });
 
   /**
+   * R-24 end to end: the retention start the target discloses is compared with **this claim's**
+   * `claimedAt`, all the way through `reconcileClaim` → the real probe → the stored reading. A target
+   * that keeps history only from after the attempt cannot be read as "not executed": the ledger stays
+   * `claimed` and the evidence names the computed cause. This is deliberately not a pure-function case
+   * — the point is that the attempt instant travels from the hold row into the comparison.
+   *
+   * R-24 端到端：目标披露的保留起点与**本占位**的 `claimedAt` 比较，一路走 `reconcileClaim` →
+   * 真探针 → 落库读数。保留历史只从尝试之后开始的目标，不能被读成「没执行」：账保持 `claimed`，
+   * 证据点名这个算出来的成因。这里刻意不是纯函数用例 —— 重点是尝试时刻从占位行一路走到了比较处。
+   */
+  describe('R-24 历史窗口起点（端到端对账）', () => {
+    const probeDelegation = {
+      sign: jest.fn(async (userId: string, aud: string) => ({ token: `jwt-${userId}-${aud}` })),
+    };
+
+    const realProbe = (): ProxyTargetStatusProbe => {
+      const registry = new ToolRegistry();
+      registry.register(
+        new ProxyTool(
+          {
+            name: TOOL,
+            description: '建合同',
+            method: 'POST',
+            path: '/contracts',
+            parameters: [],
+            historyPath: 'GET /contracts/{key}/history',
+          },
+          probeDelegation as never,
+          'http://localhost:4000/api',
+          'legacy-erp',
+        ),
+      );
+      return new ProxyTargetStatusProbe(registry, probeDelegation as never);
+    };
+
+    const answerWith = async (body: unknown, run: () => Promise<void>): Promise<void> => {
+      const orig = global.fetch;
+      global.fetch = (async () =>
+        ({ ok: true, status: 200, json: async () => body, text: async () => '' }) as never) as never;
+      try {
+        await run();
+      } finally {
+        global.fetch = orig;
+      }
+    };
+
+    it('起点晚于 claimedAt ⇒ 账不动、unknown，证据点名 history-starts-after-attempt', async () => {
+      build(true, lookups(), { capabilities: {} }, realProbe());
+      const row = await seed();
+      const startsAfter = new Date(row.claimedAt.getTime() + 60 * 60_000).toISOString();
+
+      let r!: Awaited<ReturnType<AiToolEffectsService['reconcileClaim']>>;
+      await answerWith(
+        // The target claims coverage, but its own window starts after the attempt.
+        // 目标自称覆盖，但它自己的窗口在尝试之后才开始。
+        { history: { coversActionKey: true, historyStartsAt: startsAfter } },
+        async () => {
+          r = await effects.reconcileClaim(row.id, 'admin-1');
+        },
+      );
+
+      expect(r.outcome).toBe('unresolved');
+      expect(r.conclusion).toBe('unknown');
+      expect(r.evidence?.reason).toBe('history-starts-after-attempt');
+      expect((await claims().findOneByOrFail({ id: row.id })).status).toBe(
+        WRITE_CLAIM_STATUS.CLAIMED,
+      );
+
+      const [evidence] = await lookups().find({ where: { idempotencyKey: KEY } });
+      expect(evidence).toMatchObject({
+        conclusion: 'unknown',
+        reason: 'history-starts-after-attempt',
+      });
+    });
+  });
+
+  /**
    * R-3: a release the target's answer caused is a **decision**, and the hold row does not keep it (a
    * re-claim reuses that row and clears its release columns). So the decision is also one chained
    * `claim_release` row — the same action and the same builder the manual release uses. These cases
@@ -952,12 +1039,14 @@ describe('AW-17 目标状态对账（只读查询收敛 unknown）', () => {
 
       // Now past the first interval — and past the staleness threshold, so the guard lets it through.
       await claims().update(early.id, { claimedAt: at(61) });
+      // R-24：入口把这条占位的尝试时刻交给探针，历史窗口才比得准。
+      const expectedClaimedAt = (await claims().findOneByOrFail({ id: early.id })).claimedAt;
       const r = await effects.reconcileDueClaims(base);
 
       expect(r.candidates).toBe(1);
       expect(r.asked).toBe(1);
       expect(r.converged).toBe(1);
-      expect(probe.lookup).toHaveBeenCalledWith(TOOL, KEY, 'u-alice');
+      expect(probe.lookup).toHaveBeenCalledWith(TOOL, KEY, 'u-alice', expectedClaimedAt);
 
       const after = await claims().findOne({ where: { id: early.id } });
       expect(after?.status).toBe(WRITE_CLAIM_STATUS.SETTLED);

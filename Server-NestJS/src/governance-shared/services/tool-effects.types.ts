@@ -362,10 +362,21 @@ export interface TargetStatusProbe {
    * `not_executed` from a failure to answer — a target with no query channel answers
    * `target-status-unavailable`, which is a property of the tool, not a separate question to ask.
    *
+   * `attemptedAt` is when **this** write attempt began (the claim's `claimedAt`) — in history mode the
+   * probe compares the target's disclosed retention start against it (R-24), never against "now".
+   *
    * 一次只读查询。**绝不重发写**、不重试，也绝不把「问不到」判成 `not_executed` —— 没有查询通道的目标
    * 答 `target-status-unavailable`，那是工具的属性，不是另一个要问的问题。
+   *
+   * `attemptedAt` 是**本次**写尝试开始的时刻（占位行的 `claimedAt`）—— 历史模式下探针拿目标披露的
+   * 保留起点与它比较（R-24），绝不与「现在」比较。
    */
-  lookup(toolName: string, actionKey: string, userId: string): Promise<TargetStatusLookup>;
+  lookup(
+    toolName: string,
+    actionKey: string,
+    userId: string,
+    attemptedAt: Date,
+  ): Promise<TargetStatusLookup>;
 
   /**
    * Whether this tool has a status query configured — answered **without contacting anything**. The

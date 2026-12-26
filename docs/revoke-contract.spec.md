@@ -664,7 +664,17 @@ disclosed about its own coverage names the silence: `history.available:false` �
 `history.complete:false` (or `hasMore:true`) → `history-truncated`, a history with no such disclosure
 → `history-no-verdict`, and a body that is not a history object → `unrecognized_answer`. Every one is
 `unknown`; in particular an empty history with no disclosure is never `not_executed`, because a list
-that does not mention the key is not evidence that nothing ran. A target that keeps the history and
+that does not mention the key is not evidence that nothing ran. A target that discloses where the
+window it retains **starts** (`history.historyStartsAt`, ISO 8601) is checked against that window
+instead of trusted on `coversActionKey`: if the retained start is **later** than this write attempt
+(the hold row's `claimedAt`, never "now"), the kept history cannot reach the key's moment and the
+cause is `history-starts-after-attempt` — a value kept distinct from `history-does-not-cover` so a
+reader can tell "the target said it does not cover" from "we compared the two clocks and the window
+starts after the attempt". A start at or before the attempt leaves the ordinary determination intact;
+a target that omits the field behaves exactly as before (coverage is still whatever the target
+says), and an unparseable value is read as omitted. This check can only **tighten** — it never turns
+an `unknown` into a release, and the target's own `coversActionKey:false` still wins because its
+explicit statement needs no computation of ours. A target that keeps the history and
 refuses to show it answers 401/403 — a refusal to show, not an unreachable target. Declaring
 both `statusPath` and `historyPath` is refused as `misconfigured` before anything is sent: two
 declarations are two questions and the probe does not choose. An `unknown` history answer does not
@@ -851,7 +861,13 @@ update / delete / 保留期（F-126）。若日后加了保留期，审计行点
 `history-unavailable`，`history.coversActionKey:false` → `history-does-not-cover`，`history.complete:false`
 （或 `hasMore:true`）→ `history-truncated`，有历史但以上都没披露 → `history-no-verdict`，连历史对象都不是 →
 `unrecognized_answer`。它们全是 `unknown`；尤其**没有披露的空历史绝不是 `not_executed`** —— 一份没提到这个键
-的列表，不构成「什么都没发生」的证据。目标留着历史却拒绝展示时答 401/403 —— 那是「不给看」，不是不可达。
+的列表，不构成「什么都没发生」的证据。目标若披露它保留窗口**从哪里开始**（`history.historyStartsAt`，ISO 8601），
+我们拿这个窗口去核对，而不是信 `coversActionKey`：起点**晚于**本次写尝试（占位行的 `claimedAt`，绝不是「现在」）时，
+保留的历史到不了该键的时刻，成因记 `history-starts-after-attempt` —— 它与 `history-does-not-cover` 分开成值，
+读的人便分得清「目标自己说覆盖不到」与「我们比过两只钟，窗口起点在尝试之后」。起点早于等于尝试时，原有判定原封不动；
+缺席该字段的目标行为与从前完全一致（覆盖仍来自目标的陈述），解析不出的取值按缺席读。这道检查只能**收紧** —— 绝不把
+`unknown` 变成释放，且目标自己说的 `coversActionKey:false` 仍然优先，因为它的明确陈述不需要我们再去算。目标留着历史
+却拒绝展示时答 401/403 —— 那是「不给看」，不是不可达。
 同时声明 `statusPath` 与 `historyPath` 会在发送前按 `misconfigured` 拒绝：两处声明是两个问题，探针不替人挑。
 历史答 `unknown` 时不会再去问另一个端点 —— 一次对账就是一次请求。
 
