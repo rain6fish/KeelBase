@@ -351,7 +351,7 @@ describe('F-128 the receipt basis, from the controlled target to the release evi
     // from the record, not from a hard-coded word.
     // 同一个端点对目标受理过的 key 仍答 `executed` —— 结论读自记录，不是写死的词。
     const probe = app.get(ProxyTargetStatusProbe);
-    const accepted = await probe.lookup(TOOL_RECEIPT, 'accepted-long-ago', String(writerId));
+    const accepted = await probe.lookup(TOOL_RECEIPT, 'accepted-long-ago', String(writerId), new Date('2026-11-01T00:00:00.000Z'));
     expect(accepted).toMatchObject({ conclusion: 'executed', basis: 'receipt' });
   });
 

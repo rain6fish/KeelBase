@@ -291,7 +291,7 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
     for (const body of [{ ok: true }, { status: 'maybe' }, null, 'executed']) {
       const f2 = stubFetch(async () => answer(body));
       try {
-        const r = await probe2.lookup('proxy_create_contract', 'key-1', 'u1');
+        const r = await probe2.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
         expect(r.conclusion).toBe('unknown');
         expect(r.reason).toBe('unrecognized_answer');
       } finally {

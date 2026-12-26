@@ -281,7 +281,7 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
     // The probe on the wire, with the writer's delegated identity.
     // 线上的探针，携带写入者的委托身份。
     const probe = app.get(ProxyTargetStatusProbe);
-    const reading = await probe.lookup(TOOL, key, String(writer.id));
+    const reading = await probe.lookup(TOOL, key, String(writer.id), new Date('2026-11-01T00:00:00.000Z'));
     expect(reading).toMatchObject({ conclusion: 'executed', basis: 'receipt', reason: null });
     expect(reading.queryPath).toBe(`/api/v1/target/write-acceptances/${encodeURIComponent(key)}`);
 
@@ -364,7 +364,7 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
     // The probe asks as the same writer and reads the same record.
     // 探针按同一个写入者身份询问，读的是同一份记录。
     const probe = app.get(ProxyTargetStatusProbe);
-    const reading = await probe.lookup(TOOL, key, String(writer.id));
+    const reading = await probe.lookup(TOOL, key, String(writer.id), new Date('2026-11-01T00:00:00.000Z'));
     expect(reading).toMatchObject({ conclusion: 'executed', basis: 'receipt', reason: null });
   });
 
@@ -421,7 +421,7 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
     });
 
     const probe = app.get(ProxyTargetStatusProbe);
-    const reading = await probe.lookup(TOOL, key, String(oidcUser.id));
+    const reading = await probe.lookup(TOOL, key, String(oidcUser.id), new Date('2026-11-01T00:00:00.000Z'));
     expect(reading).toMatchObject({ conclusion: 'executed', basis: 'receipt', reason: null });
   });
 
@@ -466,7 +466,7 @@ describe('R-11 first-party target: the write endpoint accepts a key, the record 
     const claimId = await seedStaleClaim(key);
 
     const probe = app.get(ProxyTargetStatusProbe);
-    const reading = await probe.lookup(TOOL, key, String(writer.id));
+    const reading = await probe.lookup(TOOL, key, String(writer.id), new Date('2026-11-01T00:00:00.000Z'));
     expect(reading).toMatchObject({ conclusion: 'not_executed', basis: 'receipt' });
 
     const reconciled = await request(app.getHttpServer())

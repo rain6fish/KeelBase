@@ -560,7 +560,7 @@ describe('AW-17 history mode: the target answer, through the real reconcile path
 
     // The direct probe agrees, and still sends nothing.
     // 直接调用探针结论一致，且仍然什么都不发。
-    const direct = await probe.lookup(TOOL_BOTH, key, String(writerId));
+    const direct = await probe.lookup(TOOL_BOTH, key, String(writerId), new Date('2026-11-01T00:00:00.000Z'));
     expect(direct).toMatchObject({ conclusion: 'unknown', reason: 'misconfigured' });
     expect(target.requests).toHaveLength(0);
   });
