@@ -32,8 +32,8 @@ import {
  * `ADD COLUMN` 没有 `IF NOT EXISTS` 且重复列会报错，故先查 `PRAGMA table_info`。`down()` **拒绝**：
  * 基线可能跑在由别的东西（staging 的 `synchronize`）建过表的库上，它分不清哪些是自己建的，删表即灾难。
  */
-export class GovernanceBaseline0001 implements MigrationInterface {
-  name = 'GovernanceBaseline0001';
+export class GovernanceBaseline1785000000001 implements MigrationInterface {
+  name = 'GovernanceBaseline1785000000001';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     const dialect = dialectOf(queryRunner.connection.options.type);

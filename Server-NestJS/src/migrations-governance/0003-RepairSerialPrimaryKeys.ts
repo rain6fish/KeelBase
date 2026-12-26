@@ -21,8 +21,8 @@ import {
  * `CREATE TABLE IF NOT EXISTS` 修不了已存在且无键的表，故本迁移覆盖这类库。仅 PostgreSQL
  * （SQLite 的 serial 类型自带主键）、幂等：已有主键的表在 `repairPrimaryKeySql` 里什么都不做。
  */
-export class GovernanceRepairSerialPrimaryKeys0003 implements MigrationInterface {
-  name = 'GovernanceRepairSerialPrimaryKeys0003';
+export class GovernanceRepairSerialPrimaryKeys1785000000003 implements MigrationInterface {
+  name = 'GovernanceRepairSerialPrimaryKeys1785000000003';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     if (dialectOf(queryRunner.connection.options.type) !== 'postgres') return;

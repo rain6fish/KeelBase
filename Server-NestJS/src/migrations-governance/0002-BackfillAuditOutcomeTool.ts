@@ -29,8 +29,8 @@ const COLUMNS = [
  * 率（列与它将取代的旧文本规则恰在 C-3 纠正处不一致）。分类**不另写一套**，复用写入侧的
  * `deriveOutcome` / `deriveTool`；推不出来的行保持 `NULL`，不猜。
  */
-export class GovernanceBackfillAuditOutcomeTool0002 implements MigrationInterface {
-  name = 'GovernanceBackfillAuditOutcomeTool0002';
+export class GovernanceBackfillAuditOutcomeTool1785000000002 implements MigrationInterface {
+  name = 'GovernanceBackfillAuditOutcomeTool1785000000002';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     const dialect = queryRunner.connection.options.type === 'postgres' ? 'postgres' : 'sqlite';

@@ -11,9 +11,9 @@ import { AiConfirmationRequest } from '../governance-shared/entities/ai-confirma
 import { AiGovernancePolicy } from '../governance-shared/entities/ai-governance-policy.entity';
 import { AiGovernancePolicyHistory } from '../governance-shared/entities/ai-governance-policy-history.entity';
 import { AuditChainLock } from '../common/audit-chain/audit-chain-lock.entity';
-import { GovernanceBaseline0001 } from '../migrations-governance/0001-GovernanceBaseline';
-import { GovernanceBackfillAuditOutcomeTool0002 } from '../migrations-governance/0002-BackfillAuditOutcomeTool';
-import { GovernanceRepairSerialPrimaryKeys0003 } from '../migrations-governance/0003-RepairSerialPrimaryKeys';
+import { GovernanceBaseline1785000000001 } from '../migrations-governance/0001-GovernanceBaseline';
+import { GovernanceBackfillAuditOutcomeTool1785000000002 } from '../migrations-governance/0002-BackfillAuditOutcomeTool';
+import { GovernanceRepairSerialPrimaryKeys1785000000003 } from '../migrations-governance/0003-RepairSerialPrimaryKeys';
 
 // 加载 .env 文件（根据 NODE_ENV 选择环境文件）
 const nodeEnv = process.env.NODE_ENV || 'development';
@@ -58,11 +58,13 @@ export const GovernanceDataSource = new DataSource({
   ],
   // §5.4 部署安全：仅开发/暂存同步建表；生产关闭（fail fast，避免治理库运行时 schema 漂移）。
   synchronize: nodeEnv !== 'production',
+  // Governance-owned chain (design: docs/governance-migration-baseline-design-20261223.md §4).
+  // The PostgreSQL branch was exercised against a real PostgreSQL 17 on 2026-12-26 (fresh, populated
+  // and keyless databases), but `migrationsRun` stays off: enabling it in production is a separate
+  // decision, not part of this naming fix.
   // 治理库自有迁移链（design: docs/governance-migration-baseline-design-20261223.md §4）。
-  // `migrationsRun` 仍为关：它一开就是生产启动即建/补表，而 PG 分支尚无可用实例实跑，
-  // 未验证不打开。接线先行，开启留待 PG 窗口后单独一行。
-  // Governance-owned chain, wired but not yet run: `migrationsRun` stays off until the PostgreSQL
-  // branch has actually been executed against a real database.
-  migrations: [GovernanceBaseline0001, GovernanceBackfillAuditOutcomeTool0002, GovernanceRepairSerialPrimaryKeys0003],
+  // PG 分支已于 2026-12-26 在临时 PostgreSQL 17 上实跑（空库 / 已填充库 / 无主键库三种形态），
+  // 但 `migrationsRun` 仍保持关闭：打开生产开关是单独的一次决定，不在本次命名修复范围内。
+  migrations: [GovernanceBaseline1785000000001, GovernanceBackfillAuditOutcomeTool1785000000002, GovernanceRepairSerialPrimaryKeys1785000000003],
   migrationsRun: false,
 } as DataSourceOptions);
