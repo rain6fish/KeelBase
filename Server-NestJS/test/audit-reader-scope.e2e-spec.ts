@@ -648,19 +648,27 @@ describe('AW-2 audit reader: field whitelist + org/period scope', () => {
           reason: 'non_2xx',
           basis: 'unknown',
         });
-        // 不回显参数：这张面只有结论、成因、种类与查询身份（外加 F-85 的成对读数 seq / intervalSeconds）。
+        // No argument plaintext on this face: only the conclusion, cause, kind and query identity (plus
+        // F-85's pair readings seq / intervalSeconds) — and R-26's two additive readings: the count the
+        // target stated (`retainedCount`) and the derived «fewer than the previous reading»
+        // (`fewerThanPrevious`). Neither is a decision.
+        // 不回显参数：这张面只有结论、成因、种类与查询身份（外加 F-85 的成对读数 seq / intervalSeconds），
+        // 以及 R-26 的两个加性读数 —— 目标说出的条数（`retainedCount`）与派生的「比上一次少 N 条」
+        // （`fewerThanPrevious`）。两者都不是判决。
         expect(Object.keys(body.items[0]).sort()).toEqual(
           [
             'asUserId',
             'at',
             'basis',
             'conclusion',
+            'fewerThanPrevious',
             'id',
             'intervalSeconds',
             'lookedUpBy',
             'queryMethod',
             'queryPath',
             'reason',
+            'retainedCount',
             'seq',
           ].sort(),
         );
