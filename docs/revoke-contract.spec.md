@@ -660,7 +660,8 @@ truth is unknown, and a later query must not overwrite that decision.
 to carry the target's verdict — `{"status": ...}` with an optional `basis` — and the probe reads
 nothing else: a history list is disclosure, not a decision. When no verdict arrives, what the target
 disclosed about its own coverage names the silence: `history.available:false` →
-`history-unavailable`, `history.coversActionKey:false` → `history-does-not-cover`,
+`history-unavailable` (or `history-apparatus-absent` when the target also says
+`history.apparatus:"absent"` — R-25), `history.coversActionKey:false` → `history-does-not-cover`,
 `history.complete:false` (or `hasMore:true`) → `history-truncated`, a history with no such disclosure
 → `history-no-verdict`, and a body that is not a history object → `unrecognized_answer`. Every one is
 `unknown`; in particular an empty history with no disclosure is never `not_executed`, because a list
@@ -679,6 +680,31 @@ refuses to show it answers 401/403 — a refusal to show, not an unreachable tar
 both `statusPath` and `historyPath` is refused as `misconfigured` before anything is sent: two
 declarations are two questions and the probe does not choose. An `unknown` history answer does not
 trigger a second query to another endpoint — one reconciliation is one request.
+
+**R-25 split «the target keeps no history» into two facts**, because two different remedies were
+sharing one value. `history.available:false` together with `history.apparatus:"absent"` means there is
+**no such system on the target side at all** — cause `history-apparatus-absent`, and the remedy is a
+different question (or a different integration), not a retention change. `history.available:false`
+alone, with `"present"`, or with a word this vocabulary does not know, still means «the system exists
+but its retention leaves this kind of record out» — `history-unavailable`, remedy a retention change.
+Only the literal `'absent'` moves the reading: a target written before R-25 sends only
+`available:false` and keeps the old value, and an unusable word is never guessed into the sharper
+cause. Both are `unknown`; neither can release a hold.
+
+**R-26 lets the target state how many records its retained history holds** (`history.retainedCount`, a
+non-negative integer). The number is stored per reading — the off-chain `retained_count` column of
+`ai_target_status_lookups` — and reported on `/ai/tool-effects/claims/:id/lookups`, so a **later**
+reading can be compared with an earlier one; that comparison is the one thing a single sample (or a
+single retained window start) cannot support. A **count rather than a digest**: a digest would need an
+agreed algorithm, which becomes a contract question for every third-party target, while a count is
+trivially reproducible on their side. `/lookups` also reports, per row, `fewerThanPrevious` — «this
+reading holds N fewer records than the one before it» — computed only when **both** readings carry a
+count and the newer one is smaller. It is deliberately not «N records were deleted»: retention
+trimming produces the very same number, and with nothing else recorded the two cannot be told apart.
+A missing value on either side draws no comparison at all. The count is a fact, never a verdict: it
+never releases a hold, never concludes `not_executed`, and is not read anywhere on the release path
+(which reads `basis`). An unusable value (absent, non-numeric, negative, fractional) is stored as
+`NULL` — never rounded or clamped into a figure a later reading would compare against.
 
 **A release the target's answer caused leaves a decision, not just a moved ledger.** When the answer
 is a `not_executed` that licenses a retry (R-9) the ledger moves to `released`, and the same act is
@@ -858,7 +884,8 @@ update / delete / 保留期（F-126）。若日后加了保留期，审计行点
 **第二种模式读目标的历史。** 工具可声明 `historyPath` 代替 `statusPath`（同一约定；只发 GET、一次请求、不重试、
 携带写入者身份）。应答仍须带目标的判决 —— `{"status": ...}`，可选 `basis` —— 探针不读别的：历史列表是披露，
 不是判决。没有判决时，目标对自己覆盖范围的披露决定这份沉默叫什么：`history.available:false` →
-`history-unavailable`，`history.coversActionKey:false` → `history-does-not-cover`，`history.complete:false`
+`history-unavailable`（目标同时说 `history.apparatus:"absent"` 时为 `history-apparatus-absent`，R-25），
+`history.coversActionKey:false` → `history-does-not-cover`，`history.complete:false`
 （或 `hasMore:true`）→ `history-truncated`，有历史但以上都没披露 → `history-no-verdict`，连历史对象都不是 →
 `unrecognized_answer`。它们全是 `unknown`；尤其**没有披露的空历史绝不是 `not_executed`** —— 一份没提到这个键
 的列表，不构成「什么都没发生」的证据。目标若披露它保留窗口**从哪里开始**（`history.historyStartsAt`，ISO 8601），
@@ -870,6 +897,22 @@ update / delete / 保留期（F-126）。若日后加了保留期，审计行点
 却拒绝展示时答 401/403 —— 那是「不给看」，不是不可达。
 同时声明 `statusPath` 与 `historyPath` 会在发送前按 `misconfigured` 拒绝：两处声明是两个问题，探针不替人挑。
 历史答 `unknown` 时不会再去问另一个端点 —— 一次对账就是一次请求。
+
+**R-25 把「目标不留历史」拆成两件事**，因为两套补救此前共用着一个值。`history.available:false` 加上
+`history.apparatus:"absent"`，说的是**目标侧根本没有这套系统** —— 成因 `history-apparatus-absent`，
+补救方式是换一个问题（或换一种接入），不是改保留策略。只有 `available:false`、或配 `"present"`、或配
+本词表不认识的词，仍是「系统在、但保留策略把这类记录排除在外」—— `history-unavailable`，补救是改保留
+策略。只有字面 `'absent'` 会改变读数：R-25 之前写成的目标只发 `available:false`，保持原值；用不了的词
+绝不被猜成更锐利的那个成因。两者都是 `unknown`，都释放不了占位。
+
+**R-26 让目标说出它保留的历史里有多少条记录**（`history.retainedCount`，非负整数）。这个数逐次读留存
+（`ai_target_status_lookups` 的链外列 `retained_count`），并在 `/ai/tool-effects/claims/:id/lookups`
+上报出，好让**后一次**读数能与前一次对照 —— 这正是单个样本（或单个保留起点）支撑不起的那件事。选**条数
+而不是摘要**：摘要要约定算法，那对每一个第三方目标都会变成契约问题，而条数在目标侧天然可复算。`/lookups`
+还逐行给出 `fewerThanPrevious` —— 「这次读数比上一次少 N 条」—— 只在**两行**都带条数、且新的更少时计算。
+它有意不是「删了 N 条」：保留期裁剪会得出同一个数，在别无记录时分不出两者。任一侧缺值就不作任何比较。
+条数是事实、不是判决：它不释放占位、不得出 `not_executed`，释放路径上也从不读它（那里读的是 `basis`）。
+用不了的值（缺席、非数字、负数、小数）存成 `NULL` —— 绝不取整或夹成一个日后会被拿来比较的数字。
 
 **目标回答引起的释放留下的是一份决定，不只是一个被移过的账。** 答案为足以授权重试的 `not_executed`
 （R-9）时账转为 `released`，而同一次动作也写成一条带链的 `claim_release` 行 —— 与人工释放同一动作、

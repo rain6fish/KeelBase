@@ -94,6 +94,24 @@ export class TargetStatusLookupRow {
   @Column({ type: 'varchar', length: 16, nullable: true })
   basis?: TargetStatusBasis | null;
 
+  /**
+   * R-26: how many records the target said its retained history holds (`history.retainedCount`), or
+   * `null` when it did not say — or the row predates the column. Kept as a number rather than a
+   * digest: a digest needs an agreed algorithm (a contract question for every third party), a count
+   * is trivially reproducible on the target's side. It is **evidence for a person**, never an input to
+   * a conclusion: a drop may be retention trimming or deletion, and this column alone cannot tell
+   * them apart. Nullable with no default for the same reason as `basis` — a default would stamp a
+   * value onto every historical row and erase the "predates the column" reading. No backfill.
+   *
+   * R-26：目标说它保留的历史里有多少条记录（`history.retainedCount`）；它没说 —— 或该行早于本列 ——
+   * 时为 `null`。存**条数**而不是摘要：摘要要约定算法（对每一个第三方都是契约问题），条数在目标侧天然
+   * 可复算。它是**给人看的证据**，绝不作为结论的输入：条数下降可能是保留期裁剪，也可能是删除，单凭本列
+   * 分不出。与 `basis` 同理可空、无默认 —— 默认值会把值盖到每一行历史数据上、抹掉「早于本列」这个读数。
+   * 不回填。
+   */
+  @Column({ type: 'integer', nullable: true, name: 'retained_count' })
+  retainedCount?: number | null;
+
   @CreateDateColumn({ name: 'at' })
   at!: Date;
 }

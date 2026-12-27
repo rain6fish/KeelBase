@@ -495,6 +495,116 @@ describe('AW-17 目标状态查询（只读，一次）', () => {
       }
     });
 
+    /**
+     * R-25: `available: false` used to be two facts under one word — «there is no such system on the
+     * target side» and «the system is there but keeps no history for this record». The remedies
+     * differ, so a reader branching on `reason` must be able to tell them apart. The target makes the
+     * sharper claim explicitly (`history.apparatus: 'absent'`); anything less stays the old value, and
+     * a target that sends only `available: false` — every deployment before R-25 — keeps reading as
+     * «no history», never as coverage and never as the sharper cause.
+     *
+     * R-25：`available: false` 此前是两个事实共用一个词 —— 「目标侧根本没有这套系统」与「系统在、但这类
+     * 记录不留历史」。补救方式不同，故按 `reason` 分流的读者必须分得清。更锐利的那句话由目标明说
+     * （`history.apparatus: 'absent'`）；说得不够就保持原值，只发 `available: false` 的目标
+     * （R-25 之前的每一次部署）仍读作「没有历史」，绝不读成覆盖、也绝不读成更锐利的成因。
+     */
+    describe('R-25 「没有历史」拆成两件事', () => {
+      it('目标明说没有这套系统 ⇒ history-apparatus-absent（仍是 unknown）', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        const f = stubFetch(async () => answer({ history: { available: false, apparatus: 'absent' } }));
+        try {
+          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+          expect(r.reason).toBe('history-apparatus-absent');
+          expect(r.conclusion).toBe('unknown');
+        } finally {
+          f.restore();
+        }
+      });
+
+      it('有系统、但这类记录不留历史 ⇒ 仍是 history-unavailable（present 或认不出的值同样）', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        for (const apparatus of ['present', 'ABSENT', true, null, '']) {
+          const body = { history: { available: false, apparatus } };
+          const f = stubFetch(async () => answer(body));
+          try {
+            const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+            expect({ apparatus, reason: r.reason }).toEqual({ apparatus, reason: 'history-unavailable' });
+            expect(r.conclusion).toBe('unknown');
+          } finally {
+            f.restore();
+          }
+        }
+      });
+
+      it('向后兼容：老目标只报 available:false ⇒ history-unavailable（不变成覆盖、不变成新值）', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        const f = stubFetch(async () => answer({ history: { available: false } }));
+        try {
+          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+          expect(r.reason).toBe('history-unavailable');
+          expect(r.conclusion).toBe('unknown');
+        } finally {
+          f.restore();
+        }
+      });
+    });
+
+    /**
+     * R-26: the target may state how many records its retained history holds. The probe records that
+     * number and nothing more — it is a fact about what was kept, not a verdict, and it never reaches
+     * the branch that decides a conclusion. A count that is missing or unusable reads as `null`
+     * rather than being rounded into a comparable figure.
+     *
+     * R-26：目标可以说它保留的历史里有多少条记录。探针只记录这个数，不多做——它是关于「保留了什么」的
+     * 事实而非判决，也绝不进入决定结论的那个分支。缺值或用不了的值读作 `null`，绝不取整成一个可比的数。
+     */
+    describe('R-26 保留窗口条数（只记录，不参与结论）', () => {
+      it('带条数的历史应答 ⇒ 记下条数，结论仍是 unknown / history-no-verdict', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        const f = stubFetch(async () => answer({ history: { events: [], retainedCount: 12 } }));
+        try {
+          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+          expect(r.retainedCount).toBe(12);
+          expect(r.conclusion).toBe('unknown');
+          expect(r.reason).toBe('history-no-verdict');
+        } finally {
+          f.restore();
+        }
+      });
+
+      it('条数与真判决并存 ⇒ 判决原样，条数照记（0 是真实答案，不是「未知」）', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        const f = stubFetch(async () =>
+          answer({ status: 'not_executed', basis: 'receipt', history: { retainedCount: 0 } }),
+        );
+        try {
+          const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+          expect(r).toMatchObject({
+            conclusion: 'not_executed',
+            reason: null,
+            basis: 'receipt',
+            retainedCount: 0,
+          });
+        } finally {
+          f.restore();
+        }
+      });
+
+      it('缺值 / 用不了的取值 ⇒ retainedCount 为 null（不编一个数）', async () => {
+        const probe = probeFor(writeTool({ historyPath: 'GET /contracts/{key}/history' }));
+        for (const retainedCount of [undefined, null, '12', -1, 1.5, Number.NaN]) {
+          const body = { history: { events: [], retainedCount } };
+          const f = stubFetch(async () => answer(body));
+          try {
+            const r = await probe.lookup('proxy_create_contract', 'key-1', 'u1', attempt);
+            expect({ retainedCount, got: r.retainedCount }).toEqual({ retainedCount, got: null });
+          } finally {
+            f.restore();
+          }
+        }
+      });
+    });
+
     it('**反向**：两条路径同时声明 ⇒ misconfigured，一个字节都不发（不猜问哪个）', async () => {
       const probe = probeFor(
         writeTool({

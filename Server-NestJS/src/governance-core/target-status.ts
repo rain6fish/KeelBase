@@ -179,13 +179,45 @@ export type TargetStatusLookupReason =
   /** The target answered, but not in a shape this vocabulary recognises. / 答了，但认不出。 */
   | 'unrecognized_answer'
   /**
-   * History mode only: the target says it keeps no history for this kind of record. Distinct from
-   * `not_permitted` (it has something but will not show it) and from `non_2xx` (the route is broken).
+   * History mode only: the target **has the system**, but keeps no history for this kind of record.
+   * Distinct from `not_permitted` (it has something but will not show it) and from `non_2xx` (the
+   * route is broken).
    *
-   * 仅历史模式：目标说它不为这类记录保留历史。与 `not_permitted`（有、但不给看）和 `non_2xx`
-   * （路由坏了）都不同。
+   * R-25 split the old single value into a pair, because two different facts were sharing it. This one
+   * is «the system exists, and its retention policy leaves this kind out» — the remedy is to change
+   * what is retained. `history-apparatus-absent` is «there is no such system on the target side at
+   * all» — that remedy is a different question, not a retention change. A target that only sends
+   * `available: false` (every deployment older than R-25) still reads as this value: its silence says
+   * no more than "no history here", and an unnamed fact is never guessed into the sharper one.
+   *
+   * 仅历史模式：目标**有这套系统**，但这类记录不留历史。与 `not_permitted`（有、但不给看）和
+   * `non_2xx`（路由坏了）都不同。
+   *
+   * R-25 把原先的单一取值拆成一对，因为两件不同的事实共用着一个值。这一种是「系统在，保留策略把这类
+   * 记录排除在外」—— 补救方式是改保留什么；`history-apparatus-absent` 是「目标侧根本没有这套系统」——
+   * 那是换一个问题，而不是改保留策略。只发 `available: false` 的目标（R-25 之前的每一次部署）仍读作
+   * 本值：它的沉默只说「这里没有历史」，没被说出来的事实绝不被猜成更锐利的那个值。
    */
   | 'history-unavailable'
+  /**
+   * History mode only: the object has **no such apparatus at all** — there is no system on the target
+   * side whose history could be read. This is not «a system that keeps no history for this kind of
+   * record» (`history-unavailable`); the two call for different remedies, so they must not share a
+   * value on a read face where a person branches on the field.
+   *
+   * A target says so explicitly with `history.apparatus: 'absent'`. Anything else — the field absent,
+   * `'present'`, or a word this vocabulary does not know — reads as `history-unavailable`, because
+   * only the target can make this claim and an unnamed one is not extracted from silence. Like every
+   * history cause, it only ever arrives with `unknown`: it can never release a hold.
+   *
+   * 仅历史模式：对象在目标侧**根本没有这套系统** —— 没有哪个系统的历史可读。这不是「有系统、但这类
+   * 记录不留历史」（`history-unavailable`）；两者的补救不同，故在人们按字段分流的读面上不能共用一值。
+   *
+   * 目标以 `history.apparatus: 'absent'` 明说。其余情形 —— 字段缺席、`'present'`、或本词表不认识的
+   * 词 —— 都读作 `history-unavailable`：这句话只有目标说得出，没被说出来的不会被从沉默里取出。与每一种
+   * 历史成因一样，它只随 `unknown` 出现：永远无法释放占位。
+   */
+  | 'history-apparatus-absent'
   /**
    * History mode only: the target's retained history does not reach the moment this action key
    * occurred, and it said so. The absence we would otherwise read is outside what it kept.
@@ -256,4 +288,23 @@ export interface TargetStatusLookup {
    * {@link TARGET_STATUS_BASIS}。
    */
   basis: TargetStatusBasis | null;
+  /**
+   * R-26: how many records the target said its retained history holds (`history.retainedCount`), or
+   * `null` when it did not say / said something unusable. Recorded so a **later** reading can be
+   * compared with an earlier one — the one thing a single sample cannot do.
+   *
+   * A **count, not a digest**: a digest would need an agreed algorithm, which turns into a contract
+   * question for every third-party target, while a count is trivially reproducible on their side. It
+   * is a fact, never a verdict: a drop may be retention trimming or deletion, and with nothing else
+   * recorded the two cannot be told apart. It therefore never participates in a conclusion — the
+   * release path reads `basis`, and no branch here consults this number.
+   *
+   * R-26：目标说它保留的历史里有多少条记录（`history.retainedCount`）；它没说、或说了用不了的值时为
+   * `null`。记录它是为了让**后一次**读数能对照前一次 —— 单个样本做不到的正是这件事。
+   *
+   * 选**条数**而不是摘要：摘要要约定算法，那对每一个第三方目标都会变成契约问题，而条数在目标侧天然可
+   * 复算。它是事实，不是判决：条数下降可能是保留期裁剪，也可能是删除，在别无记录时分不出。故它绝不参与
+   * 结论 —— 释放路径读的是 `basis`，这里没有任何分支看这个数字。
+   */
+  retainedCount: number | null;
 }

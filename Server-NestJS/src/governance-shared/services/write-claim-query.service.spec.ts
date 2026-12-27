@@ -572,6 +572,107 @@ describe('AW-16 在途 claim 只读查询面', () => {
       ]);
     });
 
+    /**
+     * R-26: the count a target stated for its retained history is **persisted and reported**, and a
+     * drop is read as «this reading has N fewer than the one before it» — computed only when both
+     * rows carry a count. It is never «N were deleted» (retention trimming gives the same number),
+     * and a missing value on either side draws no comparison at all, because comparing across an
+     * unrecorded reading measures a drop nobody observed.
+     *
+     * R-26：目标为它保留的历史说出的条数被**留存并报出**，下降读作「这次读数比上一次少 N 条」—— 只在
+     * 两行都带条数时计算。它绝不是「删了 N 条」（保留期裁剪给出同一个数）；任一侧缺值就不作比较，因为
+     * 跨越一次未记录的读数去比，量到的是一次没人观测到的减少。
+     */
+    it('R-26：两次读数条数不同 ⇒ 读面给出「比上一次少 N 条」，两行各自带条数', async () => {
+      const row = await claim({ idempotencyKey: 'retained', toolName: 'proxy_send' });
+      const older = await lookup('retained', { reason: 'history-no-verdict', retainedCount: 12 });
+      const newer = await lookup('retained', { reason: 'history-no-verdict', retainedCount: 9 });
+      await lookups().update(older.id, { at: new Date('2026-11-01T00:00:00Z') });
+      await lookups().update(newer.id, { at: new Date('2026-11-02T00:00:00Z') });
+
+      const res = await service.lookupsFor(row.id, { userId: 1, role: UserRole.ADMIN });
+
+      // Newest first, as declared: the newer row carries the drop; the first row has nothing to be
+      // compared with. The count itself is reported on **both** rows.
+      // 新在前（已声明的顺序）：新一行带下降读数，首行没有可对照的；条数本身**两行都**报出。
+      expect(res?.items.map((l) => [l.retainedCount, l.fewerThanPrevious])).toEqual([
+        [9, 3],
+        [12, null],
+      ]);
+    });
+
+    it('R-26：任一侧缺值 ⇒ 不作比较（不跨过未记录的读数去量一次减少）', async () => {
+      const row = await claim({ idempotencyKey: 'retained-gap', toolName: 'proxy_send' });
+      const older = await lookup('retained-gap', { reason: 'history-no-verdict', retainedCount: 12 });
+      const newer = await lookup('retained-gap', { reason: 'history-no-verdict' });
+      expect(newer.retainedCount ?? null).toBeNull();
+      await lookups().update(older.id, { at: new Date('2026-11-01T00:00:00Z') });
+      await lookups().update(newer.id, { at: new Date('2026-11-02T00:00:00Z') });
+
+      const res = await service.lookupsFor(row.id, { userId: 1, role: UserRole.ADMIN });
+
+      expect(res?.items.map((l) => [l.retainedCount, l.fewerThanPrevious])).toEqual([
+        [null, null],
+        [12, null],
+      ]);
+
+      // The other side of the gap: a count on the newer row does not reach across an older row that
+      // has none either.
+      // 缺值的另一侧：新一行有条数，也不会跨过一条没有条数的旧行去比。
+      const row2 = await claim({ idempotencyKey: 'retained-gap2', toolName: 'proxy_send' });
+      const a = await lookup('retained-gap2', { reason: 'history-no-verdict' });
+      const b = await lookup('retained-gap2', { reason: 'history-no-verdict', retainedCount: 9 });
+      await lookups().update(a.id, { at: new Date('2026-11-01T00:00:00Z') });
+      await lookups().update(b.id, { at: new Date('2026-11-02T00:00:00Z') });
+
+      const res2 = await service.lookupsFor(row2.id, { userId: 1, role: UserRole.ADMIN });
+      expect(res2?.items.map((l) => [l.retainedCount, l.fewerThanPrevious])).toEqual([
+        [9, null],
+        [null, null],
+      ]);
+    });
+
+    it('R-26：条数增长 ⇒ 不产生「少了」读数（两行条数照读，不编负数）', async () => {
+      const row = await claim({ idempotencyKey: 'retained-grow', toolName: 'proxy_send' });
+      const older = await lookup('retained-grow', { reason: 'history-no-verdict', retainedCount: 5 });
+      const newer = await lookup('retained-grow', { reason: 'history-no-verdict', retainedCount: 8 });
+      await lookups().update(older.id, { at: new Date('2026-11-01T00:00:00Z') });
+      await lookups().update(newer.id, { at: new Date('2026-11-02T00:00:00Z') });
+
+      const res = await service.lookupsFor(row.id, { userId: 1, role: UserRole.ADMIN });
+
+      // Growth is visible by reading the two counts; `fewerThanPrevious` speaks only about «fewer».
+      // 增长读两行条数即可看出；`fewerThanPrevious` 只说「少了」。
+      expect(res?.items.map((l) => [l.retainedCount, l.fewerThanPrevious])).toEqual([
+        [8, null],
+        [5, null],
+      ]);
+    });
+
+    it('R-26：条数不影响结论 —— 两道读数都仍是 unknown / 各自成因', async () => {
+      const row = await claim({ idempotencyKey: 'retained-conclusion', toolName: 'proxy_send' });
+      const older = await lookup('retained-conclusion', {
+        conclusion: 'unknown',
+        reason: 'history-no-verdict',
+        retainedCount: 12,
+      });
+      const newer = await lookup('retained-conclusion', {
+        conclusion: 'unknown',
+        reason: 'history-no-verdict',
+        retainedCount: 9,
+      });
+      await lookups().update(older.id, { at: new Date('2026-11-01T00:00:00Z') });
+      await lookups().update(newer.id, { at: new Date('2026-11-02T00:00:00Z') });
+
+      const res = await service.lookupsFor(row.id, { userId: 1, role: UserRole.ADMIN });
+
+      expect(res?.items.map((l) => [l.conclusion, l.reason])).toEqual([
+        ['unknown', 'history-no-verdict'],
+        ['unknown', 'history-no-verdict'],
+      ]);
+      expect(res?.claimStatus).toBe(WRITE_CLAIM_STATUS.CLAIMED);
+    });
+
     it('F-85：两条读数能读成一对 —— 序位按时间、相邻给间隔、并给出「写 → 首问」', async () => {
       const row = await claim({
         idempotencyKey: 'pair',

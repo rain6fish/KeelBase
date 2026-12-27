@@ -569,6 +569,9 @@ export class AiToolEffectsService {
           reason: 'target-status-unavailable' as const,
           // R-1: no answer, so no basis. / R-1：没有答案，也就没有种类。
           basis: null,
+          // R-26: the target was not asked, so it disclosed no count.
+          // R-26：目标没被问过，也就没披露过条数。
+          retainedCount: null,
         };
     // R-6b residual: whether **this** ask's row landed is a fact only the writer knows. The release
     // row must carry it, or older readings will read as evidence of an answer that was never recorded.
@@ -1038,6 +1041,10 @@ export class AiToolEffectsService {
           // R-1: `null` unless the target declared a basis alongside a real answer.
           // R-1：只有目标随真答案声明了种类才有值，否则为 `null`。
           basis: evidence.basis,
+          // R-26: the count the target disclosed about its retained history, or `null`. Recorded so a
+          // later reading can be compared with this one; it never moves the ledger.
+          // R-26：目标就它保留的历史披露的条数，或 `null`。记录它是为了让后一次读数能对照这一次；它不动账。
+          retainedCount: evidence.retainedCount,
         }),
       );
       return true;
