@@ -1319,6 +1319,7 @@ const en: ZhDict = {
   lookupReasonNon2xx: 'Non-2xx response',
   lookupReasonUnrecognized: 'Unrecognised answer',
   lookupReasonHistoryUnavailable: 'Target keeps no history',
+  lookupReasonHistoryApparatusAbsent: 'No such subsystem at the target',
   lookupReasonHistoryNotCovering: 'History does not reach that time',
   lookupReasonHistoryStartsAfter: 'Retained history starts after the attempt',
   lookupReasonHistoryTruncated: 'History truncated',

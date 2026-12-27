@@ -315,12 +315,27 @@ export class WriteClaimQueryService {
     // 到上一次询问的间隔，占位再带上写入时刻 —— 少了写入时刻，第一次询问之前那段就会被读成「覆盖过了」，
     // 而它什么都没覆盖。
     const chrono = [...rows].sort((a, b) => a.at.getTime() - b.at.getTime() || a.id - b.id);
-    const positionOf = new Map<number, { seq: number; intervalSeconds: number | null }>();
+    const positionOf = new Map<
+      number,
+      { seq: number; intervalSeconds: number | null; fewerThanPrevious: number | null }
+    >();
     chrono.forEach((l, i) => {
       const prev = i === 0 ? null : chrono[i - 1];
+      const prevCount = prev?.retainedCount ?? null;
+      const count = l.retainedCount ?? null;
       positionOf.set(l.id, {
         seq: i + 1,
         intervalSeconds: prev ? Math.round((l.at.getTime() - prev.at.getTime()) / 1000) : null,
+        // R-26: «fewer than the previous reading», and only that. It needs **both** rows to carry a
+        // count; a gap means no comparison is drawn, because comparing across an unrecorded reading
+        // would measure a drop nobody observed. It is never "N records were deleted" — retention
+        // trimming produces the same number — and it never feeds a conclusion.
+        //
+        // R-26：「比上一次读数少了几条」，仅此而已。要求**两行**都带条数；中间缺一行就不作比较，因为
+        // 跨越一次未记录的读数去比，量到的是一次没人观测到的减少。它绝不是「删了 N 条」—— 保留期裁剪
+        // 会得出同一个数 —— 也绝不参与任何结论。
+        fewerThanPrevious:
+          prevCount !== null && count !== null && count < prevCount ? prevCount - count : null,
       });
     });
     // A retry of the same key re-claims the row and resets `claimedAt`, so the evidence trail can
@@ -772,6 +787,11 @@ export class WriteClaimQueryService {
       queryPath: l.queryPath,
       lookedUpBy: l.lookedUpBy,
       asUserId: l.asUserId,
+      // R-26: the count the target disclosed about its retained history — `null` when it did not say,
+      // or the row predates the column. Reported as-is: the read face never fills a number in.
+      // R-26：目标就它保留的历史披露的条数 —— 它没说、或该行早于本列时为 `null`。原样报出：读面绝不
+      // 替它补一个数。
+      retainedCount: l.retainedCount ?? null,
     };
   }
 }
@@ -1030,6 +1050,16 @@ export interface TargetStatusLookupView {
   queryPath: string;
   lookedUpBy: string;
   asUserId: string;
+  /**
+   * R-26: how many records the target said its retained history holds, or `null` when it did not say
+   * (or the row predates the column). A stated count is a fact; it is reported as recorded and is
+   * never elevated into a verdict — a drop between two readings may be retention trimming or
+   * deletion, and this field alone cannot tell them apart.
+   *
+   * R-26：目标说它保留的历史里有多少条记录；它没说（或该行早于本列）时为 `null`。报出的条数是事实，
+   * 原样带出，绝不升格成判决 —— 两次读数之间的下降可能是保留期裁剪，也可能是删除，单凭本字段分不出。
+   */
+  retainedCount: number | null;
 }
 
 /**
@@ -1051,6 +1081,18 @@ export interface TargetStatusLookupPositionedView extends TargetStatusLookupView
    * 两次采样之间什么都没观察到。
    */
   intervalSeconds: number | null;
+  /**
+   * R-26: «this reading holds N fewer records than the one before it», computed only when **both**
+   * readings carry a count and the newer one is smaller; `null` otherwise (first row, a gap on either
+   * side, or growth — which is visible by reading the two counts). The wording is deliberately
+   * «fewer», never «deleted»: retention trimming produces the same number. It is a reading for a
+   * person and never an input to a release or settle decision.
+   *
+   * R-26：「这次读数比上一次少 N 条」，只在**两行**都带条数、且新的更少时计算；否则为 `null`（首行、
+   * 任一侧缺值、或条数增长 —— 增长读两行条数即可）。措辞有意是「少了」，绝不是「删了」：保留期裁剪
+   * 会得出同一个数。它是给人看的读数，绝不作为释放或落定决定的输入。
+   */
+  fewerThanPrevious: number | null;
 }
 
 /**

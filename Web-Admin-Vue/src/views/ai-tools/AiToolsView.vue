@@ -814,6 +814,9 @@ const LOOKUP_REASON_KEYS: Record<string, string> = {
   // History mode (AW-17): the target was asked for its history and did not give a verdict.
   // 历史模式（AW-17）：问了目标的历史，它没有给出判决。
   'history-unavailable': 'lookupReasonHistoryUnavailable',
+  // R-25: the target has no such system at all — a different remedy from «has it, keeps no history».
+  // R-25：目标侧根本没有这套系统 —— 补救方式与「有系统、但不留历史」不同。
+  'history-apparatus-absent': 'lookupReasonHistoryApparatusAbsent',
   'history-does-not-cover': 'lookupReasonHistoryNotCovering',
   // R-24: computed by us — the target's retained window starts after the write attempt, so this is
   // not the target admitting non-coverage but our comparison of the two clocks.

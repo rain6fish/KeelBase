@@ -157,6 +157,12 @@ export const POSTGRES_MIGRATION_GLOBS: string[] = [
   // R-1：查询证据的读数种类列（实体在，pg 侧也要有，否则实体↔迁移漂移）。
   // 精确子串，不与上面的 `*AddTargetStatusLookups*` 重叠 —— 否则 sqlite 分支会漏进 pg 或反之。
   '*AddTargetStatusLookupBasis*',
+  // R-26: the lookup evidence's retained-count column (the entity exists, so postgres needs it too).
+  // Its own exact substring, disjoint from the two globs above: `*AddTargetStatusLookups*` needs the
+  // trailing `s` and `*AddTargetStatusLookupBasis*` names another column.
+  // R-26：查询证据的保留条数列（实体在，pg 侧也要有，否则实体↔迁移漂移）。自成一个精确子串，与上面
+  // 两个通配都不重叠：`*AddTargetStatusLookups*` 需要末尾的 `s`，`*AddTargetStatusLookupBasis*` 说的是另一列。
+  '*AddTargetStatusLookupRetainedCount*',
   // R-11: the inbound acceptance record (the entity exists, so postgres needs the table too).
   // R-11：入站受理记录（实体在，pg 侧也要有这张表）。
   '*AddInboundWriteAcceptances*',

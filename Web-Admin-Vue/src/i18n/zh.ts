@@ -1316,6 +1316,7 @@ const zh = {
   lookupReasonNon2xx: '非 2xx 响应',
   lookupReasonUnrecognized: '响应无法识别',
   lookupReasonHistoryUnavailable: '目标不保留历史',
+  lookupReasonHistoryApparatusAbsent: '目标侧没有这套系统',
   lookupReasonHistoryNotCovering: '历史覆盖不到该时段',
   lookupReasonHistoryStartsAfter: '历史保留起点晚于本次尝试',
   lookupReasonHistoryTruncated: '历史被截断',

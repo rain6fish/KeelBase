@@ -109,6 +109,22 @@ function retainedStart(raw: unknown): Date | null {
 }
 
 /**
+ * R-26: how many records the target said its retained history holds (`history.retainedCount`), or
+ * `null` when the field is missing, not a number, or not a non-negative integer. Unusable is read as
+ * **absent**, never rounded or clamped into a number: a count we invented would be compared with a
+ * real one later and read as records going missing.
+ *
+ * R-26：目标说它保留的历史里有多少条（`history.retainedCount`）；字段缺席、不是数字、或不是非负整数
+ * 时为 `null`。用不了的按**缺席**读，绝不取整或夹到一个数字上：我们编出来的数日后会与一个真实的数
+ * 比较，被读成「记录少了」。
+ */
+function declaredRetainedCount(history: unknown): number | null {
+  if (!history || typeof history !== 'object' || Array.isArray(history)) return null;
+  const value = (history as Record<string, unknown>).retainedCount;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+/**
  * Why a **history** answer without a verdict is silent. Every branch is something the target said
  * about what it kept, or — since R-24 — a comparison we made ourselves; the fallback is a history it
  * showed without saying what it means, which is material, not a decision. A response that is not a
@@ -124,6 +140,12 @@ function retainedStart(raw: unknown): Date | null {
  * `coversActionKey: false` still wins, because its explicit statement is direct evidence and needs no
  * computation of ours.
  *
+ * **R-25:** `available: false` is two facts sharing one word. A target that adds `apparatus: 'absent'`
+ * says there is no such system on its side at all — a different remedy from «the system exists but
+ * keeps no history for this record», so it gets its own cause. Only that exact word moves the reading;
+ * a target that sends only `available: false` (every deployment before R-25) keeps the old value, and
+ * an unknown word is never guessed into the sharper one.
+ *
  * 历史模式**没有判决**时为什么是沉默。每个分支都是目标就「它保留了什么」说过的话，或 —— 自 R-24 起 ——
  * 我们自己做过的一次比较；兜底是它给了历史却没说这意味着什么 —— 那是材料，不是判决。连历史对象都不是
  * 的响应，是认不出的形状。没有一种意思是「它没跑」。
@@ -134,6 +156,11 @@ function retainedStart(raw: unknown): Date | null {
  * 便分得清是谁说的。起点早于等于尝试时，原有判定原封不动。这只能**收紧**：绝不会把 `unknown` 变成释放，
  * 缺席 `historyStartsAt` 的目标行为与从前完全一致。目标自己说的 `coversActionKey: false` 仍然优先 ——
  * 它的明确陈述是直接证据，不需要我们再去算。
+ *
+ * **R-25**：`available: false` 是两个事实共用一个词。加上 `apparatus: 'absent'` 的目标说的是它那边
+ * 根本没有这套系统 —— 补救方式与「系统在、这类记录不留历史」不同，故自成一个成因。只有这个确切的词会
+ * 改变读数；只发 `available: false` 的目标（R-25 之前的每一次部署）保持原值，认不出的词绝不被猜成更
+ * 锐利的那个。
  */
 function historySilence(
   body: { history?: unknown } | null,
@@ -142,7 +169,9 @@ function historySilence(
   const history = body?.history;
   if (!history || typeof history !== 'object' || Array.isArray(history)) return 'unrecognized_answer';
   const h = history as Record<string, unknown>;
-  if (h.available === false) return 'history-unavailable';
+  if (h.available === false) {
+    return h.apparatus === 'absent' ? 'history-apparatus-absent' : 'history-unavailable';
+  }
   if (h.coversActionKey === false) return 'history-does-not-cover';
   const startsAt = retainedStart(h.historyStartsAt);
   if (startsAt !== null && startsAt.getTime() > attemptedAt.getTime()) {
@@ -165,6 +194,9 @@ function unanswered(
     conclusion: TARGET_STATUS.UNKNOWN,
     reason,
     basis: null,
+    // R-26: the target was never asked, so it disclosed no count.
+    // R-26：目标没被问过，也就没披露过条数。
+    retainedCount: null,
   };
 }
 
@@ -249,13 +281,26 @@ export class ProxyTargetStatusProbe implements TargetStatusProbe {
         // F-122：401/403 是目标**拒绝展示** —— 有意为之的回答，不是「目标坏了」。其余非 2xx 仍归
         // `non_2xx`。
         const reason = res.status === 401 || res.status === 403 ? 'not_permitted' : 'non_2xx';
-        return { queriedAt, queryMethod: method, queryPath: path, conclusion: TARGET_STATUS.UNKNOWN, reason, basis: null };
+        return {
+          queriedAt,
+          queryMethod: method,
+          queryPath: path,
+          conclusion: TARGET_STATUS.UNKNOWN,
+          reason,
+          basis: null,
+          retainedCount: null,
+        };
       }
       const body = (await res.json().catch(() => null)) as {
         status?: unknown;
         basis?: unknown;
         history?: unknown;
       } | null;
+      // R-26: the count the target disclosed about its retained history, if it said one. Read from the
+      // same parsed body as the verdict, so a row's count and conclusion cannot come from two answers.
+      // R-26：目标就它保留的历史披露的条数（如果说了）。与判决读自同一个已解析的响应，一行上的条数与
+      // 结论不会来自两次回答。
+      const retained = declaredRetainedCount(body?.history);
       const status = body?.status;
       if (status === TARGET_STATUS.EXECUTED || status === TARGET_STATUS.NOT_EXECUTED) {
         // The basis is recorded only alongside a real answer; an unrecognised value stays `null`.
@@ -267,6 +312,7 @@ export class ProxyTargetStatusProbe implements TargetStatusProbe {
           conclusion: status,
           reason: null,
           basis: declaredBasis(body?.basis),
+          retainedCount: retained,
         };
       }
       // A target that answers in a shape we do not know is **silent**, not a "no". In history mode
@@ -281,6 +327,7 @@ export class ProxyTargetStatusProbe implements TargetStatusProbe {
         conclusion: TARGET_STATUS.UNKNOWN,
         reason: tool.historyPath ? historySilence(body, attemptedAt) : 'unrecognized_answer',
         basis: null,
+        retainedCount: retained,
       };
     } catch (err) {
       const reason = err instanceof ProxyTimeoutError
@@ -288,7 +335,15 @@ export class ProxyTargetStatusProbe implements TargetStatusProbe {
         : NEVER_SENT_CODES.has(transportCode(err))
           ? 'unreachable'
           : 'call_failed';
-      return { queriedAt, queryMethod: method, queryPath: path, conclusion: TARGET_STATUS.UNKNOWN, reason, basis: null };
+      return {
+        queriedAt,
+        queryMethod: method,
+        queryPath: path,
+        conclusion: TARGET_STATUS.UNKNOWN,
+        reason,
+        basis: null,
+        retainedCount: null,
+      };
     }
   }
 

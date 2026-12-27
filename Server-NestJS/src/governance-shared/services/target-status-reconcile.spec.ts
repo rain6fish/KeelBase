@@ -84,6 +84,9 @@ const lookup = (overrides: Partial<TargetStatusLookup> = {}): TargetStatusLookup
   conclusion: 'unknown',
   reason: 'target-status-unavailable',
   basis: null,
+  // R-26: the default fake discloses no count — the honest default for a target we asked nothing of.
+  // R-26：默认替身不披露条数 —— 对于一个「什么都没说」的目标，这是诚实的默认。
+  retainedCount: null,
   ...overrides,
 });
 

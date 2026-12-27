@@ -24,6 +24,9 @@
  * - R-24: a target that discloses its retention start (`history.historyStartsAt`) is checked against
  *   the hold's `claimedAt`; a window that starts after the attempt is `history-starts-after-attempt`,
  *   never a release, and a target that omits the field behaves as before.
+ * - R-25 / R-26: «no such system» (`history.apparatus: 'absent'`) is its own cause, apart from «keeps
+ *   no history»; a stated retained count is stored per reading and the read face reports the newer
+ *   reading as «fewer than the previous», with neither fact moving the ledger.
  *
  * Run it alone: `npx jest --config test/jest-e2e.json test/target-status-history.e2e-spec.ts`
  *
@@ -45,6 +48,8 @@
  *   查询按钮（`canAsk`）不亮。
  * - R-24：披露保留起点（`history.historyStartsAt`）的目标会与占位的 `claimedAt` 比较；起点晚于尝试 ⇒
  *   `history-starts-after-attempt`，绝不释放；缺席该字段的目标行为与从前一致。
+ * - R-25 / R-26：「根本没有这套系统」（`history.apparatus: 'absent'`）自成一个成因，与「不留历史」分开；
+ *   目标说出的保留条数逐次留存，读面把新一次读数报成「比上一次少」，两件事都不动账。
  *
  * 单独跑：`npx jest --config test/jest-e2e.json test/target-status-history.e2e-spec.ts`
  */
@@ -501,6 +506,59 @@ describe('AW-17 history mode: the target answer, through the real reconcile path
     // 沉默不是「没有」：账不动，也不写释放决定。
     expect((await claimRow(claimId)).status).toBe('claimed');
     expect(await releaseRowsFor(claimId)).toHaveLength(0);
+  });
+
+  /**
+   * R-25 + R-26 through the same real span: the target's own statement that it has no such system
+   * gets its own cause (not «keeps no history»), and the count it states for its retained history is
+   * persisted per reading — twice, so the read face can show the newer one holds fewer. Neither fact
+   * moves the ledger: both conclusions stay `unknown` and no release decision is written.
+   *
+   * R-25 + R-26 走同一条真实链路：目标明说自己没有这套系统时，成因自成一个值（不是「不留历史」）；
+   * 它对自己保留的历史说出的条数逐次留存 —— 问两次，读面便读得出新一次更少。两件事都不动账：结论都是
+   * `unknown`，也不写任何释放决定。
+   */
+  it('R-25/R-26：apparatus absent 自成成因；两次读数条数对照由读面带出，账不动', async () => {
+    // R-25: no such system at all — a different fact from "the system keeps no history".
+    // R-25：根本没有这套系统 —— 与「系统在、但不留历史」是两个事实。
+    const absent = await seedStaleClaim(TOOL_HISTORY, 'apparatus-absent');
+    target.answers.set(absent.key, {
+      type: 'json',
+      body: { history: { available: false, apparatus: 'absent' } },
+    });
+    const absentRes = await reconcile(absent.id).expect(200);
+    expect(absentRes.body.data).toMatchObject({
+      outcome: 'unresolved',
+      conclusion: 'unknown',
+      claimStatus: 'claimed',
+    });
+    expect(absentRes.body.data.evidence).toMatchObject({ reason: 'history-apparatus-absent' });
+    expect((await claimRow(absent.id)).status).toBe('claimed');
+    expect(await releaseRowsFor(absent.id)).toHaveLength(0);
+
+    // R-26: two readings of one hold; the target states twelve records retained, then nine.
+    // R-26：同一条占位问两次，目标先说保留 12 条、后说 9 条。
+    const retained = await seedStaleClaim(TOOL_HISTORY, 'retained-count');
+    target.answers.set(retained.key, { type: 'json', body: { history: { retainedCount: 12 } } });
+    await reconcile(retained.id).expect(200);
+    target.answers.set(retained.key, { type: 'json', body: { history: { retainedCount: 9 } } });
+    const secondRes = await reconcile(retained.id).expect(200);
+    expect(secondRes.body.data).toMatchObject({ outcome: 'unresolved', conclusion: 'unknown' });
+
+    const read = await readLookups(retained.id).expect(200);
+    const items = (read.body.data as { items: Array<Record<string, unknown>> }).items;
+    // Newest first: the newer reading carries «three fewer than the previous», the first has nothing
+    // to compare with; both rows report the count they were told.
+    // 新在前：新一次读数带「比上一次少 3 条」，首条没有可比的；两行都报出被告知的条数。
+    expect(items.map((l) => [l.retainedCount, l.fewerThanPrevious])).toEqual([
+      [9, 3],
+      [12, null],
+    ]);
+
+    // A count is material, never a decision: the hold is untouched and nothing was released.
+    // 条数是材料、不是判决：占位原样，什么都没释放。
+    expect((await claimRow(retained.id)).status).toBe('claimed');
+    expect(await releaseRowsFor(retained.id)).toHaveLength(0);
   });
 
   for (const status of [401, 403]) {
