@@ -71,6 +71,8 @@ Server-NestJS/uploads/
 
 # Demo video recording artifacts（官方 Demo 视频录制中间产物，不入库）
 artifacts/
+# Video intro 渲染产物（scripts/video/build-intro.mjs 由同名 .md 生成，不入库；.md/.pdf 是留档件）
+docs/intro/keelbase-project-intro.html
 
 # Database backups
 Server-NestJS/data/backups/
