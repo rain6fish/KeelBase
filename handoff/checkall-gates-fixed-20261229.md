@@ -5,9 +5,11 @@
 
 ## 0. 结论
 
-- 五项已修（项 1、3、4、5、6），**项 2 按裁决停止不动**（vendored 副本，见 §2）。
+- 六项全部封堵：项 1、3、4、5、6 由本会话完成（提交 `34a884a5`）；**项 2 经源仓 `KeelBase-Vue-Pro@98aea6f1f5`
+  重 vendor 落地**，主仓侧 pin 与副本在 `2277385a`（并行会话完成，本会话核对）。
 - `check:all` 改动前：**37/38**（唯一红点 `check:contract-release-gate`，C1/C2 远端不可核验 —— 环境性）。
-- `check:all` 改动后：**38/38**（同一道 `check:contract-release-gate` 这次远端可达、转绿；与本批改动无关，属两次运行间的环境差异）。五项对应步骤改动前后均 ✓。
+- `check:all` 改动后：**38/38**（142.8s，含并行会话的 `2277385a`；`check:contract-release-gate` 这次远端可达、转绿，
+  与本批改动无关，属两次运行间的环境差异）。六项对应步骤改动后均 ✓。
 - 新增 6 个 `*.test.mjs`（共 17 个用例），挂在 `cli:test`（`node --test "scripts/*.test.mjs"`，CI `ci.yml:888` 在跑）：
   `npm run cli:test` → **566/566 通过**。
 
@@ -23,19 +25,27 @@
 - 原仓库：147 个 schema 变量、3 个必填 → **绿**。
 - 测试：`scripts/check-env-example.test.mjs`（3 例：0 键→红、有键无 required→红、真仓→绿）。
 
-### 项 2 — `check:commit-order`（空窗口即绿）— **停止，未改**
+### 项 2 — `check:commit-order`（空窗口即绿）— **已修，经源仓重 vendor 落地**
+
+> 落地路径：源仓 `KeelBase-Vue-Pro` main 提交 `98aea6f1f5`（同内容先前一版 `87a4847aa1` 被 amend）；
+> 主仓重 vendor + 挪 pin 在 `2277385a`（与另两项空转口的封堵同一提交，由并行会话完成，本会话只做核对）。
 
 - ① 这是 **vendored 副本**：源在 `KeelBase-Vue-Pro` 的 `scripts/check-commit-order.mjs`；pin 在
-  `scripts/check-commit-order.vendor.json`；钉死它的测试是 `scripts/check-commit-order.test.mjs:215-226`
+  `scripts/check-commit-order.vendor.json`；钉死它的测试是 `scripts/check-commit-order.test.mjs:231`
   （`the vendored checker matches its pin`），CI 的 `commit-order` job（`.github/workflows/ci.yml:875`）跑它。
-  单方面改本仓副本 = 两个来源打架 + pin 测试红，本仓 `check:all` 会变成假红。
-- ② 空转口与改法（可直接交给 VP 侧）：`scripts/check-commit-order.mjs:509-523` —— base 解析不出已 exit 2（真红），
-  但 `base..head` **窗口为空**（`HEAD == origin/main`，刚推完的常态）时 `commitsInRange` 返回 0 条，
-  `report()` 打印 `0 violation(s) across 0 commit(s) judged` 并 **exit 0**，`check:all` 画成绿。改法：
-  `commits.length === 0` 时打印 `not covered: the range is empty — nothing was judged` 并 exit 3（与项 5 同口径）；
-  `--json` 输出带 `judged: 0, notCovered: true`，让读 JSON 的一方也分得清「判过且干净」与「没判」。
-- ③ 正确修法：**先在 `KeelBase-Vue-Pro` main 上改并提交**，再回主仓重 vendor（脚本与 `check-commit-order.vendor.json`
-  的 `sourceCommit` / `sha256` 同一提交内一起挪）。不在本批范围内，留作后续。
+  单方面改本仓副本 = 两个来源打架 + pin 测试红，本仓 `check:all` 会变成假红 —— 所以它先在源仓改。
+- ② 原空转口：`base..head` **窗口为空**（`HEAD == origin/main`，刚推完的常态）时 `commitsInRange` 返回 0 条，
+  `report()` 打印 `0 violation(s) across 0 commit(s) judged` 并 **exit 0**，`check:all` 画成绿。
+- ③ 现在的判据（`scripts/check-commit-order.mjs`）：窗口为空 → 打印
+  `not covered — the range is empty, 0 commit(s) judged`（中英各一行）并 **exit 3**（:344,:535）；
+  `--json` 带 `notCovered: true`（:323）；`--report-only` 仍恒 0。原仓库当前窗口非空 → **绿（exit 0）**；
+  推完、`origin/main == HEAD` 时 `check:commit-order` 步骤会以 exit 3 出现在 `check:all` 的未过清单里 —— 这正是要的：
+  它不再伪装成「判过且干净」。
+- 回归测试：`scripts/check-commit-order.test.mjs` 的 `an empty range is not covered, not a clean pass`（:182，
+  含 `--json` 与 `--report-only` 两路）；同批还修了一直空转的 `only commits inside the range are judged`
+  （原用例 `--base` 恰好等于 HEAD，区间恒为空）。14/14 通过。
+- 附注：源仓那笔提交标题为「中文摘要 —— English」（`98aea6f1f5`），与本仓「英文在前」的标题约定相反；按
+  「已推格式瑕疵不改写」的口径未动，仅记录。
 
 ### 项 3 — `check:app-model`（`listDir` 吞异常 + 无下限）
 
@@ -77,7 +87,7 @@
 
 | | 改动前 | 改动后 |
 |---|---|---|
-| `check:all` | 37/38（红：`check:contract-release-gate` C1/C2 UNVERIFIED，环境性） | 38/38（同一步这次远端可达、转绿；与本批改动无关） |
+| `check:all` | 37/38（红：`check:contract-release-gate` C1/C2 UNVERIFIED，环境性） | 38/38（最终一次在含 `2277385a` 的干净树上跑，142.8s） |
 | `npm run cli:test` | —（未跑） | 566/566 |
 | env-example | 147 变量 / 3 必填 ✓ | 同 |
 | app-model | 36 份 | 36 份 |
@@ -85,13 +95,15 @@
 | spec:check | 5/5 | 5/5 |
 | family-block | 2 README / 2 区 | 同 |
 | readme-parity | 54 / 54 | 同 |
-| commit-order | 绿（窗口非空：6 笔待判） | 未改 |
+| commit-order | 绿（窗口非空：6 笔待判） | 绿（窗口非空：4 笔待判）；空窗口起 exit 3 |
 
 ## 3. 边界
 
 - 未把新测试挂进 `check:all`（它们是 `cli:test` 的一部分，CI 已在跑）；未新增 `check:*` 步骤，`check:all` 仍是 38 步。
-- 改动后那次 `check:all` 运行期间，工作树里还有**另一会话**对 `scripts/check-mobile-preview.mjs` 的在途改动
-  （盘点 §3.3 那一项）；它同样 ✓，但本批未提交、未触碰该文件，后续由该会话或其批次处理。
+- 项 2 的主仓侧（`check-commit-order.mjs` / 测试 / pin）由并行会话在 `2277385a` 一并提交，本会话只核对了
+  「副本字节 == 源仓 `98aea6f1f5`、pin 摘要相符、14/14 测试通过」；同一提交还含 `check:mobile-preview` 与
+  `check:semantic-single-source` 两项（本批六项之外，归属那两项目的主责会话）。
 - 项 4 的下限只挡「整体扫空」；报告 §3.4 点名的「单个模块目录改名 → 该 spec 被静默跳过」需要按模块计数才能挡住，
   超出本批「加下限」的范围，未做。
-- `check:mobile-preview`、`check:semantic-single-source`、`check:gates-wired`（盘点 §3.3/§3.1/§4）不在本批六项内，未动。
+- `check:mobile-preview`、`check:semantic-single-source`、`check:gates-wired`（盘点 §3.3/§3.1/§4）不在本批六项内，
+  由并行会话处理（前两项已随 `2277385a` 落地）；`check:gates-wired` 未动。
