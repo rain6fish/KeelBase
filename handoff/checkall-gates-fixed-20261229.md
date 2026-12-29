@@ -11,7 +11,8 @@
 - `check:all` 改动后：**38/38**（142.8s，含并行会话的 `2277385a`；`check:contract-release-gate` 这次远端可达、转绿，
   与本批改动无关，属两次运行间的环境差异）。六项对应步骤改动后均 ✓。
 - 新增 6 个 `*.test.mjs`（共 17 个用例），挂在 `cli:test`（`node --test "scripts/*.test.mjs"`，CI `ci.yml:888` 在跑）：
-  `npm run cli:test` → **566/566 通过**。
+  合并后的树 `npm run cli:test` → **576/576 通过**（含并行会话新增的 `check-mobile-preview` /
+  `check-semantic-single-source` 两个测试文件）。
 
 ## 1. 逐项
 
@@ -88,7 +89,7 @@
 | | 改动前 | 改动后 |
 |---|---|---|
 | `check:all` | 37/38（红：`check:contract-release-gate` C1/C2 UNVERIFIED，环境性） | 38/38（最终一次在含 `2277385a` 的干净树上跑，142.8s） |
-| `npm run cli:test` | —（未跑） | 566/566 |
+| `npm run cli:test` | —（未跑） | 576/576（合并后的树） |
 | env-example | 147 变量 / 3 必填 ✓ | 同 |
 | app-model | 36 份 | 36 份 |
 | generated-samples | 152 | 152 |
