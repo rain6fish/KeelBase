@@ -71,13 +71,13 @@ const TARGETS = [
     dir: path.resolve(ROOT, '..', 'KeelBase-java-starter'),
     file: 'README.md',
     regions: ['en'],
-    anchor: '## Try it — integrators welcome / 试用征集（0.1.7）',
+    anchor: '## Try it — integrators welcome / 试用征集（0.2.0）',
   },
   {
     dir: path.resolve(ROOT, '..', 'KeelBase-java-starter'),
     file: 'README.zh-CN.md',
     regions: ['zh'],
-    anchor: '## 试用征集（0.1.7）',
+    anchor: '## 试用征集（0.2.0）',
   },
   { dir: path.resolve(ROOT, '..', 'KeelBase-Delivery-Kit'), file: 'README.md', regions: ['en'], anchor: '## What this is' },
   {
