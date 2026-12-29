@@ -97,10 +97,11 @@ for (const name of [...registered].sort()) {
   }
 }
 
-// ── 真源 3：动作取值（闭集） ────────────────────────────────────────────────────
 // F-70 moved the closed set out of the `AuditEntry.action` union (it was only a type, so the review
 // binding parser could not read it at runtime) into `governance-core/audit-action.ts`, which both the
 // writer and the parser import. The gate follows the single source.
+//
+// ── 真源 3：动作取值（闭集） ────────────────────────────────────────────────────
 // F-70 把闭集从 `AuditEntry.action` 联合类型（只是类型，复核绑定解析器在运行时读不到）移到
 // `governance-core/audit-action.ts`，写入方与解析器都读它。这道闸跟着单一真源走。
 const actionSrc = read('Server-NestJS/src/governance-core/audit-action.ts');

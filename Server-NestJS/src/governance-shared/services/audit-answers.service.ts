@@ -145,13 +145,13 @@ export class AuditAnswersService {
     // the projection's key set is bound to the contract schema (`ai-audit-log-row` v9,
     // `additionalProperties: false`), so surfacing new columns there would be a wire-contract
     // change. The export needs them only for its own optional columns, so it asks the table.
-    //
-    // R-16：角色列**直接读表**，不走列表投影 —— 投影的键集与契约 schema 绑定（v9，`additionalProperties:
-    // false`），在那里透出新列就是 wire 契约变更。导出只为自己的可选列需要它们，故直接问表。
     // R-16 slice 2a: the trigger column is also needed by the fixed Initiated-by cell, so the role
     // read happens for every export; `includeRoles` only decides whether the opt-in cells (the two
     // roles and Authority) appear.
     // Old rows keep NULL here, and the label falls back to the source derivation it used before.
+    //
+    // R-16：角色列**直接读表**，不走列表投影 —— 投影的键集与契约 schema 绑定（v9，`additionalProperties:
+    // false`），在那里透出新列就是 wire 契约变更。导出只为自己的可选列需要它们，故直接问表。
     // R-16 分段 2a：固定的发起人格也要 trigger 列，故每次导出都读角色；`includeRoles` 只决定是否多出
     // 可选格（两列角色与权限）。
     // 旧行在这里仍是 NULL，标签回落到此前使用的 source 推导。
@@ -394,11 +394,11 @@ export class AuditAnswersService {
       // R-16: the two role columns, only when asked for. The approver is a name resolved from the
       // snapshot on their own decision row; the executor is the kind written at the write side.
       // A missing name or kind says «Not recorded» rather than falling back to a derivation.
+      // R-19: the Authority column reads the revision frozen in this row's allow snapshot — not the
+      // current policy, which may be a later revision.
       //
       // R-16：两列角色，只在被索取时出现。批准人是从他自己裁决行上的快照解析出的姓名；执行方是写入侧
       // 写下的种类。缺名字或缺种类都说「Not recorded」，不退回任何推导。
-      // R-19: the Authority column reads the revision frozen in this row's allow snapshot — not the
-      // current policy, which may be a later revision.
       // R-19：权限列读这一行放行快照里冻结的修订号 —— 不读当前策略，它可能已经是更晚的一版。
       ...(includeRoles
         ? [

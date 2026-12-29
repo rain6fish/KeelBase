@@ -47,8 +47,7 @@ export class GovernanceController {
   /**
    * 治理台健康检查（docker 编排用）：真的探治理库，库不可用即 503。
    * 设计取舍：本进程没有治理库就等于什么都做不了，因此这个端点承担 readiness 语义；
-   * docker healthcheck（wget --spider 认 2xx）与 sidecar 的 `depends_on: service_healthy`
-   * 都只想要「库能用」，故不另立纯 liveness 端点。库不可用时**不**再回 `ok:true`。
+   * docker healthcheck（wget --spider 认 2xx）与 sidecar 的 `depends_on: service_healthy` 都只想要「库能用」，故不另立纯 liveness 端点。库不可用时**不**再回 `ok:true`。
    */
   @Get('health')
   @Public()

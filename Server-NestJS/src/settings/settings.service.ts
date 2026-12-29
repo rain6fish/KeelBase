@@ -25,11 +25,11 @@ export const SETTING_KEYS = {
   /** AI Bridge B 路径：proxy 工具配置（JSON：{ baseUrl, audience, tools[] }） */
   PROXY_TOOLS: 'ai_proxy_tools',
   /**
-   * B2 / F-22：目的地 → 站内通知收件人（JSON：{ "<audience|mcp:server>": [userId, ...] }）。
-   * 未配置且无兜底 ⇒ 目的地被拒时**不通知**（fail-closed，只留 warn）。
-   *
    * B2 / F-22: destination → in-app notification owners (JSON: { "<audience|mcp:server>": [userId, ...] }).
    * Absent (and with no fallback) ⇒ a refused destination sends nothing (fail-closed, warn only).
+   *
+   * B2 / F-22：目的地 → 站内通知收件人（JSON：{ "<audience|mcp:server>": [userId, ...] }）。
+   * 未配置且无兜底 ⇒ 目的地被拒时**不通知**（fail-closed，只留 warn）。
    */
   DESTINATION_OWNERS: 'ai_destination_owners',
   /** B2 / F-22：映射未命中时的单一兜底收件人（userId）。/ Single fallback owner (userId) when no destination maps. */

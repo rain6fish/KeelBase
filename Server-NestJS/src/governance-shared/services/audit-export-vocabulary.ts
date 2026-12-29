@@ -577,11 +577,11 @@ export function productInitiatorLabel(row: {
     return `${triggeredName} (through the AI assistant)`;
   }
   // Fallback — the pre-slice reading, unchanged for rows whose trigger column is NULL.
-  // 回落 —— 分段前的读法，trigger 列为 NULL 的行行为不变。
   // Checked before the name: an automated row may still carry the operator's name snapshot and id —
   // the sweep keeps both so the row stays inside that person's read scope. Neither makes the person
   // the initiator; the channel does say who wrote it, so the cell names the act and never them.
   //
+  // 回落 —— 分段前的读法，trigger 列为 NULL 的行行为不变。
   // 先于姓名判断：自动行仍可带操作人的姓名快照与 id —— 清扫保留两者，正是为了让行留在这个人的读取
   // 范围里。两者都不使这个人成为发起人；是频道说明了行是谁写的，故这一格说的是**动作**，绝不点名。
   if (row.source && AUTOMATION_SOURCES.has(row.source)) {

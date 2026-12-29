@@ -136,11 +136,11 @@ export class ApprovalService {
   }
 
   /**
-   * AI 预审（review_approval_request 工具核心）：
-   * 匹配 type 的启用政策，amount <= maxAmount → 低风险自动通过；否则转人工复核。
-   *
    * Owner-only by 0-C: this module is a single-person limit check, so a widened *read* scope must
    * never let one caller pre-review another's request.
+   *
+   * AI 预审（review_approval_request 工具核心）：
+   * 匹配 type 的启用政策，amount <= maxAmount → 低风险自动通过；否则转人工复核。
    *
    * 按 0-C 口径仅限归属人：本模块是单人额度校验，读面放宽不得让调用方预审别人的请求。
    */
@@ -175,10 +175,10 @@ export class ApprovalService {
   }
 
   /**
-   * 人工复核决定（仅 needs_review 请求）。
-   *
    * Also owner-only (0-C): the same person who submitted confirms; a request visible through the
    * data scope is readable but not decidable by someone else.
+   *
+   * 人工复核决定（仅 needs_review 请求）。
    *
    * 同样仅限归属人（0-C）：提交人本人确认；经数据范围可见的请求可由他人读取，但不能由他人裁决。
    */

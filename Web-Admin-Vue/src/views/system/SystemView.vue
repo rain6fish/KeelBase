@@ -3,8 +3,8 @@
   <div>
     <PageHeader :title="t('sysTitle')" />
 
-    <!-- §22.15 (4) 首启向导重入入口：跳过或完成之后仍可从这里重走三步 -->
     <!-- §22.15 (4) re-entry to the first-run wizard after skipping or finishing it. -->
+    <!-- §22.15 (4) 首启向导重入入口：跳过或完成之后仍可从这里重走三步 -->
     <el-card shadow="never" class="mb-4" data-test="trust-setup-entry">
       <template #header>{{ t('trustSetupTitle') }}</template>
       <div class="text-body-2 text-medium-emphasis mb-2">{{ t('trustSetupReopenHint') }}</div>

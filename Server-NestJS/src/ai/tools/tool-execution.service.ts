@@ -139,15 +139,15 @@ export class ToolExecutionService {
     //（与上面同一理由：声明可在等待窗口内被收紧，执行点才是它必须成立的地方）。
     await this.toolGate.assertWithinDeclaredScope(toolName, args, userId);
 
+    // The check now runs through the gate's single refusal exit, so it is counted like every other
+    // gate. The notification is best-effort and comes after that refusal evidence; it can never turn
+    // the refusal into an execution or replace the thrown error.
+    //
     // AUTHZ-1：确认 artifact 的目的地绑定。artifact 在签发时记下它被批准写往哪个系统，
     // 这里拿它和**此刻**该工具的目的地比对——等待窗口内目的地可被改指（Settings 热重载换代理
     // 目标、外部 server 重新注册），那时「批准写往 A」的 artifact 会静默落到 B。
     // 没有 artifact 的写（免确认自动写 / 本轮信任）不传 audience，故不受此约束——受约束的是 artifact，
     // 不是每一次写。
-    //
-    // The check now runs through the gate's single refusal exit, so it is counted like every other
-    // gate. The notification is best-effort and comes after that refusal evidence; it can never turn
-    // the refusal into an execution or replace the thrown error.
     //
     // 该检查现在走门控的唯一拒绝出口，因而与其它闸门一样被计数。通知是尽力而为，且在这份拒绝证据之后；
     // 它绝不能把拒绝变成执行，也不能替换抛出的错误。

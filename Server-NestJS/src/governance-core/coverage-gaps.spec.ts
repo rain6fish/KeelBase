@@ -226,8 +226,8 @@ describe('coverage-gaps（缺口登记表单一真源）', () => {
     const ids = applicableGaps(exempt).map((g) => g.id);
     expect(ids).toContain('record-review-not-applicable');
     expect(ids).not.toContain('record-review-unreviewed-window');
-    // `partial`：缺什么说得清（这些行按决定不在义务内）；把它报成 `unknown` 等于说「没人知道」。
     // `partial`: what is missing is nameable; calling it `unknown` would say nobody can tell.
+    // `partial`：缺什么说得清（这些行按决定不在义务内）；把它报成 `unknown` 等于说「没人知道」。
     expect(deriveVerdict(exempt)).toBe('partial');
   });
 

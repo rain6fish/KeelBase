@@ -138,6 +138,9 @@ export class SiteVisitRequestsService {
     const entity = await this.findOne(id, ability);
     const { version, ...fields } = dto;
     if ('attachments' in fields) this.assertAttachments(fields.attachments);
+    // TypeORM's DeepPartial cannot describe an open JSON object (`Record<string, unknown>`); the
+    // runtime value has already passed assertAttachments and is stored as simple-json.
+    //
     // The conditional update is the **only** arbiter: the row is written only while it is still at
     // the version the caller read, so two writers cannot both succeed.
     //
@@ -149,8 +152,6 @@ export class SiteVisitRequestsService {
     //
     // 这里刻意**不用** save()：版本列会在写入时自增，却不为写入设防 —— 按驱动实发的 SQL 核过，
     // 那条 UPDATE 里没有版本判据 —— 于是一次陈旧的保存就是无声覆盖。「影响 0 行」即冲突。
-    // TypeORM's DeepPartial cannot describe an open JSON object (`Record<string, unknown>`); the
-    // runtime value has already passed assertAttachments and is stored as simple-json.
     //
     // TypeORM 的 DeepPartial 描述不了开放式 JSON 对象（`Record<string, unknown>`）；该值在运行时
     // 已过 assertAttachments，并按 simple-json 入库。

@@ -701,9 +701,10 @@ if (signatureProved && (ev.format === 'keelbase-audit-evidence/6' || isV7)) {
 const passCount = cases.filter((c) => c.pass).length;
 const signatureOk = keys.length === 0 || ev.signature == null || cases.some((c) => c.name.includes('签名') && c.pass);
 // Any failed assertion fails the verdict. Section checks (format, coverage, targetStatusReadings,
-// revokeState, rowRoles) used to record a ✗ and still print PASS — so «少了这一段必须在这里失败»
+// revokeState, rowRoles) used to record a ✗ and still print PASS — so "this section must fail here"
 // was only a sentence: a `/7` package without its `revokeState` read as PASS while the table showed
 // a red row. The verdict and the table now say the same thing.
+//
 // 任一断言失败即 FAIL。此前段检查（格式、coverage、targetStatusReadings、revokeState、rowRoles）只记一行 ✗
 // 而结论照旧 PASS —— 于是「少了这一段必须在这里失败」只是句子：一份缺 `revokeState` 的 `/7` 包会判 PASS，
 // 而表里已有红行。现在结论与表说的是同一件事。

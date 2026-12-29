@@ -98,12 +98,12 @@ export class CrmAnalyticsService {
   }
 
   /**
-   * AI Intelligence Dashboard（§10 P0）：聚合调用方可见范围内的 CRM 业务全景——客户/风险/管道/逾期/跟进。
-   * 供 Dashboard 卡片呈现（纯后端统计，无 LLM）。
-   *
    * Aggregates run on the rows the caller can see — the scope condition is in the WHERE of every
    * query, never applied after a full count. A denominator of "all customers in the company" would
    * both leak the total and disagree with the list the same caller can open.
+   *
+   * AI Intelligence Dashboard（§10 P0）：聚合调用方可见范围内的 CRM 业务全景——客户/风险/管道/逾期/跟进。
+   * 供 Dashboard 卡片呈现（纯后端统计，无 LLM）。
    *
    * 聚合跑在调用方可见的那批行上 —— 范围条件进每条查询的 WHERE，绝不是先全量再过滤。分母若是「全公司
    * 客户」，既泄露总数、又与同一调用方能打开的列表对不上。

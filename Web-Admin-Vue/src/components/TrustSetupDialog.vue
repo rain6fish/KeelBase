@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- §22.15 (4) 首次信任配置向导：确认规则 / 平台规模 / 审计粒度三步；可跳过、可重入、只在最后显式保存。 -->
 <!-- §22.15 (4) first-run trust setup: confirmation rules / platform scale / audit granularity in three steps;
      skippable, re-enterable, and nothing is written until the final explicit save. -->
+<!-- §22.15 (4) 首次信任配置向导：确认规则 / 平台规模 / 审计粒度三步；可跳过、可重入、只在最后显式保存。 -->
 <template>
   <el-dialog
     v-model="store.visible"
