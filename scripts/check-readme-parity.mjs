@@ -23,7 +23,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// `--root` exists for the regression tests, which drive the gate against throwaway trees.
+// `--root` 供回归测试使用 —— 它拿一次性目录树驱动本闸。
+const rootFlag = process.argv.indexOf('--root');
+const ROOT = rootFlag === -1 ? DEFAULT_ROOT : path.resolve(process.argv[rootFlag + 1] ?? DEFAULT_ROOT);
 const READMES = ['README.md', 'README.zh-CN.md'];
 
 /** Relative link targets in a README: `](…)`, minus anchors, minus absolute URLs.  某版 README 里的相对链接目标。 */
@@ -38,6 +42,18 @@ const linksIn = (file) =>
 
 const [en, zh] = READMES.map(linksIn);
 const failures = [];
+
+// A floor, not an expectation: the pair carried 54 and 43 links when this was written, and a README
+// rewritten as plain text would otherwise pass by comparing nothing. 10 refuses "no links at all"
+// without pinning today's size.
+// 下限，不是期望值：写这条时两版分别有 54 / 43 条链接；被改写成纯文字的 README 会因「什么都没比」而通过。
+// 取 10 —— 拒绝「一条链接都没有」，又不把今天的规模钉死。
+const MIN_LINKS = 10;
+for (const [file, links] of READMES.map((f) => [f, linksIn(f)])) {
+  if (links.length < MIN_LINKS) {
+    failures.push(`${file}：只有 ${links.length} 条相对链接（下限 ${MIN_LINKS}）—— 本闸几乎没比什么 / below the floor of ${MIN_LINKS}`);
+  }
+}
 
 for (const l of en) if (!zh.includes(l)) failures.push(`${READMES[0]} 有、${READMES[1]} 无：${l}`);
 for (const l of zh) if (!en.includes(l)) failures.push(`${READMES[1]} 有、${READMES[0]} 无：${l}`);

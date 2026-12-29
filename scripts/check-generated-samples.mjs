@@ -31,7 +31,18 @@ import { adminFiles } from './generator/templates-admin.mjs';
 import { aiFiles } from './generator/templates-ai.mjs';
 import { MODULE_PROVENANCE_SCHEMA, MANIFEST_GENERATOR, MANIFEST_PROTOCOL } from './generator/manifest.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// `--root` exists for the regression tests, which drive the gate against throwaway trees.
+// `--root` 供回归测试使用 —— 它拿一次性目录树驱动本闸。
+const rootFlag = process.argv.indexOf('--root');
+const ROOT = rootFlag === -1 ? DEFAULT_ROOT : path.resolve(process.argv[rootFlag + 1] ?? DEFAULT_ROOT);
+
+// A floor, not an expectation: the tree had 152 generated files when this was written, and the point is
+// that "every spec got skipped" cannot read as a pass. 152 → 100 leaves room for modules being added or
+// removed, and still refuses a scan that found (almost) nothing.
+// 下限，不是期望值：写这条时树里有 152 个生成文件，要挡的是「所有 spec 都被跳过」被读成通过。152 → 100
+// 给增删模块留了余地，同时仍拒绝一次（几乎）什么都没扫到的巡检。
+const MIN_CHECKED = 100;
 
 // The version the generator stamps into a fresh provenance — read once, so the check below compares
 // against the same source the generator does (manifest.mjs reads this same package.json).
@@ -164,6 +175,12 @@ for (const entry of fs.readdirSync(specDir).sort()) {
       failures.push(`${provRel} — generatedAt 非 ISO 8601（应匹配 ^\\d{4}-\\d{2}-\\d{2}T）`);
     }
   }
+}
+
+// A pass that compared (almost) nothing is the failure this floor exists for.
+// 「几乎什么都没比」却报通过，正是这条下限要拦的。
+if (checked < MIN_CHECKED) {
+  failures.push(`只检查了 ${checked} 个生成文件（下限 ${MIN_CHECKED}）—— specs 或生成目录的扫描面写坏了？ / only ${checked} generated file(s) were checked (floor ${MIN_CHECKED}): the scan found nothing`);
 }
 
 if (failures.length > 0) {

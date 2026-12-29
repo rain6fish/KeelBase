@@ -15,6 +15,9 @@
  *    `.env.<NODE_ENV>` with no `.env` fallback, so a template missing a required key produces an
  *    environment that refuses to start. `.env.staging.example` was missing `ENCRYPTION_KEY`.
  *
+ * A parse that finds nothing is a failure, not a pass: zero schema keys means the regex no longer
+ * matches `env.config.ts`, and zero `.required()` keys means the required half compares nothing.
+ *
  * One direction only on criterion 1. The reverse is not a defect: the templates document variables the
  * schema does not carry because they are read straight from `process.env` (`PROXY_FETCH_TIMEOUT_MS`,
  * `SM2_*`, `TRUST_PROXY`), and flagging those would be a false positive.
@@ -31,6 +34,9 @@
  *    没有 `.env` 兜底**，故模板缺一个必填键 = 造出一个**起不来**的环境。`.env.staging.example` 就缺
  *    `ENCRYPTION_KEY`。
  *
+ * 什么都没解析出来 = 失败，不是通过：schema 键为 0 说明正则不再命中 `env.config.ts`，`.required()` 为 0
+ * 说明必填那一半什么都不比。
+ *
  * 判据 1 **只查一个方向**。反方向不是缺陷：模板会记一些 schema 不载、直接从 `process.env` 读的变量
  * （`PROXY_FETCH_TIMEOUT_MS`、`SM2_*`、`TRUST_PROXY`），报它们就是假阳性。
  */
@@ -38,7 +44,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// `--root` exists for the regression tests, which drive the gate against throwaway trees.
+// `--root` 供回归测试使用 —— 它拿一次性目录树驱动本闸。
+const rootFlag = process.argv.indexOf('--root');
+const ROOT = rootFlag === -1 ? DEFAULT_ROOT : path.resolve(process.argv[rootFlag + 1] ?? DEFAULT_ROOT);
 const SCHEMA = 'Server-NestJS/src/config/env.config.ts';
 const REFERENCE = 'Server-NestJS/.env.example';
 const TEMPLATES = [REFERENCE, 'Server-NestJS/.env.production.example', 'Server-NestJS/.env.staging.example'];
@@ -62,6 +72,18 @@ const keysIn = (file) =>
 
 const failures = [];
 
+// A gate that parsed nothing must not print a pass: an empty schema means the regex stopped matching
+// the file it reads, not that nothing needed comparing. The same holds for the required-variable half.
+// 什么都没解析出来的闸不许打印通过：schema 为空说明正则不再命中它要读的文件，而不是「没有东西要对」。
+// 必填变量的那一半同理。
+if (schema.size === 0) {
+  console.error(
+    `\n[env-example] 解析出 0 个 schema 变量（${SCHEMA}）—— 正则不再命中键行，本次什么都没检查，不算通过。\n` +
+      `[env-example] the schema regex matched nothing in ${SCHEMA} — nothing was compared, so this is not a pass.\n`,
+  );
+  process.exit(1);
+}
+
 const referenceKeys = keysIn(REFERENCE);
 for (const key of [...schema.keys()].sort()) {
   if (!referenceKeys.has(key)) failures.push(`${REFERENCE} 缺 schema 变量 ${key}`);
@@ -71,6 +93,13 @@ for (const key of [...schema.keys()].sort()) {
 // `required()` is the whole test — a missing `.default()` is not the same thing.
 // 「必填」以 Joi 表达式自己写的 `.required()` 为准 —— Joi 本来就默认可选，没写 default ≠ 必填。
 const required = [...schema.entries()].filter(([, expr]) => /\.required\(/.test(expr)).map(([k]) => k);
+if (required.length === 0) {
+  console.error(
+    `\n[env-example] schema 里没有解析出任何 .required() 变量 —— 必填那一半会零迭代通过，本次什么都没检查。\n` +
+      `[env-example] no .required() key was found in the schema — the required half would pass over zero comparisons.\n`,
+  );
+  process.exit(1);
+}
 for (const file of TEMPLATES) {
   const keys = keysIn(file);
   for (const key of required) {

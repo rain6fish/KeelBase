@@ -38,17 +38,21 @@ function checkFile(label, file, schema) {
   for (const err of validate(schema, doc)) failures.push(`${label} ${err}`);
 }
 
-function listDir(dir) {
+// A directory that cannot be read is a failure, not an empty list: swallowing the error is how a moved
+// `specs/` turned into "0 份模型过 schema ✓".
+// 读不到的目录是失败，不是空清单：吞掉异常正是 `specs/` 被挪走后仍打印「0 份模型过 schema ✓」的来路。
+function listDir(label, dir) {
   try {
     return readdirSync(dir);
-  } catch {
+  } catch (e) {
+    failures.push(`${label}：目录读不到 — ${dir}（${e.code ?? e.message}）/ directory unreadable`);
     return [];
   }
 }
 
 // ① 模块协议 specs/*.json（排除 OpenAPI 集成输入 —— 那是另一类制品）
 const specsDir = join(ROOT, 'specs');
-for (const f of listDir(specsDir).filter((n) => n.endsWith('.json') && !n.endsWith('.openapi.json')).sort()) {
+for (const f of listDir('specs/', specsDir).filter((n) => n.endsWith('.json') && !n.endsWith('.openapi.json')).sort()) {
   checkFile(`specs/${f}`, join(specsDir, f), moduleSpecSchema);
 }
 
@@ -58,9 +62,15 @@ if (existsSync(manifestFile)) checkFile('.keelbase/manifest.json', manifestFile,
 
 // ③ 模块生成证明（存在则校验；缺席不阻断 —— provenance 可移除，不影响代码与运行）
 const srcDir = join(ROOT, 'Server-NestJS/src');
-for (const m of listDir(srcDir).sort()) {
+for (const m of listDir('Server-NestJS/src/', srcDir).sort()) {
   const pf = join(srcDir, m, '.keelbase-provenance.json');
   if (existsSync(pf)) checkFile(`Server-NestJS/src/${m}/.keelbase-provenance.json`, pf, provenanceSchema);
+}
+
+// Zero models checked means nothing was judged — a gate may not pass by finding nothing.
+// 零份模型 = 什么都没判 —— 闸不许靠「什么都没找到」通过。
+if (checked === 0) {
+  failures.push('0 份模型过 schema —— 本次什么都没检查，不算通过 / no model was checked, so this is not a pass');
 }
 
 if (failures.length > 0) {

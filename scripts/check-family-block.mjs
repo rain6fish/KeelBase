@@ -28,7 +28,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// `--root` exists for the regression tests, which drive the gate against throwaway trees.
+// `--root` 供回归测试使用 —— 它拿一次性目录树驱动本闸。
+const rootFlag = process.argv.indexOf('--root');
+const ROOT = rootFlag === -1 ? DEFAULT_ROOT : path.resolve(process.argv[rootFlag + 1] ?? DEFAULT_ROOT);
 const CANDIDATES = ['README.md', 'README.zh-CN.md'];
 
 const BEGIN = '<!-- BEGIN keelbase-family:';
@@ -78,6 +82,14 @@ for (const file of CANDIDATES) {
       );
     }
   }
+}
+
+// No README at all means nothing was verified — a trimmed checkout must not read as "all stamps match".
+// 一个 README 都没有 = 什么都没校验 —— 裁剪过的检出不能被读成「戳全部相符」。
+if (files === 0) {
+  failures.push(
+    '这个仓根下找不到任何 README —— 本闸什么都没检查，不算通过 / no README at the repository root, so nothing was checked',
+  );
 }
 
 if (failures.length > 0) {
