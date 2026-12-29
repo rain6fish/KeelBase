@@ -260,3 +260,46 @@ test('--worktree with an uncommitted contract pin is green — 未提交的契�
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.ok(r.stdout.includes('语义源 + 契约同批变更 → PASS'), r.stdout);
 });
+
+// ── Unresolvable base: CI may skip, the local `--worktree` run may not ──
+// ── base 解析不出：CI 可以跳过，本地 `--worktree` 那一跑不行 ──
+
+const BAD_BASE = 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef';
+
+test('an unresolvable base without --worktree still skips — base 解析不出、不带 --worktree ⇒ 跳过（原行为）', () => {
+  const { dir } = makeFixture();
+  writeFiles(dir, { [REVOKE_CLASS]: '// edited, not committed\n' });
+
+  const r = runGate(dir, '--base', BAD_BASE);
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /无可用 base/);
+});
+
+test('an unresolvable base with --worktree still judges the working tree — base 解析不出、带 --worktree ⇒ 仍判工作树', () => {
+  const { dir } = makeFixture();
+  writeFiles(dir, { [REVOKE_CLASS]: '// edited, not committed\n' });
+
+  const r = runGate(dir, '--base', BAD_BASE, '--worktree');
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /FAIL/);
+  assert.ok(r.stderr.includes(REVOKE_CLASS), `failure does not name the source:\n${r.stderr}`);
+  assert.ok(r.stderr.includes('未提交'), `failure does not mark it uncommitted:\n${r.stderr}`);
+});
+
+test('an unresolvable base with --worktree on a clean tree is green and says so — base 解析不出、工作树干净 ⇒ 绿且写明口径', () => {
+  const { dir } = makeFixture();
+
+  const r = runGate(dir, '--base', BAD_BASE, '--worktree');
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.ok(r.stdout.includes('改判工作树'), r.stdout);
+});
+
+test("HEAD's exemption trailer cannot cover a worktree-only edit when the base is missing — base 缺席时 HEAD 的 trailer 豁免不了工作树改动", () => {
+  const { dir } = makeFixture();
+  commitFiles(dir, { 'Server-NestJS/src/other/file.ts': '// unrelated\n' }, `refactor: unrelated\n\n${TRAILER}`);
+  writeFiles(dir, { [REVOKE_CLASS]: '// edited, not committed\n' });
+
+  const r = runGate(dir, '--base', BAD_BASE, '--worktree');
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.ok(r.stderr.includes(REVOKE_CLASS), `failure does not name the source:\n${r.stderr}`);
+});

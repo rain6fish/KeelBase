@@ -148,7 +148,10 @@ test('a bare merge is not reported and does not fail', () =>
 test('only commits inside the range are judged', () =>
   withRepo([ZH_FIRST], (dir) => {
     const old = commitMessage(dir, EN_FIRST)
-    // The Chinese-first commit is the base itself, so it is outside `base..HEAD`.
+    // Keep the range non-empty (an empty range is "not covered", exit 3, see below): the point here is
+    // that the Chinese-first commit sitting at the base is outside `old..HEAD` and is not judged.
+    // 区间要保持非空（空区间 = 未覆盖、退 3，见下）：本用例要看的是「基线那笔中文在前不在区间内、不判」。
+    commitMessage(dir, 'unrelated: add a note\n\nEnglish only.\n')
     const r = run(['--base', old], dir)
     assert.equal(r.status, 0, r.stdout)
     assert.doesNotMatch(r.stdout, /\[order\]/)
@@ -171,11 +174,24 @@ test('--json prints JSON and nothing else', () =>
     assert.equal(report.findings[0].severity, 'violation')
   }))
 
-test('an empty range is a clean run, not an error', () =>
+// An empty range judged nothing, and calling that a clean run is the shape a pre-push reader takes as
+// "the messages were checked and are fine". Exit 3 says so; `--report-only` keeps its "always 0".
+//
+// 空区间什么都没判，把它报成干净通过，正是推前读者会读成「信息查过了、没问题」的形状。退出 3 明说这件事；
+// `--report-only` 维持「总是 0」。
+test('an empty range is not covered, not a clean pass', () =>
   withRepo([EN_FIRST], (dir) => {
     const r = run(['--base', 'HEAD'], dir)
-    assert.equal(r.status, 0, r.stdout)
+    assert.equal(r.status, 3, r.stdout)
+    assert.match(r.stdout, /NOT COVERED|未覆盖/)
     assert.match(r.stdout, /0 commit\(s\) judged/)
+
+    const json = run(['--base', 'HEAD', '--json'], dir)
+    assert.equal(json.status, 3, json.stdout)
+    assert.equal(JSON.parse(json.stdout).notCovered, true)
+
+    const reportOnly = run(['--base', 'HEAD', '--report-only'], dir)
+    assert.equal(reportOnly.status, 0, reportOnly.stdout)
   }))
 
 test('a base ref that does not resolve is a usage error, never a clean pass', () => {

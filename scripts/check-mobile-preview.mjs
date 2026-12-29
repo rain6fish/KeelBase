@@ -38,11 +38,19 @@
  * 但它们和前面几条一样：**服务端毫无异常，只有真浏览器（或这些断言）看得见**。
  *
  * 零依赖（node:fs + node:path），接入：npm run check:mobile-preview
+ *
+ * **2026-12-29 空转封堵**：本门要的输入 —— CSP 文件、`pubspec.yaml`、字体子集覆盖清单、两份 nginx 配置、
+ * 至少一条 `flutter build web` 构建命令 —— 缺任何一个即判红（此前是静默跳过那一组）；成功语只点名真正
+ * 跑过的组，未构建的产物如实写成「未判」。理由见 handoff/checkall-coverage-20261229.md §3.3。
  */
+import { existsSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
-const ROOT = process.cwd();
+// `--root` lets the regression test drive a throwaway tree; the default stays this checkout.
+// `--root` 供回归测试驱动一次性树；默认仍是本检出。
+const rootAt = process.argv.indexOf('--root');
+const ROOT = rootAt >= 0 && process.argv[rootAt + 1] ? resolve(process.argv[rootAt + 1]) : process.cwd();
 /** 可能承载构建命令的位置（不含 docs：散文提及构建命令不算构建点，避免门禁误报）。 */
 const SITES = ['scripts', 'deploy', '.github/workflows'];
 const ROOT_FILES = ['Dockerfile', 'Dockerfile.single', 'Makefile'];
@@ -85,14 +93,26 @@ const GZIP_REQUIRED_TYPES = ['application/wasm'];
 const SELF = 'scripts/check-mobile-preview.mjs';
 
 const problems = [];
+/** Build commands actually seen. Zero means the scan points moved, not that every command is correct. */
+/** 实际见到的构建命令条数。为 0 说明扫描点挪走了，不是「每条命令都合规」。 */
+let buildSites = 0;
+/** Inputs each check group actually read, so the success line names only what ran. */
+/** 各组真正读到的输入，使成功语只声称跑过的东西。 */
+const ran = [];
 
 async function scanFile(path) {
   if (path === SELF) return;
+  // A test file's fixture strings are not build sites; the command literal appears there only as
+  // assertion text. Skipping test files keeps the scan about deployments, not about test data.
+  // 测试文件里的 fixture 字符串不是构建点 —— 命令字面量在那里只是断言文本。跳过测试文件，
+  // 使扫描面仍是「部署处」，而不是测试数据。
+  if (/\.test\.[cm]?js$/.test(path)) return;
   const isShell = /\.(sh|bash)$/.test(path);
   const text = await readFile(join(ROOT, path), 'utf8');
   text.split('\n').forEach((line, i) => {
     if (!CMD_RE.test(line)) return;
     if (line.trim().startsWith('#')) return;
+    buildSites += 1;
     const missing = FLAGS.filter((flag) => !line.includes(flag));
     if (missing.length > 0) {
       problems.push(`${path}:${i + 1} 构建命令缺少 ${missing.join(' ')}\n    ${line.trim()}`);
@@ -133,20 +153,35 @@ for (const file of ROOT_FILES) {
   }
 }
 
-// 运行时 CSP：helmet 必须放行 wasm 编译，否则 CanvasKit 永远起不来
-try {
+// Zero build commands means the lines moved out of the scan roots — not that every command passed.
+// A green line here would then claim a build-flag check that read nothing.
+// 零条构建命令 = 那些行挪出了扫描根，而不是「每条命令都合规」。此时画绿等于声称检查过构建参数，实际一条没读。
+if (buildSites === 0) {
+  problems.push(
+    `在 ${SITES.join(' / ')} 与 ${ROOT_FILES.join(' / ')} 里没有找到任何 \`flutter build web\` 构建命令 ——` +
+      `扫描点可能已挪走（见 check-mobile-preview.mjs 的 SITES），本门本次没有判过构建参数`,
+  );
+}
+ran.push(`构建参数（${buildSites} 条命令）`);
+
+// 运行时 CSP：helmet 必须放行 wasm 编译，否则 CanvasKit 永远起不来。
+// 文件缺失是红：它一直在树里，缺席说明检查点挪了，而不是「没有这条约束」。
+if (!existsSync(join(ROOT, CSP_FILE))) {
+  problems.push(`${CSP_FILE} 不存在 —— CSP 检查的落点没了（文件改名或裁剪检出？），本门不能当它通过`);
+} else {
   const mainTs = await readFile(join(ROOT, CSP_FILE), 'utf8');
   if (!mainTs.includes(CSP_MARKER)) {
     problems.push(
       `${CSP_FILE} 的 CSP 未授予 ${CSP_MARKER}——CanvasKit 是 WebAssembly，被拦则 /mobile 白屏`,
     );
   }
-} catch {
-  /* 文件不存在（如裁剪过的检出）则跳过 */
+  ran.push(`CSP（${CSP_FILE}）`);
 }
 
 // 产物校验：构建过 Flutter web 时才判定，避免本地未构建时误红。
-try {
+// 但「构建过」= index.html 在；若它在而 bootstrap / bundle 缺，那是产物残缺，是红、不是跳过。
+const artifactBuilt = existsSync(join(ROOT, ARTIFACT));
+if (artifactBuilt) {
   const html = await readFile(join(ROOT, ARTIFACT), 'utf8');
   if (!html.includes('base href="/mobile/"')) {
     const found = html.match(/<base href="([^"]*)">/)?.[1] ?? '（无 base 标签）';
@@ -155,31 +190,46 @@ try {
         `    该产物被挂到 /mobile，需重新构建：cd Front-Flutter && flutter build web --base-href=/mobile/ --no-web-resources-cdn`,
     );
   }
-  const bootstrap = await readFile(join(ROOT, ARTIFACT_BOOTSTRAP), 'utf8');
-  if (!bootstrap.includes('"useLocalCanvasKit":true')) {
-    problems.push(
-      `${ARTIFACT_BOOTSTRAP} 未自托管 CanvasKit（缺 useLocalCanvasKit）——` +
-        `该产物仍会去 gstatic 取，被 CSP 拦后白屏；请带 --no-web-resources-cdn 重新构建`,
-    );
+  if (!existsSync(join(ROOT, ARTIFACT_BOOTSTRAP))) {
+    problems.push(`${ARTIFACT} 存在而 ${ARTIFACT_BOOTSTRAP} 缺失 —— 产物残缺，自托管 CanvasKit 无从确认`);
+  } else {
+    const bootstrap = await readFile(join(ROOT, ARTIFACT_BOOTSTRAP), 'utf8');
+    if (!bootstrap.includes('"useLocalCanvasKit":true')) {
+      problems.push(
+        `${ARTIFACT_BOOTSTRAP} 未自托管 CanvasKit（缺 useLocalCanvasKit）——` +
+          `该产物仍会去 gstatic 取，被 CSP 拦后白屏；请带 --no-web-resources-cdn 重新构建`,
+      );
+    }
   }
   // API 基址：默认值若被编进产物，说明构建没传 --dart-define=API_BASE_URL=。
   // 「构建命令」检查挡不住这条路径——deploy.sh 在产物已存在时**直接用预构建产物**
   // （ECS 上那份就是这样从 Aug 14 一路用到 2026-09-24 的），故必须查产物本身。
-  const bundle = await readFile(join(ROOT, ARTIFACT_BUNDLE), 'utf8');
-  if (bundle.includes(API_DEFAULT_MARKER)) {
-    problems.push(
-      `${ARTIFACT_BUNDLE} 编进了 API 默认基址 ${API_DEFAULT_MARKER}——` +
-        `构建缺 --dart-define=API_BASE_URL=/api/v1，部署后每个访客的浏览器都会去连自己的 localhost\n` +
-        `    请带该参数重新构建：cd Front-Flutter && flutter build web --base-href=/mobile/ --no-web-resources-cdn --dart-define=API_BASE_URL=/api/v1`,
-    );
+  if (!existsSync(join(ROOT, ARTIFACT_BUNDLE))) {
+    problems.push(`${ARTIFACT} 存在而 ${ARTIFACT_BUNDLE} 缺失 —— 产物残缺，API 基址无从确认`);
+  } else {
+    const bundle = await readFile(join(ROOT, ARTIFACT_BUNDLE), 'utf8');
+    if (bundle.includes(API_DEFAULT_MARKER)) {
+      problems.push(
+        `${ARTIFACT_BUNDLE} 编进了 API 默认基址 ${API_DEFAULT_MARKER}——` +
+          `构建缺 --dart-define=API_BASE_URL=/api/v1，部署后每个访客的浏览器都会去连自己的 localhost\n` +
+          `    请带该参数重新构建：cd Front-Flutter && flutter build web --base-href=/mobile/ --no-web-resources-cdn --dart-define=API_BASE_URL=/api/v1`,
+      );
+    }
   }
-} catch {
-  /* 未构建，跳过产物校验 */
+  ran.push('产物（已构建）');
 }
 
 // 打包字体：Flutter web 会等它加载完才跑 main()，故体积直接等于首帧时间。
 // 查声明处而非产物，这样未构建时也能判定（CI 不必先 flutter build）。
-try {
+// pubspec / 覆盖清单 / 界面源码目录缺失都是红：这三样一直在树里，缺席说明「字体这一组」根本没被判过，
+// 而成功语若仍写「盖住界面文案」，就是一条没读任何字体文件的绿灯。
+if (!existsSync(join(ROOT, PUBSPEC))) {
+  problems.push(`${PUBSPEC} 不存在 —— 打包字体的声明处没了，字体这一组本次没有判过`);
+}
+if (!existsSync(join(ROOT, FONT_COVERAGE))) {
+  problems.push(`${FONT_COVERAGE} 不存在 —— 子集覆盖清单缺失，界面文案是否越出子集无从判定`);
+}
+if (existsSync(join(ROOT, PUBSPEC)) && existsSync(join(ROOT, FONT_COVERAGE))) {
   const pubspec = await readFile(join(ROOT, PUBSPEC), 'utf8');
   const fontAssets = [...pubspec.matchAll(/^\s*-\s*asset:\s*(\S+)\s*$/gm)].map((m) => m[1]);
   let total = 0;
@@ -225,7 +275,7 @@ try {
     try {
       entries = await readdir(join(ROOT, rel), { withFileTypes: true });
     } catch {
-      return;
+      return false;
     }
     for (const e of entries) {
       const child = `${rel}/${e.name}`;
@@ -236,8 +286,11 @@ try {
         }
       }
     }
+    return true;
   };
-  await collect(UI_DIR);
+  if (!(await collect(UI_DIR))) {
+    problems.push(`${UI_DIR} 不可读 —— 界面文案这一组本次没有判过`);
+  }
   const missing = [...uiChars].filter((ch) => !covered.has(ch));
   if (missing.length > 0) {
     problems.push(
@@ -245,13 +298,17 @@ try {
         `    重跑：python scripts/subset-cjk-font.py --source <全字形源字体>`,
     );
   }
-} catch {
-  /* pubspec 或覆盖清单不存在（裁剪过的检出）则跳过 */
+  ran.push('打包字体 + 界面文案子集');
 }
 
 // 两份 nginx 配置的压缩设置必须一致（一份替换另一份，缺一边就等于没压）
 // gzip 与 brotli 都查：两者是同一条不变式的两个实例，任一处漂移都只在对应环境才暴露。
-try {
+// 任一份配置缺失即红：缺的那份无从比对，而「另一份在 prod 里替换它」正是本组要守的形态。
+const missingConfs = NGINX_CONFS.filter((file) => !existsSync(join(ROOT, file)));
+for (const file of missingConfs) {
+  problems.push(`${file} 不存在 —— 两份 nginx 配置的压缩对账缺一侧，本次无法判定`);
+}
+{
   const parseTypes = (text, name) => {
     const m = text.match(new RegExp(`^\\s*${name}\\s+([^;]+);`, 'm'));
     return m ? new Set(m[1].trim().split(/\s+/)) : null;
@@ -263,6 +320,7 @@ try {
   for (const { key, required, hint } of checks) {
     const seen = [];
     for (const file of NGINX_CONFS) {
+      if (missingConfs.includes(file)) continue;
       const text = await readFile(join(ROOT, file), 'utf8');
       const set = parseTypes(text, key);
       if (set === null) {
@@ -286,8 +344,7 @@ try {
       }
     }
   }
-} catch {
-  /* 配置不存在（裁剪过的检出）则跳过 */
+  if (missingConfs.length === 0) ran.push('nginx 压缩（gzip + brotli）');
 }
 
 if (problems.length > 0) {
@@ -298,6 +355,10 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
+// The success line names only the groups that actually ran; an unbuilt artifact is stated as not
+// judged rather than folded into the pass.
+// 成功语只点名真正跑过的组；未构建的产物如实写成「未判」，不并进通过里。
+const skipped = artifactBuilt ? '' : `；产物未构建，产物校验未判 / artifact not built, its checks did not run`;
 console.log(
-  '✓ 移动预览门禁通过（基路径 + 自托管资源 + CSP 允许 wasm + API 基址已覆盖 + 打包字体 woff2、在预算内、且盖住界面文案 + nginx 压缩一致含 wasm）',
+  `✓ 移动预览门禁通过：${ran.join(' + ')}${skipped}`,
 );

@@ -33,7 +33,10 @@
 //   node scripts/check-commit-order.mjs --self-test
 //
 // Exit: 0 clean (warnings allowed), 1 a violation (with `--strict`, a warning counts too), 2 a usage
-// error — an unknown argument, or a base ref that does not resolve. `--report-only` always exits 0.
+// error — an unknown argument, or a base ref that does not resolve, 3 not covered — the range is empty,
+// so no commit was judged. `--report-only` always exits 0. Exit 3 exists because "nothing to judge" and
+// "judged and clean" printed the same green line: right after a push `origin/main` equals HEAD and the
+// table claimed a clean verdict on zero commits.
 // The default range is `origin/main..HEAD`; the full history is never scanned unless you name a base
 // that reaches it.
 //
@@ -64,8 +67,9 @@
 //   node scripts/check-commit-order.mjs --self-test
 //
 // 退出码：0 干净（允许警告），1 有违规（`--strict` 下警告也算），2 用法错误 —— 参数不认识，或基线引用解析
-// 不出来。`--report-only` 永远退出 0。默认区间是 `origin/main..HEAD`；除非点名一个能扫到根提交的基线，
-// 否则绝不扫全史。
+// 不出来，3 未覆盖 —— 区间为空，一笔提交都没判。`--report-only` 永远退出 0。单列 3 是因为「没有可判的东西」
+// 与「判过且干净」此前打的是同一行绿：刚推完时 `origin/main` 等于 HEAD，这张表却在零笔提交上宣称干净。
+// 默认区间是 `origin/main..HEAD`；除非点名一个能扫到根提交的基线，否则绝不扫全史。
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -309,12 +313,14 @@ function report(result, opts) {
   const warnings = result.findings.filter((f) => f.severity === 'warning')
   const range = `${result.base}..${result.head}`
 
+  const empty = result.commits.length === 0
   if (opts.json) {
     console.log(JSON.stringify({
       range,
       commits: result.commits.length,
       judged: result.judged,
       skipped: result.skipped,
+      notCovered: empty,
       violations: violations.length,
       warnings: warnings.length,
       findings: result.findings,
@@ -333,6 +339,14 @@ function report(result, opts) {
     }
   }
   const note = result.skipped ? `, ${result.skipped} skipped (no body prose)` : ''
+  if (empty) {
+    console.log(
+      `\ncommit message order (${range}): not covered — the range is empty, 0 commit(s) judged.`
+      + '\n提交信息顺序（' + range + '）：未覆盖 —— 区间为空，一笔提交都没判。'
+      + '\n（刚推完时 origin/main 等于 HEAD 就是这种状态；本门本次没有结论，不要读成「已判且干净」。）',
+    )
+    return violations.length
+  }
   console.log(
     `\ncommit message order (${range}): ${violations.length} violation(s), ${warnings.length} warning(s) `
       + `across ${result.judged} commit(s) judged${note}`,
@@ -518,6 +532,7 @@ function main(rawArgv) {
   const result = checkRange(base, head, opts)
   const violations = report(result, opts)
   if (opts.reportOnly) return 0
+  if (result.commits.length === 0) return 3
   return violations > 0 ? 1 : 0
 }
 

@@ -131,3 +131,14 @@
 4. `check:commit-order` 在 0 提交可判时打印一句「窗口为空，本门本次没有结论」，避免与「已判且干净」同形。
 
 以上四条均属改动检查逻辑，按本任务边界**未动**。
+
+---
+
+## 7. 后续：四条建议的处理（2026-12-29，已执行）
+
+- **建议 1（无下限的三道闸）**：由并行会话在 `34a884a5` 落地（`check:app-model` / `check:env-example` / `check:generated-samples` 各加「零对象即失败」下限）。本会话复核三闸在真仓仍绿。
+- **建议 2（`check:mobile-preview`）**：已修。CSP 文件、`pubspec.yaml`、字体覆盖清单、两份 nginx 配置、至少一条 `flutter build web` 构建命令 —— 缺任一项即判红（此前整组静默跳过）；产物「在而残缺」（有 `index.html` 无 bootstrap/bundle）判红，只有「未构建」才如实写成未判；成功语只点名真正跑过的组。新增 `scripts/check-mobile-preview.test.mjs`（6 例，含空树/缺清单/零构建命令/残缺产物）。
+- **建议 3（`check:semantic-single-source`）**：已修。base 解析不出而带 `--worktree` 时，不再整段跳过，改判工作树未提交改动；此时 HEAD 的 `[no-semantic-change]` trailer 不再豁免工作树改动（没有批次就没有批次级豁免）。`scripts/check-semantic-single-source.test.mjs` 新增 4 例。
+- **建议 4（`check:commit-order`）**：检查器是 `KeelBase-Vue-Pro` 的 vendored 副本，按 pin 规则先改上游 —— 上游提交 `98aea6f1f5`（空区间退 **3**、文本写「未覆盖 / 0 commit(s) judged」、`--json` 带 `notCovered: true`，`--report-only` 仍退 0），再回钉本仓（`check-commit-order.mjs` + `.vendor.json` 同批前移），本地测试与 pin 用例全绿。
+- 校验：`npm run cli:test` → **576/576**；`check:mobile-preview`、`check:semantic-single-source --base origin/main --worktree`、`check:commit-order --base origin/main`（3 笔判、0 违规）三闸真仓均绿。
+- 口径变化：`origin/main..HEAD` 为空时（刚推完的常态）`check:commit-order` 现在退 3 —— 在 `check:all` 表里画 ✗ 并写明未覆盖，不再与「已判且干净」同形。

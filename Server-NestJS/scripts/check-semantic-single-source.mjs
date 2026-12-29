@@ -22,7 +22,8 @@
  *   node scripts/check-semantic-single-source.mjs --base <ref> --worktree  # 再并上工作树未提交改动
  *   node scripts/check-semantic-single-source.mjs --files "a b"  # 直接给变更文件（CI/测试）
  *   node scripts/check-semantic-single-source.mjs --list         # 打印语义源/契约目录清单
- * 无可用 base（首推/shallow/无 git）→ 跳过（exit 0），不误伤。
+ * 无可用 base（首推/shallow/无 git）→ 跳过（exit 0），不误伤。**带 `--worktree` 时不跳过**：base 缺席
+ * 只说明已提交区间看不见，工作树仍在眼前 —— 本地那一跑改判未提交改动（2026-12-29 空转封堵）。
  *
  * `--worktree` 的理由：已提交区间是 CI 唯一看得见的东西，而本地这一跑是**推送之前**看的那一眼 ——
  * 语义源改了但还没提交时，`git diff <base>...HEAD` 看不见它，本地闸于是对一棵几分钟后会让 CI 红的树报 PASS。
@@ -170,15 +171,29 @@ function main() {
 
   let files;
   let uncommitted = [];
+  let baseMissing = false;
   if (args.files != null) {
     files = args.files.split(/[\s,]+/).filter(Boolean);
   } else {
     files = changedFiles(args.base);
     if (files == null) {
-      console.log('[semantic-single-source] 无可用 base（首推/shallow）→ 跳过');
-      return 0;
-    }
-    if (args.worktree) {
+      // No usable base (first push / shallow / base ref missing). CI can only skip — there is not even
+      // a HEAD to compare. The local run asked for `--worktree`, though, and the uncommitted tree is
+      // still right there: skipping it would make the pre-push look read nothing at all. Fall back to
+      // the working tree alone.
+      //
+      // 无可用 base（首推 / shallow / base ref 不存在）。CI 只能跳过 —— 那时连可比对的 HEAD 都没有。
+      // 但本地这一跑带了 `--worktree`，未提交的树就在眼前：整段跳过等于推送前那一眼什么都没看。
+      // 故退化为只看工作树。
+      if (!args.worktree) {
+        console.log('[semantic-single-source] 无可用 base（首推/shallow）→ 跳过');
+        return 0;
+      }
+      console.log('[semantic-single-source] 无可用 base —— 改判工作树未提交改动（--worktree）');
+      baseMissing = true;
+      uncommitted = uncommittedFiles();
+      files = uncommitted;
+    } else if (args.worktree) {
       uncommitted = uncommittedFiles();
       files = [...new Set([...files, ...uncommitted])];
     }
@@ -203,7 +218,10 @@ function main() {
     return 0;
   }
 
-  if (rangeMessages(args.base).includes(EXEMPT_TRAILER)) {
+  // A trailer belongs to a batch of commits. With no base there is no batch, so HEAD's trailer cannot
+  // exempt edits that exist only in the working tree.
+  // trailer 属于「一批提交」。没有 base 就没有这一批，故 HEAD 的 trailer 豁免不了只活在工作树里的改动。
+  if (!baseMissing && rangeMessages(args.base).includes(EXEMPT_TRAILER)) {
     console.log(`[semantic-single-source] 命中豁免 trailer ${EXEMPT_TRAILER} → PASS（评审须可见理由）`);
     console.log('  语义源: ' + touchedSemantic.join(', '));
     return 0;
