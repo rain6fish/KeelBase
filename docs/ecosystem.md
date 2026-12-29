@@ -54,7 +54,7 @@ KeelBase 不是几个并列的产品，而是**一套协议 + 多个实现 + 多
 
 ---
 
-<!-- BEGIN keelbase-family:en sha256:2743226df85f7500d6e30d910db375b8c9e34cabc72b6e86a56952052e32273d -->
+<!-- BEGIN keelbase-family:en sha256:ca57c28188c40a9374acfd016aadea0193f5429af13d620cd5a59757eb5bdf3b -->
 ## 🧬 The KeelBase family
 
 <p align="center">
@@ -87,7 +87,7 @@ KeelBase 不是几个并列的产品，而是**一套协议 + 多个实现 + 多
 |---|---|---|---|
 | [`KeelBase`](https://github.com/rain6fish/KeelBase) | Reference implementation · product documentation · demo | TypeScript · NestJS · Vue · Flutter | active |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) | The Java carrier of the same protocol | Java 17 · Spring Boot | active |
-| [`KeelBase-java-starter`](https://github.com/rain6fish/KeelBase-java-starter) | Wire an existing Java/Spring system in as governed AI tools | Maven · Gradle | 0.1.x |
+| [`KeelBase-java-starter`](https://github.com/rain6fish/KeelBase-java-starter) | Wire an existing Java/Spring system in as governed AI tools | Maven · Gradle | v0.2.0 |
 | [`KeelBase-Vue-Pro`](https://github.com/rain6fish/KeelBase-Vue-Pro) | Host adapter — the governance layer on a yudao platform | Java · Vue 3 | active |
 | [`keelbase-contract`](https://github.com/rain6fish/keelbase-contract) | The protocol itself — schemas, vectors, the version line | JSON Schema | v1.x |
 | `KeelBase-Delivery-Kit` (KDK) | AI-agent-driven engineering and delivery toolchain — private | Node.js · Vue 3 · Electron | v0.1 |
@@ -105,7 +105,7 @@ Which contract version each runtime answers for is maintained **once**, in the m
 [Compatibility](https://github.com/rain6fish/KeelBase#-compatibility). It is not duplicated here.
 <!-- END keelbase-family:en -->
 
-<!-- BEGIN keelbase-family:zh sha256:211e6fa0c9c5f3e11591357d6db3d63e01637ee0f55416a71ee00e51ef8fb9b3 -->
+<!-- BEGIN keelbase-family:zh sha256:9ea51d5f3c30ce76bd094ed6c2497f8fc108d1a297732ef948e6ca08fe06a9a9 -->
 ## 🧬 KeelBase 家族
 
 <p align="center">
@@ -137,7 +137,7 @@ Which contract version each runtime answers for is maintained **once**, in the m
 |---|---|---|---|
 | [`KeelBase`](https://github.com/rain6fish/KeelBase) | 参考实现 · 产品文档 · 演示 | TypeScript · NestJS · Vue · Flutter | 活跃 |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) | 同一协议的 Java 载体 | Java 17 · Spring Boot | 活跃 |
-| [`KeelBase-java-starter`](https://github.com/rain6fish/KeelBase-java-starter) | 把存量 Java/Spring 系统接成受治理的 AI 工具 | Maven · Gradle | 0.1.x |
+| [`KeelBase-java-starter`](https://github.com/rain6fish/KeelBase-java-starter) | 把存量 Java/Spring 系统接成受治理的 AI 工具 | Maven · Gradle | v0.2.0 |
 | [`KeelBase-Vue-Pro`](https://github.com/rain6fish/KeelBase-Vue-Pro) | 宿主适配——芋道平台上的治理层 | Java · Vue 3 | 活跃 |
 | [`keelbase-contract`](https://github.com/rain6fish/keelbase-contract) | 协议本体——schema、向量、版本线 | JSON Schema | v1.x |
 | `KeelBase-Delivery-Kit`（KDK） | AI Agent 主导的研发与交付工具链——私有仓 | Node.js · Vue 3 · Electron | v0.1（私有） |
@@ -154,3 +154,5 @@ Docker）· 想让存量 Java 系统具备 AI 能力：
 每个 runtime 对着哪一版契约应答，**只在主仓维护一处**——见
 [兼容矩阵](https://github.com/rain6fish/KeelBase/blob/main/README.zh-CN.md#-兼容矩阵)。此处不重复。
 <!-- END keelbase-family:zh -->
+
+> **版本更正（2026-12-29）**：家族表中 `KeelBase-java-starter` 的状态由 `0.1.x` 更正为 `v0.2.0`；依据 = 该仓 `pom.xml:9`（`0.2.0`）与发布 tag `v0.2.0`（2026-10-31，Maven Central 已发布）。
