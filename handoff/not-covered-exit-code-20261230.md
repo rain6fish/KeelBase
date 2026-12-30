@@ -40,9 +40,13 @@
 
 ## 4. 注意（未完成）
 
-- `check-commit-order.mjs` 是 `KeelBase-Vue-Pro` 的 vendored 副本。上游 `98aea6f1f5` 仍是退 3；
-  本仓按「不推送」约束只改本地副本，pin 文件新增 `upstreamSha256` + `divergence` 说明，`sha256` 仍是本仓副本的摘要（`check-commit-order.test.mjs` 核对它，并断言偏离必须写明）。
-  2026-12-30 晚已在上游仓 `KeelBase-Vue-Pro` 本地提交同一改动（空区间退 4，`scripts/gates.mjs` 把
-  `commit-order` 的 `undecidedExitCode` 声明为 4，`gates.test.mjs` 同步），**尚未推送**。
-  **上游推送之后**：主仓按新 `sourceCommit` + 新上游摘要重 vendor，删掉 `upstreamSha256`/`divergence`。
+- `check-commit-order.mjs` 是 `KeelBase-Vue-Pro` 的 vendored 副本。当天先只改本地副本，期间 pin 用
+  `upstreamSha256` + `divergence` 记过一次偏离；随后在上游仓 `KeelBase-Vue-Pro` 本地提交了同一改动
+  （空区间退 4；它的 `scripts/gates.mjs` 把 `commit-order` 的 `undecidedExitCode` 声明为 4，`gates.test.mjs` 同步），**尚未推送**。
+- **pin 已前移到上游 `3153dfed093d2fac60637ecb7bba3a99080baf2c`**：主仓副本用
+  `git show 3153dfed09:scripts/check-commit-order.mjs` 逐字节覆盖，`sha256` = 上游文件摘要
+  `fd442ffa…a145`，`upstreamSha256` 与 `divergence` 删除（副本已无偏离）。
+  **注意**：该 `sourceCommit` 目前只存在于本机上游仓，**上游推送之前它对别人不可验证**；若上游在推送前被
+  rebase/改写，pin 会指向一个不存在的提交（pin 用例只哈希本地副本，仍会绿，所以这条要靠人记住）。
+  上游推送后若 SHA 变了，按新 SHA 再前移一次即可。
 - `Server-NestJS/specs/protocol/scripts/` 下另有一份更旧的快照（pin 到 `0861e60c`），属协议向量集，不在 `check:all`，本批未动。

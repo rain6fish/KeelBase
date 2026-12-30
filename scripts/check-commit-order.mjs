@@ -36,9 +36,8 @@
 // error — an unknown argument, or a base ref that does not resolve, 4 not covered — the range is empty,
 // so no commit was judged. `--report-only` always exits 0. Exit 4 exists because "nothing to judge" and
 // "judged and clean" printed the same green line: right after a push `origin/main` equals HEAD and the
-// table claimed a clean verdict on zero commits. It is 4 rather than 3 because 3 is also spelled
-// "unexpected failure" by another gate, and a scheduler must be able to tell "judged nothing" from
-// "crashed".
+// table claimed a clean verdict on zero commits. It is 4 rather than 3 because 3 also spells "unexpected
+// failure" in another gate, and a scheduler must be able to tell "judged nothing" from "crashed".
 // The default range is `origin/main..HEAD`; the full history is never scanned unless you name a base
 // that reaches it.
 //
@@ -79,10 +78,10 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// The "judged nothing" code, spelled the same as `NOT_COVERED_EXIT` in `scripts/check-all-core.mjs`.
-// This copy is vendored and stays free of local imports, so the number is repeated on purpose.
-// 「什么都没判」的码，与 `scripts/check-all-core.mjs` 的 `NOT_COVERED_EXIT` 同值。本副本是 vendored 的，
-// 刻意不带本地 import，故这里重复写这个数字。
+// The "judged nothing" code. Every gate that reports "nothing to check" spells it 4, so a scheduler can
+// count those apart from failures; 3 belongs to a real unexpected failure elsewhere and must stay red.
+// 「什么都没判」的码。凡报告「没有可检查的东西」的门都写 4，调度方才能把它与失败分开计数；3 属于别处的
+// 真「意外失败」，必须仍然是红。
 const NOT_COVERED_EXIT = 4
 
 // --- language shapes ------------------------------------------------------------------------------

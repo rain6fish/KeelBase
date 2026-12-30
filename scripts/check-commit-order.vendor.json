@@ -1,8 +1,6 @@
 {
   "sourceRepo": "rain6fish/KeelBase-Vue-Pro",
   "sourcePath": "scripts/check-commit-order.mjs",
-  "sourceCommit": "98aea6f1f5ac1e10c7660a06c7f6d9d83f99603b",
-  "sha256": "fd5a4416e96da669ea819c35fad331ea0fc3b5fc24fbbd815664a1dff1f2a576",
-  "upstreamSha256": "9400f976abd7ebe6ef2f7227b60f18ae8327233ddf41aeac79cbd6103d2e5ef8",
-  "divergence": "2026-12-30: the empty-range branch exits 4 (not covered) instead of 3, so check:all can count it apart from failures without also swallowing a real error that exits 3. `sha256` is the digest of this repository's copy (what the pin test checks); `upstreamSha256` is what the file at `sourceCommit` still carries. The same change is committed in KeelBase-Vue-Pro on 2026-12-30 but not pushed yet; once it is pushed, re-vendor (new sourceCommit, sha256 = the new upstream digest) and delete this field. 2026-12-30：空区间分支改退 4（未覆盖），于是 check:all 能把它与失败分开计数，又不会连同样退 3 的真错误一起吞掉。`sha256` 是本仓副本的摘要（pin 用例核对的就是它），`upstreamSha256` 是 `sourceCommit` 处那份文件仍然携带的摘要。同一改动已于 2026-12-30 在上游 KeelBase-Vue-Pro 本地提交、尚未推送；推送之后重新 vendor（新的 sourceCommit、sha256 换成新的上游摘要），并删掉本字段。"
+  "sourceCommit": "3153dfed093d2fac60637ecb7bba3a99080baf2c",
+  "sha256": "fd442ffa3d1ba2ae03c2b9102fb4ee813fca864aaf2c6d9bf8eaaf5193eea145"
 }
