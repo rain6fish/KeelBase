@@ -13,7 +13,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,40 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 function run(root) {
   const r = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+/**
+ * A tree that is the real one's generated half, copied: every spec, the manifest, and each module the
+ * manifest lists. Used to prove the per-module accounting: dropping one module's spec (or renaming its
+ * directory) must be red and must name it, where the file floor alone would only say "something is off".
+ *
+ * 真仓生成那一半的副本：全部 spec、清单、以及清单里的每个模块。用来证明逐个模块的核算 —— 拿掉某个
+ * 模块的 spec（或给它的目录改名）必须红且点名它，而只凭文件下限说不出是哪一个。
+ */
+function world() {
+  const dir = mkdtempSync(join(tmpdir(), 'kb-generated-samples-world-'));
+  cpSync(join(REPO, 'package.json'), join(dir, 'package.json'));
+  cpSync(join(REPO, 'specs'), join(dir, 'specs'), { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(REPO, '.keelbase', 'manifest.json'), 'utf8'));
+  mkdirSync(join(dir, '.keelbase'));
+  writeFileSync(join(dir, '.keelbase', 'manifest.json'), JSON.stringify(manifest));
+  for (const module_ of manifest.modules) {
+    cpSync(join(REPO, 'Server-NestJS', 'src', module_), join(dir, 'Server-NestJS', 'src', module_), {
+      recursive: true,
+    });
+  }
+  // The other three groups the checker compares. / 本闸比对的另外三组。
+  cpSync(join(REPO, 'Server-NestJS', 'src', 'ai', 'tools'), join(dir, 'Server-NestJS', 'src', 'ai', 'tools'), {
+    recursive: true,
+  });
+  cpSync(join(REPO, 'Front-Flutter', 'lib', 'features'), join(dir, 'Front-Flutter', 'lib', 'features'), {
+    recursive: true,
+  });
+  cpSync(join(REPO, 'Web-Admin-Vue', 'src', 'api'), join(dir, 'Web-Admin-Vue', 'src', 'api'), { recursive: true });
+  cpSync(join(REPO, 'Web-Admin-Vue', 'src', 'views'), join(dir, 'Web-Admin-Vue', 'src', 'views'), {
+    recursive: true,
+  });
+  return dir;
 }
 
 test('a tree with no specs compares nothing and fails', () => {
@@ -45,4 +79,53 @@ test('the real repository still passes, above the floor', () => {
   const m = r.out.match(/(\d+) 个生成文件/);
   assert.ok(m, r.out);
   assert.ok(Number(m[1]) >= 100, `checked=${m[1]} should be above the floor`);
+});
+
+test('a copied world passes, so the negatives below fail for the reason they name', () => {
+  const dir = world();
+  try {
+    const r = run(dir);
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /152 个生成文件/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('one module’s spec removed is red and names that module', () => {
+  const dir = world();
+  try {
+    rmSync(join(dir, 'specs', 'books.json'), { force: true });
+    const r = run(dir);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /清单里的生成模块 books 没有核到/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('one module directory renamed is red and names that module', () => {
+  const dir = world();
+  try {
+    renameSync(join(dir, 'Server-NestJS', 'src', 'books'), join(dir, 'Server-NestJS', 'src', 'bookstore'));
+    const r = run(dir);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /清单里的生成模块 books 没有核到/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a tree whose manifest lists nothing generated is red', () => {
+  const dir = world();
+  try {
+    const manifest = JSON.parse(readFileSync(join(dir, '.keelbase', 'manifest.json'), 'utf8'));
+    manifest.modules = [];
+    writeFileSync(join(dir, '.keelbase', 'manifest.json'), JSON.stringify(manifest));
+    const r = run(dir);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /读不出生成模块清单/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -176,6 +176,15 @@ function schemaDeclaresFields(contract, rev, schema) {
 
 const failures = [];
 const notes = [];
+// Criteria that could not be judged because a dependency was missing (no remote, no contract checkout,
+// no Java checkout). They still fail — a release must not ship a claim nobody can verify — but the closing
+// block names them apart from the criteria that were actually judged and found false, so a reader of the
+// last lines can tell "the tree is wrong" from "this machine could not look".
+//
+// 因**缺依赖**而判不了的判据（远端读不出、契约检出不在、Java 检出不在）。它们仍然失败 —— 发布不得带上
+// 一个谁也核验不了的声称 —— 但收尾块把它们与「真判了、且不过」的判据分开点名，于是只读最后几行的人也能
+// 分清「树错了」与「这台机器看不了」。
+const unverifiable = [];
 
 function pass(id, title, evidence = []) {
   console.log(`✓ ${id} ${title}`);
@@ -190,6 +199,7 @@ function fail(id, title, evidence = [], advice = []) {
 }
 
 function unverified(id, title, why, advice = []) {
+  unverifiable.push(id);
   fail(id, `${title} —— 无法核验 / UNVERIFIED`, [why], advice);
 }
 
@@ -635,7 +645,13 @@ function main() {
 function finish() {
   console.log('');
   if (failures.length > 0) {
-    console.error(`[contract-release-gate] FAIL —— ${failures.length} 条判据未过：`);
+    const judged = failures.length - unverifiable.length;
+    const classLine =
+      unverifiable.length > 0
+        ? `（其中 ${judged} 条判了不过，${unverifiable.length} 条无法核验：${unverifiable.join('、')} —— 缺依赖时它们不判树，但也**不放行**）\n` +
+          `    (${judged} judged and failed, ${unverifiable.length} unverifiable: ${unverifiable.join(', ')} — a missing dependency is not a pass either)`
+        : '（全部是判了不过 / every one was judged and failed）';
+    console.error(`[contract-release-gate] FAIL —— ${failures.length} 条判据未过 ${classLine}`);
     for (const f of failures) console.error(`  ✗ ${f}`);
     process.exit(1);
   }

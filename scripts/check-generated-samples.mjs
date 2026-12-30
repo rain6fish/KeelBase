@@ -98,6 +98,29 @@ const specDir = path.join(ROOT, 'specs');
 const failures = [];
 let checked = 0;
 
+// The tree's own list of generated modules. Counting files alone cannot see one module vanish among
+// eight: a renamed spec file or module directory was skipped silently (`continue` below), and the floor
+// only noticed when the whole scan came up empty. Each expected module must therefore be *accounted for*
+// by a spec whose directory exists — that is how "one module was silently dropped" becomes red.
+//
+// 树自己的生成模块清单。只数文件看不见八个模块里少掉一个：spec 文件或模块目录改名时，下面的循环是
+// **静默** `continue` 掉的，而下限只挡得住「整个扫描扫空」。因此清单里的每个模块都必须被**核到** ——
+// 有一份 spec 指向它、且目录存在。这样「某个模块被静默丢掉」才会红。
+const MANIFEST = path.join(ROOT, '.keelbase', 'manifest.json');
+let expectedModules = [];
+try {
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
+  if (Array.isArray(manifest.modules)) expectedModules = manifest.modules.filter((m) => typeof m === 'string');
+} catch {
+  // Recorded below, together with the empty case. / 与「清单为空」一起在下面记为失败。
+}
+if (expectedModules.length === 0) {
+  failures.push(
+    '.keelbase/manifest.json — 读不出生成模块清单（或清单为空）—— 逐个核模块这一半无从谈起 / no generated-module list could be read (or it is empty)',
+  );
+}
+const accounted = new Set();
+
 for (const entry of fs.readdirSync(specDir).sort()) {
   if (!entry.endsWith('.json')) continue;
   let spec;
@@ -115,6 +138,9 @@ for (const entry of fs.readdirSync(specDir).sort()) {
   // 样本门仍是 161，新模块对它不可见）。解析口径与生成器同源，这类漏看就不再可能。
   const ctx = buildContext(spec.module, spec.label ?? spec.module, spec.fields);
   if (!fs.existsSync(path.join(ROOT, 'Server-NestJS', 'src', ctx.plural))) continue;
+  // The directory exists, so this module is accounted for — whether it is compared below or exempted.
+  // 目录存在，这个模块就算核到了 —— 无论下面是被比对还是被豁免。
+  accounted.add(ctx.plural);
   if (EXEMPT.has(ctx.plural)) continue;
 
   ctx.featureFlag = spec.featureFlag !== false;
@@ -175,6 +201,17 @@ for (const entry of fs.readdirSync(specDir).sort()) {
       failures.push(`${provRel} — generatedAt 非 ISO 8601（应匹配 ^\\d{4}-\\d{2}-\\d{2}T）`);
     }
   }
+}
+
+// A module the manifest lists that no spec accounted for: its spec was moved/renamed, or its module
+// directory was — either way the scan no longer sees it, and the file floor alone would not say which.
+// 清单列着、却没有 spec 核到它的模块：spec 被移走 / 改名，或模块目录改名 —— 两种情况下扫描都看不见它，
+// 而只凭文件下限说不出是哪一个。
+for (const module_ of expectedModules) {
+  if (accounted.has(module_)) continue;
+  failures.push(
+    `清单里的生成模块 ${module_} 没有核到 —— 没有一份 spec 指向 Server-NestJS/src/${module_}，或该目录已改名 / the manifest lists ${module_}, but no spec accounted for it (spec moved, or the module directory renamed)`,
+  );
 }
 
 // A pass that compared (almost) nothing is the failure this floor exists for.

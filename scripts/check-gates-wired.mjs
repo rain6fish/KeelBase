@@ -34,7 +34,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// `--root` exists for the regression tests, which drive the gate against throwaway trees.
+// `--root` 供回归测试使用 —— 它拿一次性目录树驱动本闸。
+const rootFlag = process.argv.indexOf('--root');
+const ROOT = rootFlag === -1 ? DEFAULT_ROOT : path.resolve(process.argv[rootFlag + 1] ?? DEFAULT_ROOT);
 
 // Deliberately not run by CI. Each entry says why — no entry, no exemption.
 // `check:ci-jobs` is a read-only reader of a CI run: it needs a run id or a commit and an authenticated
@@ -51,22 +55,68 @@ const EXEMPT = new Map([
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 // The runners only — NOT package.json, which declares every gate and would therefore make this vacuous.
 // 只算 runner —— **不含 package.json**：它声明了每一道闸，放进来就等于空闸。
-const runners = [
-  ...fs.readdirSync(path.join(ROOT, '.github/workflows')).map((f) => `.github/workflows/${f}`),
-  'scripts/release-gate.sh',
-]
-  .map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8'))
-  // Comments are not wiring: release-gate.sh already names a gate script in its header comment, and a
-  // commented-out `run:` line is not a call. Without this, a gate nobody runs can still report as wired.
-  // 注释不算接线：release-gate.sh 的头注释里就出现过一道闸的脚本路径，而被注释掉的 `run:` 也不是调用。
-  // 不过滤的话，一道没人跑的闸仍会报「已接线」。
-  .join('\n')
-  .split('\n')
-  .filter((line) => !/^\s*#/.test(line))
+const WORKFLOW_DIR = path.join(ROOT, '.github/workflows');
+const RELEASE_GATE = 'scripts/release-gate.sh';
+const runnerFiles = [
+  ...(fs.existsSync(WORKFLOW_DIR) ? fs.readdirSync(WORKFLOW_DIR).map((f) => `.github/workflows/${f}`) : []),
+  ...(fs.existsSync(path.join(ROOT, RELEASE_GATE)) ? [RELEASE_GATE] : []),
+];
+
+const RUN_BLOCK = /^(\s*)(?:-\s+)?run:\s*[|>][+-]?\s*$/;
+const RUN_INLINE = /^(\s*)(?:-\s+)?run:\s*\S/;
+
+/**
+ * Only lines that can actually execute count as wiring. In a workflow that is the value of a `run:` key —
+ * inline, or the indented body of a `run: |` block. A path sitting in `name:`, `with:`, a matrix value or an
+ * `echo` is a mention, and a mention is not a call: the 2026-12-29 inventory (§4) found the old rule
+ * counting exactly those. In a shell script every non-comment line can execute.
+ *
+ * 只有**真能执行**的行才算接线。工作流里是 `run:` 的值 —— 行内的，或 `run: |` 块里缩进的那段；路径出现在
+ * `name:`、`with:`、矩阵取值或 `echo` 里只是**提到**，而提到不是调用 —— 2026-12-29 的盘点（§4）正是在说
+ * 旧判据把这类也算上了。shell 脚本里每个非注释行都能执行。
+ */
+function invocationLines(file, text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  if (/\.sh$/.test(file)) return lines.filter((line) => !/^\s*#/.test(line));
+  const out = [];
+  let blockIndent = null;
+  for (const line of lines) {
+    if (blockIndent !== null) {
+      const blank = line.trim() === '';
+      const indent = line.match(/^\s*/)[0].length;
+      if (!blank && indent <= blockIndent) {
+        blockIndent = null; // the block ended; judge this line on its own below
+      } else {
+        if (!blank && !/^\s*#/.test(line)) out.push(line);
+        continue;
+      }
+    }
+    const block = line.match(RUN_BLOCK);
+    if (block) {
+      blockIndent = block[1].length;
+      continue;
+    }
+    if (RUN_INLINE.test(line)) out.push(line);
+  }
+  return out;
+}
+
+const runners = runnerFiles
+  .map((f) => invocationLines(f, fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n'))
   .join('\n');
 
 const failures = [];
 const gates = Object.keys(pkg.scripts).filter((n) => n.startsWith('check:') && n !== 'check:all');
+
+// Two floors, for the same reason every other gate in this batch got one: a rule that iterates nothing
+// prints the same ✓ as a rule that passed. Zero `check:*` entries (the family got renamed or moved) and
+// zero invocation lines (no workflow and no release gate could be read) are both "this gate looked at
+// nothing", not "everything is wired".
+// 两条下限，理由与本批其它闸相同：**零迭代**的规则与**全过**的规则打印同一个 ✓。`check:*` 一个都没有
+// （这一族被改名或搬走）、或一行可执行的调用都没读到（工作流与 release gate 都读不到），都是「本闸什么也
+// 没看」，不是「都接好线了」。
+if (gates.length === 0) failures.push('package.json 里没有 check:* 脚本 —— 本闸没有可查的对象 / no check:* script exists to check');
+if (runners.trim() === '') failures.push('没有任何可执行的调用行可读 —— 没有 workflow / release-gate 被读到 / no invocation line could be read from any workflow or release gate');
 
 for (const name of gates) {
   if (EXEMPT.has(name)) continue;
@@ -75,10 +125,10 @@ for (const name of gates) {
     failures.push(`${name} — 解析不出它指向的脚本文件`);
     continue;
   }
-  // Called either by path, or by its npm script name.
-  // 要么按路径调，要么按它的 npm 脚本名调。
+  // Called either by path, or by its npm script name — on an invocation line, not a mention.
+  // 要么按路径调，要么按它的 npm 脚本名调 —— 都必须在**可执行的那一行**上，而不是被提到。
   if (!runners.includes(file) && !new RegExp(`\\b(run|--silent)\\s+${name}\\b`).test(runners)) {
-    failures.push(`${name}（${file}）—— 不在任何 workflow / release-gate 的调用里`);
+    failures.push(`${name}（${file}）—— 不在任何 workflow / release-gate 的可执行调用里`);
   }
 }
 

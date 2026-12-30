@@ -238,6 +238,11 @@ test('an unreadable remote is UNVERIFIED, not skipped: exit 1 / 远端读不出�
   assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /无法核验 \/ UNVERIFIED/);
   assert.match(r.stdout, /no `origin` remote/);
+  // The closing block names the class apart from a judged failure — and still fails.
+  // 收尾块把这一类与「判了不过」分开点名 —— 并且照样失败。
+  assert.match(r.stderr, /0 条判了不过，2 条无法核验/);
+  assert.match(r.stderr, /C1、C2/);
+  assert.match(r.stderr, /不放行/);
 });
 
 test('a tag that never reached the remote fails: exit 1 / 没到远端的 tag 失败：退出 1', () => {
@@ -245,6 +250,10 @@ test('a tag that never reached the remote fails: exit 1 / 没到远端的 tag �
   const r = run(world);
   assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /只在本地，远端没有/);
+  // A real verdict, not a missing dependency: the class line must not call it unverifiable.
+  // 这是真判决、不是缺依赖：收尾块不得把它算进「无法核验」。
+  assert.match(r.stderr, /全部是判了不过/);
+  assert.doesNotMatch(r.stderr, /条无法核验/);
 });
 
 test('a release not cut from the previous tag fails: exit 1 / 不是从上一个 tag 切出的发布失败：退出 1', () => {
