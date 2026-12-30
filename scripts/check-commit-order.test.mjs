@@ -29,8 +29,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { resolveUpstreamDir, verifyPin } from './commit-order-pin.mjs'
 
 const SCRIPT = fileURLToPath(new URL('./check-commit-order.mjs', import.meta.url))
+const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 const MIXED_SUBJECT = 'fix(audit): read the typed object key — 按运行时的判据读带类型对象键'
 const EN_FIRST = `${MIXED_SUBJECT}\n\nEnglish prose, one paragraph.\n\n中文段落，独立成块。`
@@ -251,4 +253,101 @@ test('the vendored checker matches its pin', () => {
       + `(pinned digest ${vendor.sha256}); if the change is intended, re-vendor and move the pin in the `
       + 'same commit',
   )
+})
+
+// The digest above only proves what is on *this* disk. If the pin's `sourceCommit` stops existing in the
+// upstream checkout — a rebase rewrites it — the local copy still hashes to the same value and this suite
+// stays green while the pin names a dangling SHA. The cases below make "the commit exists, and the blob
+// there is the one we pinned" a check of its own. They are written against throwaway upstream
+// repositories first, so each red is proved rather than assumed.
+//
+// 上面的摘要只证明**这块盘上**的副本没变。若 pin 的 `sourceCommit` 在上游检出里消失了（一次 rebase 就
+// 足以做到），本地副本的摘要照样对得上、套件照样绿，而 pin 已经指着一个悬空 SHA。下面这些用例把
+// 「该提交存在、且那里的 blob 就是我们钉的那份」变成独立的一道检查。它们先在临时上游仓上写，红是**证**出来的，
+// 不是假定的。
+
+const digestOf = (text) => createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex')
+
+function makeUpstreamRepo(relPath, content) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'commit-order-upstream-'))
+  git(dir, ['-c', 'init.defaultBranch=main', 'init', '-q', '.'])
+  git(dir, ['config', 'user.name', 't'])
+  git(dir, ['config', 'user.email', 't@t'])
+  const file = path.join(dir, relPath)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, content, 'utf8')
+  git(dir, ['add', relPath])
+  git(dir, ['commit', '-q', '-m', 'vendor'])
+  return { dir, sha: git(dir, ['rev-parse', 'HEAD']).trim() }
+}
+
+function withUpstream(relPath, content, body) {
+  const up = makeUpstreamRepo(relPath, content)
+  try {
+    return body(up)
+  } finally {
+    fs.rmSync(up.dir, { recursive: true, force: true })
+  }
+}
+
+const UPSTREAM_CONTENT = 'export const x = 1\n'
+const PIN_SHAPE = { sourceRepo: 'x/y', sourcePath: 'scripts/check-commit-order.mjs' }
+
+test('a sourceCommit that is not in the upstream checkout is red, never a quiet pass', () =>
+  withUpstream(PIN_SHAPE.sourcePath, UPSTREAM_CONTENT, (up) => {
+    const vendor = { ...PIN_SHAPE, sourceCommit: 'f'.repeat(40), sha256: digestOf(UPSTREAM_CONTENT) }
+    const r = verifyPin({ vendor, upstreamDir: up.dir })
+    assert.equal(r.state, 'missing-commit', r.detail)
+    assert.match(r.detail, /sourceCommit/)
+  }))
+
+test('a blob behind the pinned commit must hash to the pinned digest', () =>
+  withUpstream(PIN_SHAPE.sourcePath, UPSTREAM_CONTENT, (up) => {
+    const vendor = { ...PIN_SHAPE, sourceCommit: up.sha, sha256: 'a'.repeat(64) }
+    const r = verifyPin({ vendor, upstreamDir: up.dir })
+    assert.equal(r.state, 'content-mismatch', r.detail)
+    assert.match(r.detail, /sha256/)
+  }))
+
+test('a recorded divergence is checked against upstreamSha256, not the local sha256', () =>
+  withUpstream(PIN_SHAPE.sourcePath, UPSTREAM_CONTENT, (up) => {
+    const upstream = digestOf(UPSTREAM_CONTENT)
+    const ok = verifyPin({
+      vendor: { ...PIN_SHAPE, sourceCommit: up.sha, sha256: 'b'.repeat(64), upstreamSha256: upstream },
+      upstreamDir: up.dir,
+    })
+    assert.equal(ok.state, 'ok', ok.detail)
+
+    const bad = verifyPin({
+      vendor: { ...PIN_SHAPE, sourceCommit: up.sha, sha256: 'b'.repeat(64), upstreamSha256: 'c'.repeat(64) },
+      upstreamDir: up.dir,
+    })
+    assert.equal(bad.state, 'content-mismatch', bad.detail)
+  }))
+
+test('with no upstream checkout the pin says NOT VERIFIED, it does not pass silently', () => {
+  const vendor = { ...PIN_SHAPE, sourceCommit: 'f'.repeat(40), sha256: 'a'.repeat(64) }
+  const r = verifyPin({ vendor, upstreamDir: null })
+  assert.equal(r.state, 'not-verified', r.detail)
+  assert.match(r.detail, /NOT VERIFIED|未核/)
+})
+
+// The real pin, against the real upstream checkout when this machine has one. A missing checkout is a
+// SKIP carrying the reason, so the test output says the claim was not checked — never a green line that
+// reads as if it were.
+//
+// 真实 pin 对真实上游检出（本机有的时候）。没有检出就带理由 SKIP —— 输出明说这一条**没核过**，
+// 而不是一行读起来像核过了的绿。
+test('the real pin: sourceCommit resolves upstream and its blob matches the pinned digest', (t) => {
+  const vendor = JSON.parse(
+    fs.readFileSync(new URL('./check-commit-order.vendor.json', import.meta.url), 'utf8'))
+  const upstream = resolveUpstreamDir(REPO_ROOT)
+  if (!upstream) {
+    t.skip(`${vendor.sourceRepo}@${vendor.sourceCommit} NOT VERIFIED — no upstream checkout found `
+      + `(${process.env.KEELBASE_VUE_PRO_DIR ?? '../KeelBase-Vue-Pro'}); the pin's sourceCommit was not checked. `
+      + '未核：未找到上游检出，pin 的 sourceCommit 未校验。')
+    return
+  }
+  const r = verifyPin({ vendor, upstreamDir: upstream })
+  assert.equal(r.state, 'ok', r.detail)
 })
