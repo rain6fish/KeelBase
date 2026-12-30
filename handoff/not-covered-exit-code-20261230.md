@@ -35,7 +35,7 @@
 |---|---|---|
 | 空区间不再红 | 真检查器 + 真执行器（新用例 `an empty commit range reaches check:all as not covered`） | `○ check:commit-order ... [exit 4]`，`exitCode=0`，汇总 `1 项未覆盖` |
 | 真错误仍红 | 模拟 dependency-scan 的 exit 3（`node -e "process.exit(3)"` 走真 `runSteps`） | `✗ check:dependency-scan ... [exit 3]`，`exitCode=1`；用例 `exit 3 stays a failure, never not covered` |
-| 全量 | `npm run check:all` | **38/38 全过（62.0s）** |
+| 全量 | `npm run check:all` | 提交前 **38/38 全过（62.0s）**；提交后复跑 **38/38 全过（39.7s）** —— 后者让 `check:commit-order` 判本批提交本身，无 `○` 行即代表它判过且干净 |
 | 套件 | `npm run cli:test` | **592/592 通过（36.0s）** |
 
 ## 4. 注意（未完成）
