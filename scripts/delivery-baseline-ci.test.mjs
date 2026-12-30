@@ -60,11 +60,11 @@ function run(port) {
   });
 }
 
-test('no CI run for the pinned commits is unobserved (exit 3), never red', async () => {
+test('no CI run for the pinned commits is unobserved (exit 4), never red', async () => {
   const { server, port } = await startStub('none');
   try {
     const { code, out } = await run(port);
-    assert.equal(code, 3, `expected exit 3 (unobserved), got ${code}\n${out}`);
+    assert.equal(code, 4, `expected exit 4 (unobserved), got ${code}\n${out}`);
     assert.match(out, /no CI run exists for this commit — not observed/);
     assert.doesNotMatch(out, /not green/);
   } finally { server.close(); }

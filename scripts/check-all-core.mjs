@@ -60,6 +60,22 @@ export function isMissingOrAborted(err) {
   return typeof err.status === 'number' && (err.status >>> 0) >= 0xc0000000;
 }
 
+/**
+ * The one status meaning "this step judged nothing" — a gate that found no input (an empty commit range, a
+ * checkout with no business specs). It is deliberately a code of its own: 3 used to carry this meaning in
+ * two gates and "an unexpected failure" in a third, and the scheduler cannot tell those apart. A not-covered
+ * step is neither a pass nor a failure; the summary counts it separately and it never fails the gate.
+ *
+ * 唯一一个「这一步什么都没判」的状态 —— 一个没有输入的校验（空提交区间、没有 business spec 的检出）。
+ * 它刻意自成一码：3 曾在两道门里表示这个意思，又在第三道门里表示「意外失败」，调度方分不出来。
+ * 未覆盖的步骤既不是通过，也不是失败；汇总单独计数，且永远不会让整道门变红。
+ */
+export const NOT_COVERED_EXIT = 4;
+
+export function isNotCovered(err) {
+  return err.status === NOT_COVERED_EXIT;
+}
+
 const MISSING_NOTE =
   '    note: 127 / ENOENT / NTSTATUS is "the command was not there" or "the process died abnormally", not a\n' +
   '          gate verdict. An outer Git Bash also prints 0xC0000409 as 127 — the parenthesised status above is\n' +
@@ -68,19 +84,23 @@ const MISSING_NOTE =
   '        0xC0000409 显示成 127 —— 以上面括号里的真实状态为准。\n';
 
 /**
- * Run one step per entry, printing a table row for each and collecting the failures. Never throws for a
- * child failure and never re-labels the child's status: that is what the caller prints and what the log
- * must preserve.
+ * Run one step per entry, printing a table row for each, and collect the failures apart from the steps
+ * that judged nothing. Never throws for a child failure and never re-labels the child's status: that is
+ * what the caller prints and what the log must preserve. Returns `{ failures, notCovered }` — the split is
+ * the point, because a not-covered step must not reach the exit code.
  *
  * Each step: `{ label, script, cwd, dir }` — `dir` is the cwd as it should read in the log.
  *
- * 逐个跑，打印一行并收集失败。子进程失败不抛出、也不改写它的状态：那正是调用方要打印、日志要保留的。
+ * 逐个跑，打印一行，并把失败与「什么都没判」的步骤分别收集。子进程失败不抛出、也不改写它的状态：那正是
+ * 调用方要打印、日志要保留的。返回 `{ failures, notCovered }` —— 这个分组正是要害，因为未覆盖的步骤
+ * 绝不能进入退出码。
  *
  * 每步：`{ label, script, cwd, dir }` —— `dir` 是该步 cwd 在日志里应有的写法。
  */
 export function runSteps({ steps, write = (s) => process.stdout.write(s) }) {
   const width = Math.max(...steps.map((s) => s.label.length));
   const failures = [];
+  const notCovered = [];
   for (const step of steps) {
     write(`▶ ${step.label.padEnd(width)} `);
     const t0 = Date.now();
@@ -93,8 +113,17 @@ export function runSteps({ steps, write = (s) => process.stdout.write(s) }) {
       execFileSync(`npm run --silent ${step.script}`, { cwd: step.cwd, stdio: 'pipe', shell: true });
       write(`✓  ${((Date.now() - t0) / 1000).toFixed(1)}s\n`);
     } catch (err) {
-      write(`✗  ${((Date.now() - t0) / 1000).toFixed(1)}s\n`);
+      const seconds = ((Date.now() - t0) / 1000).toFixed(1);
       const tail = `${err.stdout ?? ''}${err.stderr ?? ''}`.trim().split('\n').slice(-6).join('\n    ');
+      if (isNotCovered(err)) {
+        write(`○  ${seconds}s  not covered\n`);
+        write(`    → ${command}  (cwd: ${step.dir})\n`);
+        if (tail) write(`    ${tail}\n`);
+        write(`    [${describeExit(err)}]  未覆盖 / not covered — the step judged nothing; it is counted apart from failures\n`);
+        notCovered.push({ label: step.label, command, dir: step.dir, status: describeExit(err) });
+        continue;
+      }
+      write(`✗  ${seconds}s\n`);
       write(`    → ${command}  (cwd: ${step.dir})\n`);
       if (tail) write(`    ${tail}\n`);
       write(`    [${describeExit(err)}]\n`);
@@ -102,21 +131,43 @@ export function runSteps({ steps, write = (s) => process.stdout.write(s) }) {
       failures.push({ label: step.label, command, dir: step.dir, status: describeExit(err) });
     }
   }
-  return failures;
+  return { failures, notCovered };
 }
 
 /**
  * The closing block: one line per failure with its command and true status, so a reader of the last ten
- * lines alone can name the failing step and rerun exactly it.
+ * lines alone can name the failing step and rerun exactly it. Not-covered steps get their own list under
+ * the same block — a run that judged nothing anywhere must not print a bare "all passed".
  *
  * 收尾块：每条失败一行，带命令与真实状态 —— 只读最后十行的人也能点名失败的那一步，并原样复跑。
+ * 未覆盖的步骤在同一块下单独成列 —— 一次处处都没判的运往不能只印一句「全过」。
  */
-export function summarize({ total, failures, seconds }) {
+export function summarize({ total, failures, notCovered = [], seconds }) {
   const lines = [];
+  const nc = notCovered.length;
+  const passed = total - failures.length - nc;
+  const notCoveredLines = () => {
+    lines.push(`\n  本次 ${nc} 项未覆盖（既不算通过，也不算失败）：`);
+    lines.push(`  ${nc} step(s) not covered this run — neither a pass nor a failure:`);
+    for (const n of notCovered) lines.push(`  ○ ${n.label}  —  ${n.command}  (cwd: ${n.dir})  [${n.status}]`);
+    lines.push('  未覆盖说明这道门这次没有输入可判；让它有东西可判，再读它的结论。');
+    lines.push('  Not covered means the gate had nothing to judge this run; give it input before reading a');
+    lines.push('  verdict out of it.');
+  };
   if (failures.length > 0) {
-    lines.push(`\n[check-all] ${total - failures.length}/${total} 通过，${failures.length} 未过（${seconds}s）：`);
+    lines.push(
+      `\n[check-all] ${passed}/${total} 通过，${failures.length} 未过${nc ? `，${nc} 项未覆盖` : ''}（${seconds}s）：`,
+    );
     for (const f of failures) lines.push(`  ✗ ${f.label}  —  ${f.command}  (cwd: ${f.dir})  [${f.status}]`);
+    if (nc) notCoveredLines();
     lines.push('\n逐条单跑看原因：npm run <名字>。\nRun one on its own for the detail: npm run <name>.\n');
+  } else if (nc > 0) {
+    lines.push(`\n[check-all] ${passed}/${total} 通过，${nc} 项未覆盖（${seconds}s）：`);
+    notCoveredLines();
+    lines.push(
+      '\n本门没有失败项；未覆盖的步骤这次什么都没判。\n' +
+        'No failing step; the not-covered steps judged nothing this run.\n',
+    );
   } else {
     lines.push(`\n[check-all] ${total}/${total} 全过（${seconds}s）`);
   }
@@ -127,9 +178,11 @@ export function summarize({ total, failures, seconds }) {
  * 0 when every step passed, 1 otherwise. The aggregate code stays 0/1 on purpose — this gate answers "is
  * the tree clean", and a child's code (7, 127, an NTSTATUS) is carried in the printed line, not folded
  * into the exit so that a CI or a wrapper cannot mistake "one step died" for "the whole gate says 7".
+ * Not-covered steps are not passed in here at all: a gate that judged nothing fails nothing.
  *
  * 全过为 0，否则 1。汇总码有意维持 0/1 —— 这道门回答的是「这棵树干不干净」，子进程的码（7、127、
  * NTSTATUS）保留在打印行里，不折进退出码，免得 CI 或包装层把「某一步死了」读成「整道门说 7」。
+ * 未覆盖的步骤根本不传进来：什么都没判的门不会让任何东西失败。
  */
 export function exitCodeFor(failures) {
   return failures.length > 0 ? 1 : 0;

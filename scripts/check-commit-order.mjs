@@ -33,10 +33,12 @@
 //   node scripts/check-commit-order.mjs --self-test
 //
 // Exit: 0 clean (warnings allowed), 1 a violation (with `--strict`, a warning counts too), 2 a usage
-// error — an unknown argument, or a base ref that does not resolve, 3 not covered — the range is empty,
-// so no commit was judged. `--report-only` always exits 0. Exit 3 exists because "nothing to judge" and
+// error — an unknown argument, or a base ref that does not resolve, 4 not covered — the range is empty,
+// so no commit was judged. `--report-only` always exits 0. Exit 4 exists because "nothing to judge" and
 // "judged and clean" printed the same green line: right after a push `origin/main` equals HEAD and the
-// table claimed a clean verdict on zero commits.
+// table claimed a clean verdict on zero commits. It is 4 rather than 3 because 3 is also spelled
+// "unexpected failure" by another gate, and a scheduler must be able to tell "judged nothing" from
+// "crashed".
 // The default range is `origin/main..HEAD`; the full history is never scanned unless you name a base
 // that reaches it.
 //
@@ -67,14 +69,21 @@
 //   node scripts/check-commit-order.mjs --self-test
 //
 // 退出码：0 干净（允许警告），1 有违规（`--strict` 下警告也算），2 用法错误 —— 参数不认识，或基线引用解析
-// 不出来，3 未覆盖 —— 区间为空，一笔提交都没判。`--report-only` 永远退出 0。单列 3 是因为「没有可判的东西」
+// 不出来，4 未覆盖 —— 区间为空，一笔提交都没判。`--report-only` 永远退出 0。单列 4 是因为「没有可判的东西」
 // 与「判过且干净」此前打的是同一行绿：刚推完时 `origin/main` 等于 HEAD，这张表却在零笔提交上宣称干净。
+// 用 4 而不是 3，是因为另一道门把 3 同时拼作「意外失败」—— 调度方必须分得清「什么都没判」与「崩了」。
 // 默认区间是 `origin/main..HEAD`；除非点名一个能扫到根提交的基线，否则绝不扫全史。
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+// The "judged nothing" code, spelled the same as `NOT_COVERED_EXIT` in `scripts/check-all-core.mjs`.
+// This copy is vendored and stays free of local imports, so the number is repeated on purpose.
+// 「什么都没判」的码，与 `scripts/check-all-core.mjs` 的 `NOT_COVERED_EXIT` 同值。本副本是 vendored 的，
+// 刻意不带本地 import，故这里重复写这个数字。
+const NOT_COVERED_EXIT = 4
 
 // --- language shapes ------------------------------------------------------------------------------
 
@@ -532,7 +541,7 @@ function main(rawArgv) {
   const result = checkRange(base, head, opts)
   const violations = report(result, opts)
   if (opts.reportOnly) return 0
-  if (result.commits.length === 0) return 3
+  if (result.commits.length === 0) return NOT_COVERED_EXIT
   return violations > 0 ? 1 : 0
 }
 

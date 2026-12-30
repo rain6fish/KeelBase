@@ -18,28 +18,31 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { mapBusinessSpec } from './generator/business-spec.mjs';
+import { NOT_COVERED_EXIT } from './check-all-core.mjs';
 
 const SPEC_DIR = resolve(process.cwd(), '.keelbase/business-spec');
 const failures = [];
 let checked = 0;
 
 // Not covered is not a pass: a checkout with no specs judged nothing, and `check:all` must show that
-// instead of drawing a green row. Exit 3 means "nothing was checked"; 1 stays "a spec failed".
-// 未覆盖不是通过：没有 spec 的检出什么都没判，`check:all` 必须显示这件事，而不是画成一行绿。退出 3 表示
-// 「什么都没检查」；1 仍是「某个 spec 失败」。
+// instead of drawing a green row. Exit 4 means "nothing was checked" (its own code — 3 also spells
+// "unexpected failure" in another gate, and the two must not share a number); 1 stays "a spec failed".
+// 未覆盖不是通过：没有 spec 的检出什么都没判，`check:all` 必须显示这件事，而不是画成一行绿。退出 4 表示
+// 「什么都没检查」（自成一码 —— 3 在另一道门里表示「意外失败」，两者不能共用一个数字）；1 仍是「某个 spec
+// 失败」。
 let files = [];
 try {
   files = readdirSync(SPEC_DIR).filter((f) => f.endsWith('.json')).sort();
 } catch {
   console.log(`[spec:check] 未覆盖：${SPEC_DIR} 不存在 —— 本次没有 Business Spec 可检查，不算通过。`);
   console.log(`[spec:check] NOT COVERED: ${SPEC_DIR} does not exist — no business spec was checked, so this is not a pass.`);
-  process.exit(3);
+  process.exit(NOT_COVERED_EXIT);
 }
 
 if (files.length === 0) {
   console.log(`[spec:check] 未覆盖：${SPEC_DIR} 下没有 .json —— 本次没有 Business Spec 可检查，不算通过。`);
   console.log(`[spec:check] NOT COVERED: no .json under ${SPEC_DIR} — no business spec was checked, so this is not a pass.`);
-  process.exit(3);
+  process.exit(NOT_COVERED_EXIT);
 }
 
 console.log(`Business Spec 门禁：检查 ${files.length} 个 spec\n`);

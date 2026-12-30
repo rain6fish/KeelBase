@@ -16,9 +16,10 @@
  * the code claim, the 25 leg is an environment reading.
  *
  * Exit codes: 0 = every required workflow is success at the pinned commit; 1 = at least one is not;
- * 2 = the reading could not be taken (network/API failure) — never read as a pass; 3 = the reading
+ * 2 = the reading could not be taken (network/API failure) — never read as a pass; 4 = the reading
  * could be taken but the pinned commit has no CI run (or a required workflow has none) — **not
- * observed**, which is unverified, never red.
+ * observed**, which is unverified, never red. It is 4 rather than 3 because 3 also spells "unexpected
+ * failure" in another gate; "nothing was observed" and "the gate crashed" must not share a number.
  *
  * 读三个活跃仓在各自钉住提交上的 CI 状态。
  *
@@ -31,8 +32,9 @@
  * 代码主张，25 腿是环境读数。
  *
  * 退出码：0 = 每个必需工作流在钉住的提交上都 success；1 = 至少一个不是；2 = 读不到（网络/API 失败）
- * —— 绝不当成通过；3 = 读得到但钉住的提交没有 CI run（或某个必需工作流没有）—— **未观测**，
- * 属未核，**不是红**。
+ * —— 绝不当成通过；4 = 读得到但钉住的提交没有 CI run（或某个必需工作流没有）—— **未观测**，
+ * 属未核，**不是红**。用 4 而不是 3，是因为另一道门把 3 同时拼作「意外失败」——「什么都没观测到」与
+ * 「门崩了」不能共用一个数字。
  */
 import { writeFileSync } from 'node:fs';
 
@@ -147,5 +149,5 @@ if (outFile) {
 }
 if (unreadable > 0) process.exit(2);
 if (failures > 0) process.exit(1);
-if (unobserved > 0) process.exit(3);
+if (unobserved > 0) process.exit(4);
 process.exit(0);

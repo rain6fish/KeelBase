@@ -10,10 +10,14 @@
 //
 // The checker itself is a vendored copy of the one in `KeelBase-Vue-Pro`; the last case asserts its
 // digest against `check-commit-order.vendor.json`, so a local edit that does not move the pin is a
-// failure rather than a silent second version.
+// failure rather than a silent second version. `sha256` is this repository's pinned digest; when
+// `upstreamSha256` is also present, the copy deliberately diverges from `sourceCommit` and the
+// `divergence` note says why (the not-covered exit code, 2026-12-30).
 //
 // 检查器本身是 `KeelBase-Vue-Pro` 那一份的 vendored 副本；最后一条用例把它的摘要对到
 // `check-commit-order.vendor.json`，于是「改了本地副本却没挪 pin」是失败，而不是悄悄多出的第二个版本。
+// `sha256` 是本仓钉住的摘要；当文件里同时有 `upstreamSha256` 时，说明本副本有意偏离 `sourceCommit`，
+// 由 `divergence` 写明原因（未覆盖的退出码，2026-12-30）。
 //
 // usage: node --test scripts/check-commit-order.test.mjs
 
@@ -148,9 +152,9 @@ test('a bare merge is not reported and does not fail', () =>
 test('only commits inside the range are judged', () =>
   withRepo([ZH_FIRST], (dir) => {
     const old = commitMessage(dir, EN_FIRST)
-    // Keep the range non-empty (an empty range is "not covered", exit 3, see below): the point here is
+    // Keep the range non-empty (an empty range is "not covered", exit 4, see below): the point here is
     // that the Chinese-first commit sitting at the base is outside `old..HEAD` and is not judged.
-    // 区间要保持非空（空区间 = 未覆盖、退 3，见下）：本用例要看的是「基线那笔中文在前不在区间内、不判」。
+    // 区间要保持非空（空区间 = 未覆盖、退 4，见下）：本用例要看的是「基线那笔中文在前不在区间内、不判」。
     commitMessage(dir, 'unrelated: add a note\n\nEnglish only.\n')
     const r = run(['--base', old], dir)
     assert.equal(r.status, 0, r.stdout)
@@ -175,19 +179,19 @@ test('--json prints JSON and nothing else', () =>
   }))
 
 // An empty range judged nothing, and calling that a clean run is the shape a pre-push reader takes as
-// "the messages were checked and are fine". Exit 3 says so; `--report-only` keeps its "always 0".
+// "the messages were checked and are fine". Exit 4 says so; `--report-only` keeps its "always 0".
 //
-// 空区间什么都没判，把它报成干净通过，正是推前读者会读成「信息查过了、没问题」的形状。退出 3 明说这件事；
+// 空区间什么都没判，把它报成干净通过，正是推前读者会读成「信息查过了、没问题」的形状。退出 4 明说这件事；
 // `--report-only` 维持「总是 0」。
 test('an empty range is not covered, not a clean pass', () =>
   withRepo([EN_FIRST], (dir) => {
     const r = run(['--base', 'HEAD'], dir)
-    assert.equal(r.status, 3, r.stdout)
+    assert.equal(r.status, 4, r.stdout)
     assert.match(r.stdout, /NOT COVERED|未覆盖/)
     assert.match(r.stdout, /0 commit\(s\) judged/)
 
     const json = run(['--base', 'HEAD', '--json'], dir)
-    assert.equal(json.status, 3, json.stdout)
+    assert.equal(json.status, 4, json.stdout)
     assert.equal(JSON.parse(json.stdout).notCovered, true)
 
     const reportOnly = run(['--base', 'HEAD', '--report-only'], dir)
@@ -231,12 +235,20 @@ test('an unknown argument, a missing value and a triple-dot range are usage erro
 test('the vendored checker matches its pin', () => {
   const vendor = JSON.parse(
     fs.readFileSync(new URL('./check-commit-order.vendor.json', import.meta.url), 'utf8'))
+  // A recorded divergence is allowed only when it is stated: the pinned digest must differ from the
+  // upstream one and the note must say why.
+  // 记录在案的偏离只有写明时才允许：钉住的摘要必须与上游的不同，且备注要说出原因。
+  if (vendor.upstreamSha256) {
+    assert.notEqual(vendor.sha256, vendor.upstreamSha256, 'a recorded divergence must differ from the upstream digest')
+    assert.ok(vendor.divergence, 'a recorded upstreamSha256 must carry the divergence note')
+  }
   const normalised = fs.readFileSync(SCRIPT, 'utf8').replace(/\r\n/g, '\n')
   const digest = createHash('sha256').update(normalised, 'utf8').digest('hex')
   assert.equal(
     digest,
     vendor.sha256,
-    `this copy no longer matches ${vendor.sourceRepo}@${vendor.sourceCommit}:${vendor.sourcePath}; `
-      + 'if the change is intended, re-vendor and move the pin in the same commit',
+    `this copy no longer matches ${vendor.sourceRepo}@${vendor.sourceCommit}:${vendor.sourcePath} `
+      + `(pinned digest ${vendor.sha256}); if the change is intended, re-vendor and move the pin in the `
+      + 'same commit',
   )
 })

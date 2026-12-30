@@ -126,7 +126,7 @@ if (prerequisites.length > 0) {
   );
 }
 
-const failures = runSteps({ steps });
+const { failures, notCovered } = runSteps({ steps });
 
 /**
  * The half this table cannot show. Printed on every run — pass or fail — because the reader who sees a
@@ -156,7 +156,7 @@ printNotCovered();
 
 const total = steps.length;
 const secs = ((Date.now() - started) / 1000).toFixed(1);
-const summary = summarize({ total, failures, seconds: secs });
+const summary = summarize({ total, failures, notCovered, seconds: secs });
 const exitCode = exitCodeFor(failures);
 // `exitCode` rather than `process.exit`: a hard exit can drop the last lines of a pipe on Windows, and
 // the summary is exactly what a failure needs to keep. The code is the same 0/1 either way.

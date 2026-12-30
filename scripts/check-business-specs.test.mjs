@@ -30,7 +30,7 @@ test('a missing business-spec directory is not covered, not a pass', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kb-business-specs-'));
   try {
     const r = run(dir);
-    assert.equal(r.status, 3, r.out);
+    assert.equal(r.status, 4, r.out);
     assert.match(r.out, /not covered|未覆盖/i);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -42,7 +42,7 @@ test('an empty business-spec directory is not covered, not a pass', () => {
   try {
     mkdirSync(join(dir, '.keelbase/business-spec'), { recursive: true });
     const r = run(dir);
-    assert.equal(r.status, 3, r.out);
+    assert.equal(r.status, 4, r.out);
     assert.match(r.out, /not covered|未覆盖/i);
   } finally {
     rmSync(dir, { recursive: true, force: true });
