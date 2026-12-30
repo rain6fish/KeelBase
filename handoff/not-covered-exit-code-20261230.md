@@ -40,7 +40,9 @@
 
 ## 4. 注意（未完成）
 
-- `check-commit-order.mjs` 是 `KeelBase-Vue-Pro` 的 vendored 副本。上游（`98aea6f1f5`）仍是退 3；
+- `check-commit-order.mjs` 是 `KeelBase-Vue-Pro` 的 vendored 副本。上游 `98aea6f1f5` 仍是退 3；
   本仓按「不推送」约束只改本地副本，pin 文件新增 `upstreamSha256` + `divergence` 说明，`sha256` 仍是本仓副本的摘要（`check-commit-order.test.mjs` 核对它，并断言偏离必须写明）。
-  **下一次前移 pin 之前，先回上游改掉空区间退出码**，再更新 `sourceCommit`/`sha256` 并删掉 `divergence`。
+  2026-12-30 晚已在上游仓 `KeelBase-Vue-Pro` 本地提交同一改动（空区间退 4，`scripts/gates.mjs` 把
+  `commit-order` 的 `undecidedExitCode` 声明为 4，`gates.test.mjs` 同步），**尚未推送**。
+  **上游推送之后**：主仓按新 `sourceCommit` + 新上游摘要重 vendor，删掉 `upstreamSha256`/`divergence`。
 - `Server-NestJS/specs/protocol/scripts/` 下另有一份更旧的快照（pin 到 `0861e60c`），属协议向量集，不在 `check:all`，本批未动。
