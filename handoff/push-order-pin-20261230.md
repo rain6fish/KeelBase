@@ -65,6 +65,9 @@
   `keelbase-contract` 必须最前（同一种 pin 依赖，见 `scripts/push-all-repos.sh:333-337`），
   说明「被 pin 的仓先推」是这张表已知的纪律；本次只是主仓的 pin 依赖对象换成了另一行。
 
+**裁定（用户，2026-12-30）：晚上一起推。** 不走「先手推 VP」，按默认表顺序由夜间脚本一次推完；
+接受上述窗口（典型 1–2 分钟）与「VP 的 GitHub 推送失败时窗口延续到下一次成功运行」这一残余风险。
+
 ## 4 · 未推盘点与 check:all 现状
 
 - 主仓 `git log github/main..HEAD --oneline`：6 笔未推（`32adff57` 收紧接线判据 → `a4d9a92b` 补 pin 的
