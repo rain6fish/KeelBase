@@ -61,14 +61,17 @@ export function isMissingOrAborted(err) {
 }
 
 /**
- * The one status meaning "this step judged nothing" — a gate that found no input (an empty commit range, a
- * checkout with no business specs). It is deliberately a code of its own: 3 used to carry this meaning in
- * two gates and "an unexpected failure" in a third, and the scheduler cannot tell those apart. A not-covered
- * step is neither a pass nor a failure; the summary counts it separately and it never fails the gate.
+ * The one status meaning "this step reached no verdict" — a gate that found no input (an empty commit
+ * range, a checkout with no business specs), or one that had input it could not read (the contract release
+ * gate when the contract remote is unreachable). It is deliberately a code of its own: 3 used to carry
+ * this meaning in two gates and "an unexpected failure" in a third, and the scheduler cannot tell those
+ * apart. A not-covered step is neither a pass nor a failure; the summary counts it separately and it never
+ * fails the gate.
  *
- * 唯一一个「这一步什么都没判」的状态 —— 一个没有输入的校验（空提交区间、没有 business spec 的检出）。
- * 它刻意自成一码：3 曾在两道门里表示这个意思，又在第三道门里表示「意外失败」，调度方分不出来。
- * 未覆盖的步骤既不是通过，也不是失败；汇总单独计数，且永远不会让整道门变红。
+ * 唯一一个「这一步没有得出结论」的状态 —— 一个没有输入的校验（空提交区间、没有 business spec 的检出），
+ * 或输入读不出的校验（契约远端不可达时的契约发版闸）。它刻意自成一码：3 曾在两道门里表示这个意思，
+ * 又在第三道门里表示「意外失败」，调度方分不出来。未覆盖的步骤既不是通过，也不是失败；汇总单独计数，
+ * 且永远不会让整道门变红。
  */
 export const NOT_COVERED_EXIT = 4;
 
@@ -119,7 +122,7 @@ export function runSteps({ steps, write = (s) => process.stdout.write(s) }) {
         write(`○  ${seconds}s  not covered\n`);
         write(`    → ${command}  (cwd: ${step.dir})\n`);
         if (tail) write(`    ${tail}\n`);
-        write(`    [${describeExit(err)}]  未覆盖 / not covered — the step judged nothing; it is counted apart from failures\n`);
+        write(`    [${describeExit(err)}]  未覆盖 / not covered — the step reached no verdict (it judged nothing, or could not read its input); it is counted apart from failures\n`);
         notCovered.push({ label: step.label, command, dir: step.dir, status: describeExit(err) });
         continue;
       }
@@ -150,9 +153,9 @@ export function summarize({ total, failures, notCovered = [], seconds }) {
     lines.push(`\n  本次 ${nc} 项未覆盖（既不算通过，也不算失败）：`);
     lines.push(`  ${nc} step(s) not covered this run — neither a pass nor a failure:`);
     for (const n of notCovered) lines.push(`  ○ ${n.label}  —  ${n.command}  (cwd: ${n.dir})  [${n.status}]`);
-    lines.push('  未覆盖说明这道门这次没有输入可判；让它有东西可判，再读它的结论。');
-    lines.push('  Not covered means the gate had nothing to judge this run; give it input before reading a');
-    lines.push('  verdict out of it.');
+    lines.push('  未覆盖说明这道门这次没有判到结论：没有输入，或输入读不出。给它可读的输入，再读它的结论。');
+    lines.push('  Not covered means the gate reached no verdict this run — no input, or input it could not');
+    lines.push('  read; give it readable input before reading a verdict out of it.');
   };
   if (failures.length > 0) {
     lines.push(
@@ -166,7 +169,7 @@ export function summarize({ total, failures, notCovered = [], seconds }) {
     notCoveredLines();
     lines.push(
       '\n本门没有失败项；未覆盖的步骤这次什么都没判。\n' +
-        'No failing step; the not-covered steps judged nothing this run.\n',
+        'No failing step; the not-covered steps reached no verdict this run.\n',
     );
   } else {
     lines.push(`\n[check-all] ${total}/${total} 全过（${seconds}s）`);

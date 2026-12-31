@@ -14,7 +14,9 @@
  * Criteria, each one falsifiable from the tree itself:
  *
  *   C1. The pin commit is reachable on the contract remote (`git ls-remote`). A pin nobody can fetch
- *       is a claim about a tree that may not exist elsewhere; unreadable remote = UNVERIFIED = red.
+ *       is a claim about a tree that may not exist elsewhere; an unreadable remote is UNVERIFIED. When
+ *       the only unverifiable criteria are the two remote reads, the run exits 4 — not a pass and not a
+ *       verdict on the tree; a release reader treats it as a non-pass all the same.
  *   C2. Both READMEs name the same contract version on the `main` row, that version is a tag in the
  *       contract checkout, and the tag is on the remote.
  *   C3. The pin sits on that tag or descends from it. If it descends, the commits it adds must not
@@ -41,7 +43,8 @@
  * 判据逐条可反向证伪：
  *
  *   C1. pin 提交在契约远端可达（`git ls-remote`）。谁也取不到的 pin，是对一棵可能不存在于别处的树
- *       的声称；远端读不出 = **未核验** = 红。
+ *       的声称；远端读不出是**未核验**。当全部未核验只来自两处远端读取时，整体退出 4 —— 既不是通过，
+ *       也不是对这棵树的判决；发布侧读者照样把它当作非 PASS。
  *   C2. 两版 README 的 `main` 行写着同一个契约版本，该版本是契约检出里的 tag，且该 tag 在远端。
  *   C3. pin 落在该 tag 上、或由它派生。若由它派生，多出来的提交不得携带仍在暂缓中的能力 ——
  *       把 `main` 末端钉进来，正是成员性改动在 2026-11-04 进入本仓快照的方式。
@@ -56,6 +59,15 @@
  *   node scripts/check-contract-release-gate.mjs [--root <dir>] [--contract <dir>] [--java <dir>] [--java-ref <ref>]
  *   Default contract: <root>/Server-NestJS/specs/protocol; default Java: ../KeelBase4J or $KEELBASE_JAVA_REPO.
  *   默认契约目录：<root>/Server-NestJS/specs/protocol；默认 Java 仓：../KeelBase4J 或 $KEELBASE_JAVA_REPO。
+ *
+ * Exit / 退出码:
+ *   0 — every criterion holds. / 判据全过。
+ *   1 — a criterion was judged and found false, or a local dependency is missing (contract checkout,
+ *       release tags, Java checkout). / 有判据判了不过，或缺本地依赖（契约检出、发布 tag、Java 检出）。
+ *   4 — nothing was judged false, and the only unverifiable criteria were the remote reads. Not a pass:
+ *       the release precheck, CI and release-gate.sh all treat any non-zero as a failure.
+ *       / 没有判据被判不过，且全部未核验只来自远端读取。不是通过：发布预检、CI 与 release-gate.sh
+ *       都把任何非零当作失败。
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -176,15 +188,27 @@ function schemaDeclaresFields(contract, rev, schema) {
 
 const failures = [];
 const notes = [];
-// Criteria that could not be judged because a dependency was missing (no remote, no contract checkout,
-// no Java checkout). They still fail — a release must not ship a claim nobody can verify — but the closing
-// block names them apart from the criteria that were actually judged and found false, so a reader of the
-// last lines can tell "the tree is wrong" from "this machine could not look".
+// Criteria that could not be judged because a dependency was missing (no contract checkout, unreadable
+// remote, no Java checkout). They never pass — a release must not ship a claim nobody can verify — but the
+// closing block names them apart from the criteria that were actually judged and found false, so a reader
+// of the last lines can tell "the tree is wrong" from "this machine could not look".
 //
-// 因**缺依赖**而判不了的判据（远端读不出、契约检出不在、Java 检出不在）。它们仍然失败 —— 发布不得带上
+// The remote reads are tracked apart from the rest because they are the one outage that says nothing about
+// the tree: when every unverifiable criterion is a remote read and nothing was judged false, the run exits
+// 4 (not covered) rather than 1. A missing local dependency stays 1 — this machine can fix it, and a gate
+// that quietly degraded to "not covered" would hide C5 on any machine without the Java checkout. Every
+// release consumer (release-gate.sh, CI, the precheck) still reads any non-zero as a failure.
+//
+// 因**缺依赖**而判不了的判据（契约检出不在、远端读不出、Java 检出不在）。它们永不通过 —— 发布不得带上
 // 一个谁也核验不了的声称 —— 但收尾块把它们与「真判了、且不过」的判据分开点名，于是只读最后几行的人也能
 // 分清「树错了」与「这台机器看不了」。
+//
+// 远端读取单独记一类，因为它是唯一一种「对这棵树什么也没说」的故障：当全部未核验都来自远端读取、且没有
+// 判据被判不过时，整体退出 4（未覆盖）而不是 1。缺本地依赖仍退 1 —— 这台机器修得了它，而一道悄悄降级成
+// 「未覆盖」的闸会让任何没装 Java 检出的机器看不见 C5。发布侧读者（release-gate.sh、CI、预检）照样把
+// 任何非零当作失败。
 const unverifiable = [];
+const unverifiableRemote = [];
 
 function pass(id, title, evidence = []) {
   console.log(`✓ ${id} ${title}`);
@@ -198,8 +222,9 @@ function fail(id, title, evidence = [], advice = []) {
   failures.push(`${id} ${title}`);
 }
 
-function unverified(id, title, why, advice = []) {
+function unverified(id, title, why, advice = [], kind = 'dependency') {
   unverifiable.push(id);
+  if (kind === 'remote') unverifiableRemote.push(id);
   fail(id, `${title} —— 无法核验 / UNVERIFIED`, [why], advice);
 }
 
@@ -238,11 +263,14 @@ function compareVersion(a, b) {
 function readRemote(contract) {
   const url = git(contract, ['remote', 'get-url', 'origin']);
   if (!url.ok) {
-    return { ok: false, why: '契约检出没有 `origin` 远端 / the contract checkout has no `origin` remote' };
+    // A checkout that cannot even name a remote is a defect in this clone, not an outage: it stays a
+    // failure, never "not covered".
+    // 连远端都点不出来的检出是本克隆的缺陷，不是断网：它仍是失败，不会变成「未覆盖」。
+    return { ok: false, kind: 'dependency', why: '契约检出没有 `origin` 远端 / the contract checkout has no `origin` remote' };
   }
   const r = git(contract, ['ls-remote', 'origin']);
   if (!r.ok) {
-    return { ok: false, why: `git ls-remote origin 失败：${r.stderr || `exit ${r.status}`}` };
+    return { ok: false, kind: 'remote', why: `git ls-remote origin 失败：${r.stderr || `exit ${r.status}`}` };
   }
   const refs = r.stdout
     .split('\n')
@@ -341,7 +369,7 @@ function main() {
     unverified('C1', 'pin 在远端可达', remote.why, [
       'git -C Server-NestJS/specs/protocol remote -v',
       'git -C Server-NestJS/specs/protocol fetch --tags origin',
-    ]);
+    ], remote.kind);
   } else {
     // Prefer a tag in the evidence: the pin is normally a release, and `refs/heads/release/...` says
     // less to a reader even when it points at the same commit.
@@ -399,7 +427,7 @@ function main() {
     } else {
       claimCommit = localTag.stdout;
       if (!remote.ok) {
-        unverified('C2', 'README 声称的 tag 在远端', remote.why);
+        unverified('C2', 'README 声称的 tag 在远端', remote.why, [], remote.kind);
       } else {
         const remoteTag = remoteTagCommit(remote, claimed);
         if (!remoteTag) {
@@ -646,6 +674,21 @@ function finish() {
   console.log('');
   if (failures.length > 0) {
     const judged = failures.length - unverifiable.length;
+    // Nothing was judged false, and every unverifiable criterion is a remote read: this run has no verdict
+    // on the tree. Exit 4 says exactly that. Any judged failure, or any missing local dependency, keeps
+    // exit 1 — see the comment above `unverifiable`.
+    // 没有判据被判不过，且全部未核验都是远端读取：这次运行对树没有任何判决，退出 4 正是这个意思。
+    // 只要有一条判了不过、或缺了本地依赖，仍是退出 1 —— 见 `unverifiable` 上方的注释。
+    const onlyRemote = judged === 0 && unverifiable.length > 0 && unverifiable.length === unverifiableRemote.length;
+    if (onlyRemote) {
+      console.error(
+        `[contract-release-gate] NOT VERIFIED —— ${unverifiable.length} 条判据无法核验：${unverifiable.join('、')}（远端读不出；没有任何判据被判不过）\n` +
+          `    NOT VERIFIED — ${unverifiable.length} unverifiable (${unverifiable.join(', ')}): the remote could not be read and no criterion was judged false. ` +
+          'Exit 4 is neither a pass nor a verdict on the tree; every release reader treats it as a non-pass.',
+      );
+      for (const f of failures) console.error(`  ○ ${f}`);
+      process.exit(4);
+    }
     const classLine =
       unverifiable.length > 0
         ? `（其中 ${judged} 条判了不过，${unverifiable.length} 条无法核验：${unverifiable.join('、')} —— 缺依赖时它们不判树，但也**不放行**）\n` +

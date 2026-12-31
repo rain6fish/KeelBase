@@ -76,11 +76,12 @@ fi
 # The 2026-10-31 decision kept the membership change (tableIds / verifiedIds / unverifiedIds) out of
 # v1.17.0 and v1.18.0. Before this gate the rule lived only in prose, so a release that claimed it
 # anyway did not fail. This is that failure: the claim is read from the contract tree, not from prose,
-# and a tree that cannot be read is red rather than skipped. The sibling Java checkout comes from
-# `--java` or `KEELBASE_JAVA_REPO`.
+# and a tree that cannot be read is never skipped: the gate exits 4 and the line below fails the release
+# gate all the same. The sibling Java checkout comes from `--java` or `KEELBASE_JAVA_REPO`.
 # 2026-10-31 那条裁决把成员性改动（tableIds / verifiedIds / unverifiedIds）挡在 v1.17.0 与 v1.18.0
 # 之外，此前只活在散文里：照样声称它的发布不会失败。这道闸就是那次失败 —— 声称从契约树里读，不从
-# 文档里读；读不出一律判红，没有 skip。同级 Java 检出由 `--java` 或 `KEELBASE_JAVA_REPO` 指定。
+# 文档里读；读不出一律不放行：闸退 4，下面的门禁行照样判 FAIL，没有 skip。同级 Java 检出由 `--java`
+# 或 `KEELBASE_JAVA_REPO` 指定。
 echo "→ [Contract] 契约成员性（声称的能力 vs 实现方）"
 if node scripts/check-contract-release-gate.mjs >/dev/null 2>&1; then
   gate "Contract(契约成员性)" pass

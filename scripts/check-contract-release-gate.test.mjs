@@ -184,7 +184,7 @@ function makeWorld({
   git(java, ['add', '-A']);
   git(java, ['commit', '-q', '-m', 'java fixture']);
 
-  return { root, java };
+  return { root, contract, java };
 }
 
 const run = ({ root, java }) =>
@@ -232,17 +232,55 @@ test('the same path without the capability fields is not a claim: exit 0 / 同�
   assert.match(r.stdout, /PASS/);
 });
 
-test('an unreadable remote is UNVERIFIED, not skipped: exit 1 / 远端读不出是未核验、不是跳过：退出 1', () => {
+test('a checkout with no origin is UNVERIFIED, never not-covered: exit 1 / 没有 origin 的检出是未核验、不是未覆盖：退出 1', () => {
   const world = makeWorld({ origin: false });
   const r = run(world);
   assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /无法核验 \/ UNVERIFIED/);
   assert.match(r.stdout, /no `origin` remote/);
-  // The closing block names the class apart from a judged failure — and still fails.
-  // 收尾块把这一类与「判了不过」分开点名 —— 并且照样失败。
+  // The closing block names the class apart from a judged failure — and still fails. A checkout that
+  // cannot name a remote is a defect in this clone, not an outage, so it is not the exit-4 case.
+  // 收尾块把这一类与「判了不过」分开点名 —— 并且照样失败。点不出远端的检出是本克隆的缺陷、不是断网，
+  // 所以它不是退出 4 的那种情况。
   assert.match(r.stderr, /0 条判了不过，2 条无法核验/);
   assert.match(r.stderr, /C1、C2/);
   assert.match(r.stderr, /不放行/);
+});
+
+// The outage case: the remote exists but cannot be read — its directory is gone, which fails the same
+// `git ls-remote` an unreachable GitHub does. Nothing was judged false, so the run exits 4 (not covered):
+// no verdict on the tree. The next case holds down that this can never hide a real failure.
+// 断网那种情况：远端存在但读不出 —— 这里把它的目录删掉，与 GitHub 不可达走同一条 `git ls-remote` 失败。
+// 没有判据被判不过，所以整体退出 4（未覆盖）：这次运行对树没有判决。下一个用例钉死它绝不掩盖真失败。
+test('a remote that cannot be read is UNVERIFIED, not a verdict: exit 4 / 远端读不出是未核验、不是判决：退出 4', () => {
+  const world = makeWorld({});
+  git(world.contract, ['remote', 'set-url', 'origin', join(world.root, '..', 'gone.git')]);
+  const r = run(world);
+  assert.equal(r.status, 4, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /无法核验 \/ UNVERIFIED/);
+  assert.match(r.stderr, /NOT VERIFIED/);
+  assert.match(r.stderr, /C1、C2/);
+  // Not a pass, and not the judged-failure block either.
+  // 不是通过，也不是「判了不过」那一块。
+  assert.doesNotMatch(r.stderr, /FAIL ——/);
+  assert.doesNotMatch(r.stderr, /PASS/);
+});
+
+test('an unreadable remote does not hide a judged failure: exit 1 / 远端读不出不得掩盖真判决：退出 1', () => {
+  const world = makeWorld({ membershipInRelease: true, javaImplemented: false });
+  git(world.contract, ['remote', 'set-url', 'origin', join(world.root, '..', 'gone.git')]);
+  const r = run(world);
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /FAIL ——/);
+  assert.match(r.stdout, /audit-membership-v3/);
+});
+
+test('a missing Java checkout stays a failure, never not-covered: exit 1 / 缺 Java 检出仍是失败、不是未覆盖：退出 1', () => {
+  const world = makeWorld({ membershipInRelease: true, javaImplemented: true });
+  const r = run({ root: world.root, java: join(world.root, '..', 'no-java-checkout') });
+  assert.equal(r.status, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /不是 git 检出/);
+  assert.match(r.stderr, /FAIL ——/);
 });
 
 test('a tag that never reached the remote fails: exit 1 / 没到远端的 tag 失败：退出 1', () => {

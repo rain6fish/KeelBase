@@ -92,7 +92,8 @@ its executable form today.
   registry v2, registry paths (strict), and the family block (`contract/package.json`:12).
 - In this repository, `npm run check:contract-release-gate` is the membership gate with five falsifiable
   criteria (`scripts/check-contract-release-gate.mjs`:16-28):
-  - C1 — the pin commit is reachable on the contract remote; unreadable remote = unverified = red.
+  - C1 — the pin commit is reachable on the contract remote; an unreadable remote is unverified (the run
+    exits 4 when that is the only unreadable thing, and 4 is still not a pass).
   - C2 — both READMEs name the same contract version on the `main` row, and that version is a tag on the
     remote.
   - C3 — the pin sits on that tag or descends from it, and added commits carry no parked capability.
@@ -271,7 +272,7 @@ External 已降级为 1.0 后的增长里程碑、不阻塞发布（`release-gat
   （strict）、family block（`contract/package.json`:12）。
 - 本仓里，`npm run check:contract-release-gate` 是成员性发版闸，五条判据都可反向证伪
   （`scripts/check-contract-release-gate.mjs`:16-28）：
-  - C1 —— pin 提交在契约远端可达；远端读不出 = 未核验 = 红。
+  - C1 —— pin 提交在契约远端可达；远端读不出是未核验（当它是唯一的未核验来源时整体退出 4，而 4 仍不是通过）。
   - C2 —— 两版 README 的 `main` 行写着同一个契约版本，且该版本是远端上的 tag。
   - C3 —— pin 落在该 tag 上或由它派生，多出来的提交不携带仍在暂缓中的能力。
   - C4 —— 声称的版本由上一个发布 tag 派生。

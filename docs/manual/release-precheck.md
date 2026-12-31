@@ -55,7 +55,7 @@
 | 生成器/CLI | `node --test scripts/keelbase-init.test.mjs` + `node --test scripts/keelbase-plugin.test.mjs` | 全过 |
 | Gate 1 Golden Application | `./scripts/verify-golden-application.sh` | 9 项 PASS（AI CRM 一次跑通闭环 + Build + Provenance）|
 | 文档-端点一致性 | `node scripts/verify-endpoint-docs.mjs` | 声明端点（CLAUDE.md §9）全在代码中，0 条缺失 |
-| 契约成员性发版闸 | `npm run check:contract-release-gate` | pin 远端可达 · README=pin 的 tag · 由上一发布 tag 切出 · 声称的能力都有实现方（缺一样即红） |
+| 契约成员性发版闸 | `npm run check:contract-release-gate` | pin 远端可达 · README=pin 的 tag · 由上一发布 tag 切出 · 声称的能力都有实现方（缺一样即红；仅远端读不出时退 4——仍非 PASS，见下「红的两种含义」） |
 | Release Gate | `./scripts/release-gate.sh` | 确定性 Gate 全 PASS |
 | 发布镜像冒烟 | `bash scripts/image-smoke.test.sh`（自检）· CI job `smoke` 跑 `scripts/image-smoke.sh` | 空密钥与轮询超时两条负向控制各自 fail-loud；真实镜像 exit 0 |
 | 治理库迁移一致性 | `cd Server-NestJS && npx jest src/config/governance-migrations.spec.ts` | 本次 diff 若触及 `src/governance-shared/entities/*.ts` 或 `src/common/audit-chain/audit-chain-lock.entity.ts`，必须有对应的 `src/migrations-governance/` 迁移并在 `src/config/governance-migrations.ts` 登记，用例全绿；CHANGELOG 写明治理库迁移状态（当前 `migrationsRun: false` —— 迁移已具备、启动不自动执行） |
@@ -76,7 +76,7 @@
 
 #### 契约发版闸：红的两种含义（硬规则）
 
-> 由来：v1.4.2 发布期间（11-16 / 11-17 / 11-18）契约闸红了三次——两次是本机到 GitHub 的 git 通道不可达（C1/C2 `UNVERIFIED`），一次是**真漂移**（pin `954ff7c` 落后契约 main `2c7f229`）。两种红的退出码都是 1，处置却相反：把 `UNVERIFIED` 当成漂移去前移 pin，会把 pin 指向未推送的提交，让 `actions/checkout submodules: true` 的 job 大面积检出失败。**先读判据原文，再决定动作。**
+> 由来：v1.4.2 发布期间（11-16 / 11-17 / 11-18）契约闸红了三次——两次是本机到 GitHub 的 git 通道不可达（C1/C2 `UNVERIFIED`），一次是**真漂移**（pin `954ff7c` 落后契约 main `2c7f229`）。两种红都不是通过（判了不过退 1，仅远端读不出退 4），处置却相反：把 `UNVERIFIED` 当成漂移去前移 pin，会把 pin 指向未推送的提交，让 `actions/checkout submodules: true` 的 job 大面积检出失败。**先读判据原文，再决定动作。**
 
 **运行前先探活**（通道不通时，后面的红项说明不了 pin 的任何事）：
 
@@ -87,12 +87,12 @@ git -C Server-NestJS/specs/protocol ls-remote --exit-code origin refs/heads/main
 - 退出码 0 ⇒ 远端可读，继续跑闸；
 - 非 0 ⇒ 通道不通：先按下面「环境」行处理，**不要**此时跑闸并据其红项做判断。
 
-**红项按判据原文分流**（`node scripts/check-contract-release-gate.mjs`；两种红的退出码都是 1，别用退出码区分）：
+**红项按判据原文分流**（`node scripts/check-contract-release-gate.mjs`；判了不过退 1、仅远端读不出退 4，两者都不是 PASS——别把 4 当绿，也别用退出码区分漂移与环境）：
 
 | 判据原文（逐字） | 含义 | 处置 |
 |---|---|---|
 | `✗ C1 pin 在远端可达`，证据行 `pin <sha> 不在 <url> 的任何 ref 上` | **真漂移**：pin 是一个远端不认识的提交（通常是契约 main 前进了、本仓 pin 没跟上） | **停**。把 pin 前移到契约远端 `main`（`git -C Server-NestJS/specs/protocol ls-remote origin refs/heads/main` 取 sha），随发布分支合并、重推，**等这笔提交在新 CI run 上绿**再继续；不得跳过 CI 直接打 tag。 |
-| `✗ C1 pin 在远端可达 —— 无法核验 / UNVERIFIED`（C2 `README 声称的 tag 在远端 —— 无法核验 / UNVERIFIED` 同理） | **环境**：远端读不出（代理 / 网络 / 443 不可达）。pin 是否漂移**没有任何证据** | **先验代理与连通性，可重试；不得移动 pin**。用 `gh api` / `curl` / 裸 `git ls-remote` 三路对照，确认是网络而不是漂移。恢复后**同一棵树**重跑应回 PASS。 |
+| `✗ C1 pin 在远端可达 —— 无法核验 / UNVERIFIED`（C2 `README 声称的 tag 在远端 —— 无法核验 / UNVERIFIED` 同理） | **环境**：远端读不出（代理 / 网络 / 443 不可达），整体退出 4。pin 是否漂移**没有任何证据** | **先验代理与连通性，可重试；不得移动 pin**。用 `gh api` / `curl` / 裸 `git ls-remote` 三路对照，确认是网络而不是漂移。恢复后**同一棵树**重跑应回 PASS。 |
 | 重试后仍 `UNVERIFIED` | 未核验 | 报「**无法核验，不是绿**」并**停**。不得以「其它判据绿了」为由放行，也不得据此前移 pin 或改 README。 |
 
 **重试窗口**：网络红每 5 分钟重跑一次，最多 40 分钟；到点仍 `UNVERIFIED` 按上表最后一行停。
