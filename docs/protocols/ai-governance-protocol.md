@@ -147,7 +147,7 @@ hash           = HMAC-SHA256( key, `${prevHash ?? 'genesis'}|${canonicalJSON(pay
 
 **边界**：只覆盖这两条链，副作用链不在范围内；只数已入链的行（`hash IS NULL` 的遗留行不可见）；`observedAt` 之后的写入要等下一次锚；产出方读的是同一个库，故证明的是「那一刻链看起来如此」，不是「那一刻链是对的」。发布到信任域之外是部署方义务——自持锚是空心承诺。
 
-**校验**：读者把当前链与签名过的链尾对照，结论分 `ok` / `grew`（锚后新增，不是删除）/ `tail-missing` / `tail-replaced` / `last-row-changed`。域外第三方可只用公钥离线验签（`Server-NestJS` 下 `npm run verify:chain-anchor -- <file> --public-key <hex>`）。
+**校验**：读者把当前链与签名过的链尾对照，结论是**封闭六态**（取值与含义以契约仓 `audit-chain-anchor-v1-vector.json` 为准）：`ok`（原样还在）/ `empty`（锚定时未入链、现在仍没有；锚定时为空、之后有行算 `grew`）/ `grew`（锚后新增，不是删除）/ `tail-missing` / `last-row-changed` / `tail-replaced`。域外第三方可只用公钥离线验签（`Server-NestJS` 下 `npm run verify:chain-anchor -- <file> --public-key <hex>`）。
 
 ---
 
@@ -267,20 +267,22 @@ JWT（**HS256**），用共享密钥 `DELEGATION_SECRET` 签名（缺省回退 `
 
 ### 4.6 确认生命周期 / Confirmation Lifecycle
 
-R3/R4 写操作的确认是一个**显式状态机**（跨 Runtime 冻结；机器语料 `specs/protocol/confirmation-lifecycle-v1-vector.json`）：
+R3/R4 写操作的确认是一个**显式状态机**（跨 Runtime 冻结；机器语料 `specs/protocol/confirmation-lifecycle-v2-vector.json`，v1 冻结文本保留在 `confirmation-lifecycle-v1-vector.json` 作历史）：
 
 ```text
-pending ──approve(owner)──▶ approved
+pending ──approve(owner, in_band | out_of_band)──▶ approved
    │
-   ├──── decline(owner) ──▶ declined
+   ├──── decline(owner, in_band | out_of_band) ──▶ declined
    │
-   └──── ttl_elapsed(sys) ─▶ timeout
+   ├──── wait_ttl_elapsed(sys) ─────────────────▶ pending   （只结束等待，行仍在）
+   │
+   └──── offline_ttl_elapsed(sys) ──────────────▶ timeout
 ```
 
-- **状态**（`ai_confirmation_requests.status`）：`pending`（初始）→ `approved` / `declined` / `timeout`（终态）。
+- **状态**（`ai_confirmation_requests.status`）：`pending`（初始）→ `approved` / `declined` / `timeout`（终态）；v2 不新增状态值。
 - **决策 outcome**（SSE `confirmation_decision`）：`approve` / `decline` / `timeout`；`reject` 为 v1 遗留词，服务端归一为 `decline`。
-- **守卫**：仅 **owner** 可 resolve；未知 token / 非 owner 的 resolve **不改变状态**（pending 保留，可被本人继续确认）。
-- **TTL**：pending 超时（默认 **60s**，可经 Settings `confirmation_ttl_seconds` 覆盖）→ 自动 `timeout` + 落库，防 pending 泄漏。
+- **守卫**：仅 **owner** 可 resolve；未知 token / 非 owner 的 resolve **不改变状态**（pending 保留，可被本人继续确认）。离线（`out_of_band`，对话之外）裁决同样只有 owner 本人可做：行已非 pending 的重放是**幂等空操作**，绝不二次执行工具；已过离线窗口的裁决拒绝且不改状态（该行随后由清扫任务转 `timeout`）。
+- **TTL（v2 双窗口）**：**对话内等待**默认 **60s**（可经 Settings `confirmation_ttl_seconds` 覆盖），到期**只结束等待、状态仍 `pending`**；**离线待办**默认 **24h**（86400s，可经 Settings `confirmation_offline_ttl_seconds` 覆盖），到期才自动 `timeout` + 落库，防 pending 泄漏。
 - **run 级（KB-5）**：一次授权 = 一计划批（`kind=run` 行）；run 级 decision 关卡先于逐条，`decline` 整批跳过。
 
 ---
