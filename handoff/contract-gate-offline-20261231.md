@@ -16,5 +16,7 @@
 ## 落地（2026-12-31）
 
 - 采纳方案 A，提交 `897068a2`（6 文件）：闸改三态退出（0/1/4，`finish()` 只在「全部未核验均为远端读取且无判据被判不过」时退 4，打印 `NOT VERIFIED`）；测试新增 3 例；`release-precheck.md` 与 `release-cadence.md` 删去「两种红都退 1」；`check-all-core.mjs` 把「未覆盖」扩为「没有输入，或输入读不出」；`release-gate.sh` 注释同步。
-- 读数：`node --test scripts/check-all.test.mjs scripts/check-contract-release-gate.test.mjs` **20/20**；真仓跑闸 **PASS, exit 0**；两远端 main 已推到 `ebd39709`。
-- 未做：CHANGELOG（仓内暂无 Unreleased 段，按发版流程补）；断网真机端到端复现（由夹具用例「a remote that cannot be read … exit 4」覆盖）。
+- 读数：`node --test scripts/check-all.test.mjs scripts/check-contract-release-gate.test.mjs` **20/20**；真仓跑闸 **PASS, exit 0**。
+- **真机断网复现（2026-12-31 21:22）**：GitHub 443 不通时 `npm run check:all` **36/38 通过、2 项未覆盖、0 失败、EXIT=0（219.6s）**——未覆盖两项为 `check:commit-order`（推送后区间为空）与 `check:contract-release-gate`（**exit 4 / 44.4s，NOT VERIFIED**，C1/C2 读不到远端）。同一棵树、同一时刻，旧版这里会是唯一一条红。日志 `D:/Rain6fish/handoff/checkall-after-exit4-20261231.log`。
+- **网络恢复后复跑（同日 21:30 后）**：**37/38 通过、1 项未覆盖、0 失败、EXIT=0（63.4s）**；契约闸 **✓ 4.1s** 转绿，唯一未覆盖仍是空区间的 `check:commit-order`。日志 `D:/Rain6fish/handoff/checkall-after-github-recovery-20261231.log`。
+- 未做：CHANGELOG（仓内暂无 Unreleased 段，按发版流程补）；断网端到端已由上面的真机复现补上。
