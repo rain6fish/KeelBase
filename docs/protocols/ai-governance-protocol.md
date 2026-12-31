@@ -282,7 +282,7 @@ pending ──approve(owner, in_band | out_of_band)──▶ approved
 - **状态**（`ai_confirmation_requests.status`）：`pending`（初始）→ `approved` / `declined` / `timeout`（终态）；v2 不新增状态值。
 - **决策 outcome**（SSE `confirmation_decision`）：`approve` / `decline` / `timeout`；`reject` 为 v1 遗留词，服务端归一为 `decline`。
 - **守卫**：仅 **owner** 可 resolve；未知 token / 非 owner 的 resolve **不改变状态**（pending 保留，可被本人继续确认）。离线（`out_of_band`，对话之外）裁决同样只有 owner 本人可做：行已非 pending 的重放是**幂等空操作**，绝不二次执行工具；已过离线窗口的裁决拒绝且不改状态（该行随后由清扫任务转 `timeout`）。
-- **TTL（v2 双窗口）**：**对话内等待**默认 **60s**（可经 Settings `confirmation_ttl_seconds` 覆盖），到期**只结束等待、状态仍 `pending`**；**离线待办**默认 **24h**（86400s，可经 Settings `confirmation_offline_ttl_seconds` 覆盖），到期才自动 `timeout` + 落库，防 pending 泄漏。
+- **TTL（v2 双窗口）**：**对话内等待**默认 **60s**，到期**只结束等待、状态仍 `pending`**；**离线待办**默认 **24h**（86400s），到期才自动 `timeout` + 落库，防 pending 泄漏。协议只钉默认值与语义，覆盖入口由各 runtime 自定：`Server-NestJS` 经 Settings `confirmation_ttl_seconds` / `confirmation_offline_ttl_seconds` 配置；Java 侧（`KeelBase-java-starter`）的对话等待窗口走 `keelbase.chat.stream-wait-ms`，离线窗口取默认值。
 - **run 级（KB-5）**：一次授权 = 一计划批（`kind=run` 行）；run 级 decision 关卡先于逐条，`decline` 整批跳过。
 
 ---
