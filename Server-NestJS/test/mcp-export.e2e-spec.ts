@@ -9,6 +9,12 @@ import { createTestApp, registerUser, loginAs, authHeader } from './helpers';
  * HS-10 MCP 出口（AR-2：MCP 即 Adapter）e2e：外部 Agent Framework 以 MCP client 身份
  * 经 JWT 认证 → 控制器 → 治理层，Identity / Permission / Audit 全走通。
  */
+// The window is computed rather than a literal year: a hard-coded one makes the call a no-op the
+// moment the calendar rolls past it.
+// 窗口按当前时间算，不写死年份：写死的那一年一过，这次调用就变成了空跑。
+const RANGE_START = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+const RANGE_END = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+
 describe('MCP Export (HS-10 / AR-2) e2e', () => {
   let app: INestApplication;
   let token: string;
@@ -106,7 +112,7 @@ describe('MCP Export (HS-10 / AR-2) e2e', () => {
       jsonrpc: '2.0',
       id: 3,
       method: 'tools/call',
-      params: { name: 'query_events', arguments: { start: '2026-01-01', end: '2026-12-31' } },
+      params: { name: 'query_events', arguments: { start: RANGE_START, end: RANGE_END } },
     }).expect(201);
     expect(res.body.result.isError).toBe(false);
     const text = res.body.result.content[0].text;
@@ -130,7 +136,7 @@ describe('MCP Export (HS-10 / AR-2) e2e', () => {
       jsonrpc: '2.0',
       id: 5,
       method: 'tools/call',
-      params: { name: 'query_events', arguments: { start: '2026-01-01', end: '2026-12-31' } },
+      params: { name: 'query_events', arguments: { start: RANGE_START, end: RANGE_END } },
     }).expect(201);
 
     const res = await request(app.getHttpServer())

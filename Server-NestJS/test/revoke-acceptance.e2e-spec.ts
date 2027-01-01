@@ -125,11 +125,15 @@ describe('Revoke Contract §2 本地可撤验收（event）', () => {
       .set(authHeader(ownerToken))
       .expect(404);
 
-    // 事件列表不含该 id
+    // 事件列表不含该 id。窗口按当前时间算，不写死年份：写死的那一年一过，事件本就落在窗口外，
+    // 这条断言会变成空跑（就算没被软删也照样通过）。
+    // The window is computed rather than a literal year. Past that year the event sits outside the
+    // window anyway, so the assertion would pass even if the row had not been soft-deleted at all.
+    const day = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
     const list = await request(app.getHttpServer())
       .get('/api/v1/events')
       .set(authHeader(ownerToken))
-      .query({ start: '2026-01-01', end: '2026-12-31' })
+      .query({ start: day(-1), end: day(1) })
       .expect(200);
     const ids = (list.body.data as any[]).map((e: any) => e.id);
     expect(ids).not.toContain(eventId);
