@@ -330,7 +330,11 @@ describe('AW-2 audit reader: field whitelist + org/period scope', () => {
   });
 
   it('aggregate /coverage: the statement’s row counts follow the reader’s org', async () => {
-    const window = 'since=2026-01-01T00:00:00Z&until=2026-12-31T23:59:59Z';
+    // 收尾用算出来的「明天」，不写年份：写死 2026-12-31 会让这条在跨年后数出 0 行。
+    // The window ends at a computed tomorrow rather than a literal year, which would count zero rows
+    // the moment the year rolls over.
+    const until = new Date(Date.now() + 86_400_000).toISOString();
+    const window = `since=2000-01-01T00:00:00Z&until=${until}`;
     const readerRes = await request(app.getHttpServer())
       .get(`/api/v1/audit/coverage?${window}`)
       .set(authHeader(auditor.token))

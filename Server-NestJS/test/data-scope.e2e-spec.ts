@@ -145,10 +145,20 @@ describe('数据范围（权限-2）', () => {
       .expect(201);
     const eventId = created.body.data.id as number;
 
+    // 窗口从事件自身的时间推出来。写死年份会让这条用例每年一月必红：事件是 new Date() 建的，
+    // 列表按 start/end 过滤，跨年之后写死的区间就把它排除在列表之外了。
+    // The window is derived from the event's own time. A literal year turns this into a bomb that
+    // goes off every January: the event is created with `new Date()` while the list filters on the
+    // start/end range, so a hard-coded window excludes it the moment the year rolls over.
+    const dayOf = (t: number): string => new Date(t).toISOString().slice(0, 10);
+    const eventAt = Date.parse(created.body.data.startTime as string);
+    const windowStart = dayOf(eventAt - 86_400_000);
+    const windowEnd = dayOf(eventAt + 86_400_000);
+
     const seenBy = async (token: string) => {
       const list = await request(app.getHttpServer())
         .get('/api/v1/events')
-        .query({ start: '2026-01-01', end: '2026-12-31' })
+        .query({ start: windowStart, end: windowEnd })
         .set(authHeader(token))
         .expect(200);
       const search = await request(app.getHttpServer())
