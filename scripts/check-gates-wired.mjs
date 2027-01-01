@@ -65,6 +65,34 @@ const runnerFiles = [
 const RUN_BLOCK = /^(\s*)(?:-\s+)?run:\s*[|>][+-]?\s*$/;
 const RUN_INLINE = /^(\s*)(?:-\s+)?run:\s*\S/;
 
+// Being on a `run:` line is still not the same as being executed: `- run: echo "see scripts/check-foo.mjs"`
+// sits on one, and a plain substring test over those lines reads it as wiring (2027-01-01: a throwaway tree
+// with that single step passed this gate). So each line is cut at the shell separators into commands, and a
+// command whose own first word merely prints its arguments is dropped. Quoted strings are not parsed — a path
+// buried inside `node -e '…'` can still fool this, and closing that would need a shell parser; the gain over
+// dropping the printers is small and the risk of breaking a real call is not.
+//
+// 出现在 `run:` 行上仍然不等于被执行：`- run: echo "见 scripts/check-foo.mjs"` 就落在这样一行上，而对这类
+// 行做朴素子串匹配会把它读成接线（2027-01-01：只写这一步的一次性树通过了本闸）。所以每行按 shell 分隔符
+// 切成若干条命令，凡是「第一个词只是打印参数」的那条丢弃。引号内容不做解析 —— 埋在 `node -e '…'` 里的
+// 路径仍可能骗过本闸，要堵死得上真正的 shell 解析器；相比丢弃打印命令，那一步的收益小、误伤真实调用的风险大。
+const NON_EXECUTING = new Set(['echo', 'printf', ':', 'true', 'false']);
+const ASSIGNMENTS = /^(?:[A-Za-z_]\w*=\S*\s+)+/;
+// An inline `run:` line arrives with its YAML key still attached (`- run: node scripts/x.mjs`), so the key is
+// stripped before the first word is read — otherwise the first word is `-` and every line looks executable.
+// 行内 `run:` 行带着 YAML 键一起过来（`- run: node scripts/x.mjs`），所以读第一个词之前先剥掉键 —— 否则第一个
+// 词是 `-`，每一行都会显得可执行。
+const RUN_KEY = /^\s*(?:-\s+)?run:\s*/;
+
+function executedCommands(line) {
+  return line
+    .replace(RUN_KEY, '')
+    .split(/&&|\|\||[;|]/)
+    .map((segment) => segment.trim().replace(ASSIGNMENTS, ''))
+    .filter((segment) => segment !== '')
+    .filter((segment) => !NON_EXECUTING.has(segment.match(/^\S+/)?.[0] ?? ''));
+}
+
 /**
  * Only lines that can actually execute count as wiring. In a workflow that is the value of a `run:` key —
  * inline, or the indented body of a `run: |` block. A path sitting in `name:`, `with:`, a matrix value or an
@@ -101,9 +129,10 @@ function invocationLines(file, text) {
   return out;
 }
 
-const runners = runnerFiles
-  .map((f) => invocationLines(f, fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n'))
-  .join('\n');
+const commands = runnerFiles.flatMap((f) =>
+  invocationLines(f, fs.readFileSync(path.join(ROOT, f), 'utf8')).flatMap(executedCommands),
+);
+const runners = commands.join('\n');
 
 const failures = [];
 const gates = Object.keys(pkg.scripts).filter((n) => n.startsWith('check:') && n !== 'check:all');
@@ -125,9 +154,11 @@ for (const name of gates) {
     failures.push(`${name} — 解析不出它指向的脚本文件`);
     continue;
   }
-  // Called either by path, or by its npm script name — on an invocation line, not a mention.
-  // 要么按路径调，要么按它的 npm 脚本名调 —— 都必须在**可执行的那一行**上，而不是被提到。
-  if (!runners.includes(file) && !new RegExp(`\\b(run|--silent)\\s+${name}\\b`).test(runners)) {
+  // Called either by path, or by its npm script name — and the matching command must be one that runs,
+  // not one that prints. 要么按路径调，要么按它的 npm 脚本名调 —— 且命中的那条命令必须是真的执行，而不是打印。
+  const byPath = commands.some((command) => command.includes(file));
+  const byName = commands.some((command) => new RegExp(`\\b(run|--silent)\\s+${name}\\b`).test(command));
+  if (!byPath && !byName) {
     failures.push(`${name}（${file}）—— 不在任何 workflow / release-gate 的可执行调用里`);
   }
 }

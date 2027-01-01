@@ -56,6 +56,42 @@ test('a path that is only mentioned (name:) is not wiring — red', () => {
   }
 });
 
+// A path printed by a `run:` line is still a mention, not a call. This was the hole left by the 2026-12-30
+// tightening: the rule recognised `name:` and `with:` as mentions but read `- run: echo "…scripts/check-foo.mjs"`
+// as wiring, because it only asked whether the path appeared on the line. A throwaway tree with that one step
+// passed the gate (2027-01-01). The second case keeps the fix from over-reaching: a real call further along the
+// same line must still count.
+//
+// 被 `run:` 行**打印**出来的路径仍是提到、不是调用。这是 2026-12-30 收紧后留下的洞：判据已认得 `name:` 与
+// `with:` 是提到，却把 `- run: echo "…scripts/check-foo.mjs"` 读成接线 —— 它只问路径在不在这一行上。只写这
+// 一步的一次性树当时通过了本闸（2027-01-01）。第二条用例防止改过头：同一行后面真有调用时必须仍算数。
+test('a path printed by an echo on a run: line is not wiring — red', () => {
+  const dir = tree({
+    scripts: GATE,
+    workflow: 'jobs:\n  a:\n    steps:\n      - run: echo "we do not run scripts/check-foo.mjs here"\n',
+  });
+  try {
+    const r = run(dir);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /check:foo/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an echo followed by a real call on the same run: line is still wiring — green', () => {
+  const dir = tree({
+    scripts: GATE,
+    workflow: 'jobs:\n  a:\n    steps:\n      - run: echo starting && node scripts/check-foo.mjs\n',
+  });
+  try {
+    const r = run(dir);
+    assert.equal(r.status, 0, r.out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('an inline run: line is wiring — green', () => {
   const dir = tree({
     scripts: GATE,
