@@ -21,6 +21,10 @@
 > **本文档本身不占版本号**：契约仓 README 写明版本线只跟契约与向量走、**文档与工具不是契约**
 > —— 不占版本号、不产生 tag。正文**也不使用 RFC 2119 关键词**：规范力在契约仓的 schema 与向量里，
 > 判断某件事是不是「必须」，去那边看。
+>
+> **Where the tenant sits.** This document does **not** make the tenant a protocol identity: none of the three protocols it defines (audit chain, delegation token, risk levels) keys on it. What tenant isolation covers and what stays global is stated once in §4.6 and not repeated here.
+>
+> **租户处在什么位置。** 本文档**不把租户做成协议身份**：它定义的三条协议（审计链 / 委托 token / 风险分级）里没有任何一条以租户为键。租户隔离覆盖什么、什么是全局的，只在 §4.6 陈述一次，不在这里重复。
 
 ---
 
@@ -284,6 +288,8 @@ pending ──approve(owner, in_band | out_of_band)──▶ approved
 - **守卫**：仅 **owner** 可 resolve；未知 token / 非 owner 的 resolve **不改变状态**（pending 保留，可被本人继续确认）。离线（`out_of_band`，对话之外）裁决同样只有 owner 本人可做：行已非 pending 的重放是**幂等空操作**，绝不二次执行工具；已过离线窗口的裁决拒绝且不改状态（该行随后由清扫任务转 `timeout`）。
 - **TTL（v2 双窗口）**：**对话内等待**默认 **60s**，到期**只结束等待、状态仍 `pending`**；**离线待办**默认 **24h**（86400s），到期才自动 `timeout` + 落库，防 pending 泄漏。协议只钉默认值与语义，覆盖入口由各 runtime 自定：`Server-NestJS` 经 Settings `confirmation_ttl_seconds` / `confirmation_offline_ttl_seconds` 配置；Java 侧（`KeelBase-java-starter`）的对话等待窗口走 `keelbase.chat.stream-wait-ms`，离线窗口取默认值。
 - **run 级（KB-5）**：一次授权 = 一计划批（`kind=run` 行）；run 级 decision 关卡先于逐条，`decline` 整批跳过。
+- **Tenant and the confirmation chain.** The chain has **no tenant axis**: a confirmation row carries one actor — the user who requested it — and the frozen guard is about that actor alone. Where a host has tenants, an administrator's pending queue is an **audit surface** and lists pending confirmations created in other tenants; **seeing a card is not authority to decide it**. A decision on a confirmation created in another tenant (approve, retry-execution, revoke) is refused before any business row is written, and that refusal belongs to the **host guard** — this protocol does not guarantee it. Audit attribution is read as one stored column plus two derivations: the host operation log stores the acting tenant; the AI audit ledger and the operation audit ledger carry no tenant column and are attributed through their `user_id`.
+- **租户与确认链。** 确认链**没有租户轴**：一条确认行只有一个动作人 —— 发起它的那个用户，冻结的守卫也只关于这个动作人。宿主若带租户，管理员的待决队列是**审计面**，会列出其他租户创建的待决确认；**看得见一张卡，不等于有权决定它**。对别的租户创建的确认动手（批准 / 重跑执行 / 撤销），一律在写任何业务行之前被拒绝，而这个拒绝属于**宿主守卫** —— 本协议不保证它。审计归属按一真列 + 两派生读：宿主操作日志记行动租户；AI 审计账本与操作审计账本没有租户列，按 `user_id` 派生。
 
 ---
 
