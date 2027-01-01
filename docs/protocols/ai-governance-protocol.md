@@ -299,8 +299,8 @@ pending ──approve(owner, in_band | out_of_band)──▶ approved
 
 | 实现 | 语言/形态 | 审计哈希链 | 委托 token | 工具风险分级 | 说明 |
 |---|---|---|---|---|---|
-| **Server-NestJS**（参考实现） | TypeScript / NestJS | ✅ HS-11 全链 + verify | ✅ 签发 + 验签（ai-bridge §5） | ✅ R0–R5 + 门控/确认/审批（HS-9/R4） | 治理体系权威实现（src/ai、src/auth、src/ai/governance-bridge） |
-| **KeelBase-java-starter** | Java / Spring Boot | 🔶 补偿脚手架幂等账本 + 审计上报（扩展中） | ✅ `DelegationAuthFilter`（HS256 + aud/iss/exp，fail-open + 保护路径 fail-closed） | ✅ `@KeelbaseTool` 类型/风险级口径对齐生成器 | 存量 Java 系统接入层（✅ Maven Central 已发布，v0.2.0） |
+| **Server-NestJS**（参考实现） | TypeScript / NestJS | ✅ HS-11 全链 + verify | ✅ 签发 + 验签（ai-bridge §5） | ✅ R0–R5 + 门控/确认/审批（HS-9/R4） | 治理体系权威实现（src/ai、src/auth、src/ai/governance-bridge）；**conformance 日期：2027-01-01**（`verify-protocol-conformance.mjs` 语料驱动复算 103/103） |
+| **KeelBase-java-starter** | Java / Spring Boot | 🔶 补偿脚手架幂等账本 + 审计上报（扩展中） | ✅ `DelegationAuthFilter`（HS256 + aud/iss/exp，fail-open + 保护路径 fail-closed） | ✅ `@KeelbaseTool` 类型/风险级口径对齐生成器 | 存量 Java 系统接入层（✅ Maven Central 已发布，v0.2.0）；**conformance 日期：未记录** —— 该实现的合规来自重实现自认证，仓内无向量语料引用（`delegation-token-v1-vector` / `risk-level-v1` 在 `.java/.mjs/.yml/.xml` 上 0 命中），也没有带日期的 §2.2/§2.3/§3/§4 等价复算记录；此字段待按其自身实现跑一遍后补上，**不是不适用** |
 | **governance-sidecar** | TypeScript / 独立服务 | ✅ 审计上报治理台（source=sidecar，落治理库链，含工具调用决策） | —（服务身份 `GOVERNANCE_API_KEY`，非委托 token） | ✅ S-2 工具门控/确认/策略应用（§4.3 R5 阻断 / R3-R4 hold-and-release / 策略覆盖） | 零代码接入：业务系统 LLM base URL → sidecar → 治理台 |
 | **Secure MCP Gateway** | TypeScript / NestJS | ✅ 每次调用落 AI 审计（provider=mcp 归因） | —（调用者 JWT 身份） | ✅ 工具声明 riskLevel/riskStrategy（A2）+ **§4.4 MCP 声明扩展**（annotations + `_meta.keelbase`）+ 写需确认不自动执行 | MCP 出口，以调用者身份过治理管线 |
 | **headless API** | TypeScript / NestJS | ✅ 复用 Agent 审计（key 归属用户身份） | —（API Key 身份，归属 owner 用户） | ✅ 复用 Agent 工具门控（HS-4） | 第三方集成入口（x-api-key 认证） |
@@ -308,6 +308,10 @@ pending ──approve(owner, in_band | out_of_band)──▶ approved
 **对齐路径**：新实现者按 §2–§4 逐条对齐后在此登记；**合规分层与判据见 [conformance-profile.md](conformance-profile.md)**（Core 底线 / Full = Java Phase-1 最低 / Extended）；可运行 [「30 分钟接入验证」](../manual/adoption-30min.md)（`verify-governance-adoption.mjs`）验收接入闭环。
 
 > **版本更正（2026-12-29）**：上表 `KeelBase-java-starter` 一行的发布版本由 `0.1.2` 更正为 `v0.2.0`；依据 = 该仓 `pom.xml:9`（`0.2.0`）与发布 tag `v0.2.0`（2026-10-31，Maven Central 已发布）。
+
+> **conformance 日期（2027-01-01 补）**：`conformance-profile.md` 的注册段要求「通过后在 §5 兼容清单登记（附 conformance 日期）」，而本表此前**没有一处带日期**。现逐个补齐：`Server-NestJS` 参考实现 = **2026-11-20**（`verify-protocol-conformance.mjs` 语料驱动复算 **43/43**，见 §5.1）；`KeelBase-java-starter` = **未记录**——该实现的合规靠**重实现自认证**，不消费契约向量语料（`delegation-token-v1-vector` / `conformance` / `risk-level-v1` 在其仓 `*.java`、`*.mjs`、`*.yml`、`*.xml` 上 0 命中，2027-01-01 复读，仓内 `pom.xml` = `0.2.0`），故本字段暂无可填日期；要补须先按其自身实现对 §2.2 / §2.3 / §3 / §4 跑一遍等价复算并留读数。**外围缺口如实记**：`governance-sidecar`、`Secure MCP Gateway`、`headless API` 三行同样未记日期，本次不代为补填。
+
+> **日期以复跑为准（2027-01-01 同日）**：上一条并列记录写 **2026-11-20 / 43/43**，那是当时的真实读数，不是伪造；同日复跑同一脚本时套件已扩到 103 条、得 **103/103**，故本表 `Server-NestJS` 行的 conformance 日期取 **2027-01-01**。两条读数都真，只是后者更新。
 
 ### 5.1 认证 / Certification
 
