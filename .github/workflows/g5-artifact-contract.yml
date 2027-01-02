@@ -122,8 +122,23 @@ jobs:
           set -euo pipefail
           version="${INPUT_VERSION}"
           if [ -z "$version" ]; then
+            # `git ls-remote` matches a pattern against the *tail* of a ref, so `'v*'` also matches
+            # `refs/tags/archive/20261211/claude/vigilant-bouman-…` — its last segment starts with a
+            # `v`. That archive tag sorted last, so this step resolved to it and then failed its own
+            # `[0-9]*` guard on every run from 2026-12-28 on. Anchor on the whole ref instead: keep
+            # only `refs/tags/v<digits and dots>` and nothing else.
+            #
+            # `git ls-remote` 的 pattern 是按 ref 的**末段**匹配的，所以 `'v*'` 连
+            # `refs/tags/archive/20261211/claude/vigilant-bouman-…` 也吃进来 —— 它末段以 `v` 开头。
+            # 那个 archive tag 排序靠后，于是本步解析成了它、随后被自己的 `[0-9]*` 闸判失败，
+            # 自 2026-12-28 起每次必红。改为锚定整条 ref：只留 `refs/tags/v<数字与点>`，别的一律不要。
             version=$(git ls-remote --tags --refs "$REPO_4J" 'v*' \
-              | awk '{print $2}' | sed 's|^refs/tags/v||' | sort -V | tail -n 1)
+              | awk '{print $2}' | sed -n 's|^refs/tags/v\([0-9][0-9.]*\)$|\1|p' | sort -V | tail -n 1)
+          fi
+          if [ -z "$version" ]; then
+            echo "::error title=G5 no release tag::no refs/tags/v<version> found in $REPO_4J"
+            echo "::error title=G5 没有发布 tag::$REPO_4J 下找不到 refs/tags/v<版本>"
+            exit 2
           fi
           case "$version" in
             [0-9]*) ;;
