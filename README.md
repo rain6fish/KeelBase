@@ -320,8 +320,9 @@ first release rather than assembled when someone asks.
 | `KeelBase` (TypeScript) | `v1.1.0` | **v1.6.0** — bound as a submodule |
 | `KeelBase` (TypeScript) | `main`, **unreleased** | **v1.32.1** — bound as a submodule |
 | `KeelBase` (TypeScript) | `v1.0.11`, superseded | **v1.0.1** — carried in-tree; that release predates the contract repository |
-| [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.28` | **v1.32.0** — vendored snapshot, taken from the contract repository |
+| [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.29` | **v1.32.1** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `main`, **unreleased** | **v1.32.1** — vendored snapshot, taken from the contract repository |
+| [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.28`, superseded | **v1.32.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.27`, superseded | **v1.31.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.25` | **v1.30.0** — vendored snapshot, taken from the contract repository |
 | [`KeelBase4J`](https://github.com/rain6fish/KeelBase4J) (Java) | `v0.1.24`, superseded | **v1.28.0** — vendored snapshot, taken from the contract repository |
